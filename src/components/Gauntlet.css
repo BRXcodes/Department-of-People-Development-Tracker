@@ -77,8 +77,8 @@
 }
 
 .gauntlet-level-btn.active {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 
@@ -105,7 +105,7 @@
   align-items: center;
   gap: 6px;
   padding: 10px 20px;
-  background: #059669;
+  background: var(--ok-fg);
   color: white;
   border: none;
   border-radius: 8px;
@@ -203,9 +203,9 @@
   border-radius: 6px;
 }
 
-.gauntlet-route-time.good { color: #059669; background: #ECFDF5; }
-.gauntlet-route-time.warn { color: #D97706; background: #FFFBEB; }
-.gauntlet-route-time.over { color: #DC2626; background: #FEF2F2; }
+.gauntlet-route-time.good { color: var(--ok-fg); background: var(--ok-bg); }
+.gauntlet-route-time.warn { color: var(--warn-fg); background: var(--warn-bg); }
+.gauntlet-route-time.over { color: var(--bad-fg); background: var(--bad-bg); }
 
 .gauntlet-route-slots {
   display: contents;
@@ -493,7 +493,7 @@
   align-items: center;
   gap: 5px;
   padding: 8px 16px;
-  background: #059669;
+  background: var(--ok-fg);
   color: white;
   border: none;
   border-radius: 8px;
@@ -549,7 +549,7 @@
 }
 
 .gauntlet-franchise-btn.active {
-  background: var(--blue-mid, #2563EB);
-  border-color: var(--blue-mid, #2563EB);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }

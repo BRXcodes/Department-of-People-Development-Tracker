@@ -64,8 +64,8 @@
 }
 
 .loco-pill.active {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #fff;
 }
 
@@ -102,8 +102,8 @@
 }
 
 .loco-card.status-scheduled { border-left-color: var(--blue-mid); }
-.loco-card.status-visited { border-left-color: #10B981; }
-.loco-card.status-not_home { border-left-color: #F59E0B; }
+.loco-card.status-visited { border-left-color: var(--ok); }
+.loco-card.status-not_home { border-left-color: var(--warn); }
 .loco-card.status-rescheduled { border-left-color: #8B5CF6; }
 .loco-card.status-closed { border-left-color: var(--gray-400); }
 
@@ -162,8 +162,8 @@
 }
 
 .loco-status-badge.status-scheduled { background: var(--blue-pale); color: var(--blue-mid); }
-.loco-status-badge.status-visited { background: #ECFDF5; color: #059669; }
-.loco-status-badge.status-not_home { background: #FFFBEB; color: #D97706; }
+.loco-status-badge.status-visited { background: var(--ok-bg); color: var(--ok-fg); }
+.loco-status-badge.status-not_home { background: var(--warn-bg); color: var(--warn-fg); }
 .loco-status-badge.status-rescheduled { background: #F5F3FF; color: #7C3AED; }
 .loco-status-badge.status-closed { background: var(--gray-100); color: var(--gray-500); }
 
@@ -225,8 +225,8 @@
   gap: 8px;
   padding: 11px 14px;
   border-radius: 10px;
-  background: #ECFDF5;
-  color: #059669;
+  background: var(--ok-bg);
+  color: var(--ok-fg);
   font-size: 15px;
   font-weight: 700;
   text-decoration: none;
@@ -287,9 +287,9 @@
   touch-action: manipulation;
 }
 
-.loco-status-choice.selected.status-scheduled { background: var(--blue-mid); border-color: var(--blue-mid); color: #fff; }
-.loco-status-choice.selected.status-visited { background: #10B981; border-color: #10B981; color: #fff; }
-.loco-status-choice.selected.status-not_home { background: #F59E0B; border-color: #F59E0B; color: #fff; }
+.loco-status-choice.selected.status-scheduled { background: var(--accent-solid); border-color: var(--blue-mid); color: #fff; }
+.loco-status-choice.selected.status-visited { background: var(--ok); border-color: var(--ok); color: #fff; }
+.loco-status-choice.selected.status-not_home { background: var(--warn); border-color: var(--warn); color: #fff; }
 .loco-status-choice.selected.status-rescheduled { background: #8B5CF6; border-color: #8B5CF6; color: #fff; }
 .loco-status-choice.selected.status-closed { background: var(--gray-500); border-color: var(--gray-500); color: #fff; }
 
@@ -321,7 +321,7 @@
   align-self: flex-start;
   background: none;
   border: none;
-  color: #DC2626;
+  color: var(--bad-fg);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;

@@ -68,7 +68,7 @@ export default function MemberCard({ member, tasks, onToggle, onEdit, onDelete, 
         </div>
         <div className="member-info">
           <span className="member-name">{member.name}</span>
-          <span className="member-task-count">{tasks.length} task{tasks.length !== 1 ? 's' : ''} assigned</span>
+          <span className="member-task-count">{tasks.length === 0 ? 'Nothing assigned' : `${completed} of ${totalSlots} done`}</span>
         </div>
         <div className="member-progress-wrap">
           <div className="progress-bar">
@@ -105,18 +105,33 @@ export default function MemberCard({ member, tasks, onToggle, onEdit, onDelete, 
   )
 }
 
+// Notes the PD planner writes start with "Run Scenario 2 with Name." which repeats the title.
+export function taskNotes(task) {
+  return String(task.description || '').split('\n').map(l => l.trim()).filter(l => l && !/^(Run .+ with .+\.|Lead the Morning Meeting Training\.)$/.test(l))
+}
+const STATUS_TXT = { done: 'done', missed: 'missed' }
 function TaskRow({ task, onToggle, onEdit, onDelete, isManager }) {
+  const [showNotes, setShowNotes] = useState(false)
   const days = task.days || []
-  const completedCount = days.filter(d => task.completions?.[d] === 'done').length
-  const total = days.length
-
+  const single = days.length <= 1
+  const status = single ? task.completions?.[days[0]] : null
+  const notes = taskNotes(task)
   return (
-    <div className="task-row">
+    <div className={`task-row ${status ? `is-${status}` : ''}`}>
       <div className="task-row-top">
+        {single && days[0] && (
+          <button className={`task-check ${status || ''}`} onClick={() => onToggle(task.id, days[0])}
+            aria-label={`${task.name}: ${STATUS_TXT[status] || 'not done'}. Tap to change.`}>
+            {status === 'done' ? '✓' : status === 'missed' ? '✗' : ''}
+          </button>
+        )}
         <span className="task-name">{task.name}</span>
         <div className="task-row-actions">
+          {notes.length > 0 && (
+            <button className={`task-notes-btn ${showNotes ? 'open' : ''}`} onClick={() => setShowNotes(v => !v)} aria-expanded={showNotes}>Notes</button>
+          )}
           {isManager && (
-            <>
+            <span className="task-admin">
               <button className="icon-btn" onClick={() => onEdit(task)} aria-label="Edit task">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
@@ -129,30 +144,27 @@ function TaskRow({ task, onToggle, onEdit, onDelete, isManager }) {
                   <path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
                 </svg>
               </button>
-            </>
+            </span>
           )}
         </div>
       </div>
-      {task.description && <p className="task-desc">{task.description}</p>}
-      <div className="task-days">
-        {days.map(day => {
-          const status = task.completions?.[day]
-          const label = formatDateLabel(day)
-          return (
-            <button
-              key={day}
-              className={`day-chip ${status === 'done' ? 'done' : status === 'missed' ? 'missed' : ''}`}
-              onClick={() => onToggle(task.id, day)}
-              aria-label={`${label}: ${status === 'done' ? 'completed' : status === 'missed' ? 'incomplete' : 'unset'}`}
-            >
-              <span>{label}</span>
-              {status === 'done' && <span className="check">✓</span>}
-              {status === 'missed' && <span className="check">✗</span>}
-            </button>
-          )
-        })}
-      </div>
-      <div className="task-completion-label">{completedCount}/{total} days completed</div>
+      {showNotes && <ul className="task-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+      {!single && (
+        <div className="task-days">
+          {days.map(day => {
+            const st = task.completions?.[day]
+            const label = formatDateLabel(day)
+            return (
+              <button key={day} className={`day-chip ${st || ''}`} onClick={() => onToggle(task.id, day)}
+                aria-label={`${label}: ${STATUS_TXT[st] || 'not done'}`}>
+                <span>{label}</span>
+                {st === 'done' && <span className="check">✓</span>}
+                {st === 'missed' && <span className="check">✗</span>}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

@@ -1,0 +1,305 @@
+/* =====================================================================
+   THEME LAYER: "Command Center"
+   Loaded after index.css and every component stylesheet, so it wins.
+   Remaps the shared tokens (every tab picks them up) and restyles the
+   shared chrome: header, tabs, cards, modals, buttons, inputs.
+   ===================================================================== */
+
+:root {
+  --font-display: 'Space Grotesk', 'Inter', -apple-system, sans-serif;
+
+  /* Accent: indigo to cyan. Old blue tokens are remapped so every tab follows. */
+  --accent-1: #5B5BF7;
+  --accent-2: #06B6D4;
+  --accent-grad: linear-gradient(135deg, var(--accent-1) 0%, #7C3AED 45%, var(--accent-2) 100%);
+  --blue-dark: #0B1024;
+  --blue-mid: #4F46E5;
+  --blue-light: #6366F1;
+  --blue-accent: #6366F1;
+  --blue-pale: #EEF0FF;
+  --green: #10B981;
+  --green-light: #34D399;
+
+  /* Status */
+  --ok: #10B981;     --ok-fg: #047857;  --ok-bg: #E8FBF3;  --ok-line: #A7F3D0;
+  --warn: #F59E0B;   --warn-fg: #B45309; --warn-bg: #FFF7E6; --warn-line: #FDE68A;
+  --bad: #F43F5E;    --bad-fg: #BE123C;  --bad-bg: #FFF0F3;  --bad-line: #FECDD3;
+  --hot: #F97316;    --hot-fg: #C2410C;  --hot-bg: #FFF4EB;  --hot-line: #FED7AA;
+
+  /* Surfaces */
+  --app-bg: #EEF1F8;
+  --surface: #FFFFFF;
+  --surface-2: #F6F8FC;
+  --line: rgba(15, 23, 42, 0.08);
+  --radius: 16px;
+  --radius-sm: 11px;
+  --shadow-sm: 0 1px 2px rgba(15,23,42,0.04), 0 2px 8px rgba(15,23,42,0.04);
+  --shadow-md: 0 10px 30px -10px rgba(30,41,99,0.18), 0 2px 6px rgba(15,23,42,0.05);
+  --shadow-lg: 0 30px 70px -20px rgba(30,41,99,0.35), 0 8px 20px rgba(15,23,42,0.08);
+  --glow: 0 0 0 1px rgba(99,102,241,0.25), 0 8px 30px -6px rgba(99,102,241,0.45);
+}
+
+.dark {
+  --app-bg: #070A14;
+  --surface: #0F1424;
+  --surface-2: #151B2E;
+  --line: rgba(255, 255, 255, 0.07);
+  --gray-50: #151B2E;
+  --gray-100: #111729;
+  --gray-200: #222A40;
+  --gray-300: #2E3752;
+  --white: #0F1424;
+  --blue-pale: #1A1D45;
+  --blue-mid: #A5B4FC;
+  --blue-accent: #818CF8;
+
+  --ok: #34D399;   --ok-fg: #6EE7B7;  --ok-bg: rgba(16,185,129,0.12);  --ok-line: rgba(52,211,153,0.35);
+  --warn: #FBBF24; --warn-fg: #FCD34D; --warn-bg: rgba(245,158,11,0.12); --warn-line: rgba(251,191,36,0.35);
+  --bad: #FB7185;  --bad-fg: #FDA4AF;  --bad-bg: rgba(244,63,94,0.13);   --bad-line: rgba(251,113,133,0.38);
+  --hot: #FB923C;  --hot-fg: #FDBA74;  --hot-bg: rgba(249,115,22,0.12);  --hot-line: rgba(251,146,60,0.35);
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.5);
+  --shadow-md: 0 12px 30px -12px rgba(0,0,0,0.7);
+  --shadow-lg: 0 30px 80px -20px rgba(0,0,0,0.85);
+  --glow: 0 0 0 1px rgba(129,140,248,0.35), 0 10px 40px -8px rgba(99,102,241,0.6);
+}
+
+/* ---------- Backdrop: soft aurora behind everything ---------- */
+body {
+  background:
+    radial-gradient(1100px 600px at 8% -10%, rgba(99,102,241,0.16), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(6,182,212,0.12), transparent 60%),
+    radial-gradient(800px 600px at 50% 110%, rgba(124,58,237,0.08), transparent 60%),
+    var(--app-bg);
+  background-attachment: fixed;
+  letter-spacing: -0.005em;
+}
+.dark body, html.dark body {
+  background:
+    radial-gradient(1100px 600px at 8% -10%, rgba(99,102,241,0.22), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(6,182,212,0.14), transparent 60%),
+    radial-gradient(800px 600px at 50% 110%, rgba(124,58,237,0.14), transparent 60%),
+    var(--app-bg);
+  background-attachment: fixed;
+}
+
+h1, h2, h3,
+[class$="-title"], [class*="-title "] {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+::selection { background: rgba(99,102,241,0.25); }
+
+/* ---------- Header: dark glass bar with gradient edge ---------- */
+.header {
+  background: rgba(9, 12, 28, 0.82);
+  backdrop-filter: saturate(160%) blur(18px);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.06), 0 10px 40px -10px rgba(0,0,0,0.5);
+}
+.header::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--accent-grad); opacity: 0.9;
+}
+.brand-icon {
+  background: var(--accent-grad);
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 6px 20px -4px rgba(99,102,241,0.7);
+}
+.brand-title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  background: linear-gradient(90deg, #fff 0%, #C7D2FE 60%, #67E8F9 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Tabs become a single scrolling row of pills */
+.team-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 4px 0 12px;
+  border-bottom: none;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+}
+.team-tabs::-webkit-scrollbar { display: none; }
+.team-tab {
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 999px;
+  transition: all 0.2s ease;
+}
+.team-tab:hover { background: rgba(255,255,255,0.1); }
+.team-tab.active {
+  background: var(--accent-grad);
+  border-color: transparent;
+  box-shadow: 0 6px 22px -6px rgba(99,102,241,0.85);
+}
+.team-tab-btn { padding: 7px 14px; font-size: 12.5px; font-weight: 600; color: rgba(255,255,255,0.62); }
+.team-tab-add { border-radius: 999px; flex-shrink: 0; }
+
+.view-toggle { border-bottom: none; gap: 4px; padding-bottom: 10px; }
+.toggle-btn {
+  border-radius: 10px; border-bottom: none; padding: 8px 14px; margin: 0;
+  background: rgba(255,255,255,0.04);
+}
+.toggle-btn.active {
+  background: rgba(255,255,255,0.12);
+  box-shadow: inset 0 -2px 0 var(--accent-2);
+}
+.day-btn.active { background: var(--accent-grad); border-color: transparent; box-shadow: 0 4px 16px -4px rgba(99,102,241,0.8); }
+
+/* ---------- Buttons ---------- */
+.btn { border-radius: 10px; font-weight: 600; }
+.btn-primary, .btn-confirm {
+  background: var(--accent-grad) !important;
+  background-size: 160% 100% !important;
+  color: #fff !important;
+  border: none !important;
+  box-shadow: 0 8px 24px -8px rgba(99,102,241,0.8);
+  transition: background-position 0.4s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+.btn-primary:hover, .btn-confirm:hover:not(:disabled) {
+  background-position: 100% 0 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 30px -8px rgba(99,102,241,0.95);
+}
+.btn-confirm:disabled { opacity: 0.45; box-shadow: none; }
+.btn-cancel { border-radius: 10px; }
+
+/* ---------- Cards across every tab ---------- */
+.att-card, .saf-card, .hq-card, .member-card, .truck-card, .scenario-card, .shop-card,
+.loco-card, .engine-card, .gauntlet-card, .stat-card, .ins-card, .hq-brief-card {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.2s ease;
+}
+.att-card:hover, .saf-card:hover, .hq-card:hover, .member-card:hover, .truck-card:hover,
+.scenario-card:hover, .shop-card:hover, .loco-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+/* Status edge as a glowing left rail instead of a flat border */
+.att-card.red, .saf-card.red, .hq-card.red       { box-shadow: inset 4px 0 0 var(--bad), var(--shadow-sm); }
+.att-card.yellow, .saf-card.yellow, .hq-card.yellow { box-shadow: inset 4px 0 0 var(--warn), var(--shadow-sm); }
+.att-card.green, .saf-card.green, .hq-card.green { box-shadow: inset 4px 0 0 var(--ok), var(--shadow-sm); }
+
+/* Stat tiles (Attendance, Safety, HQ) */
+.att-stat, .saf-stat, .hq-stat, .profile-stat-card {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  position: relative; overflow: hidden;
+}
+.att-stat::before, .saf-stat::before, .hq-stat::before, .profile-stat-card::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--gray-300);
+}
+.att-stat.green::before, .saf-stat.green::before, .hq-stat.green::before, .profile-stat-card.green::before { background: var(--ok); }
+.att-stat.yellow::before, .saf-stat.yellow::before, .hq-stat.yellow::before, .profile-stat-card.yellow::before { background: var(--warn); }
+.att-stat.red::before, .saf-stat.red::before, .hq-stat.red::before, .profile-stat-card.red::before { background: var(--bad); }
+.hq-stat.blue::before, .hq-stat.coaching::before, .profile-stat-card.blue::before { background: var(--accent-grad); }
+.hq-stat.orange::before, .hq-stat.patterns::before { background: var(--hot); }
+.profile-stat-card.win::before { background: linear-gradient(90deg, #F59E0B, #FDE047); }
+[class*="-stat-num"], .psc-num, .pcc-num {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+/* ---------- Inputs ---------- */
+.field-input, .att-search, .saf-search, .hq-search {
+  border-radius: 11px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.field-input:focus, .att-search:focus, .saf-search:focus, .hq-search:focus {
+  border-color: var(--blue-accent) !important;
+  box-shadow: 0 0 0 4px rgba(99,102,241,0.18) !important;
+  outline: none;
+}
+
+/* ---------- Modals ---------- */
+.modal-overlay {
+  background: rgba(5, 8, 20, 0.55) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: cc-fade 0.18s ease;
+}
+.modal {
+  border-radius: 20px !important;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg) !important;
+  animation: cc-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.modal-header h2 { font-family: var(--font-display); }
+
+/* ---------- Motion ---------- */
+@keyframes cc-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cc-pop { from { opacity: 0; transform: translateY(10px) scale(0.97) } to { opacity: 1; transform: none } }
+@keyframes cc-rise { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+
+.main > * { animation: cc-rise 0.35s ease backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Thin, themed scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--gray-300) transparent; }
+
+/* ---------- Fixes from visual review ---------- */
+/* Numbers: Inter with even-width digits (Space Grotesk's "1" reads like an arrow) */
+[class*="-stat-num"], .psc-num, .pcc-num, .hero-ring-pct, .hero-mini strong, .hq-brief-count {
+  font-family: 'Inter', sans-serif !important;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+.hero-ring-label { font-size: 9px; letter-spacing: 0.08em; }
+
+/* Fleet & Safety: wider cards, chips in a row, button on one line */
+.safety-list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+/* name row on top, clip chips on a second row */
+.saf-card-main {
+  display: grid !important;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "dot info actions" ". counts counts";
+  row-gap: 8px;
+}
+.saf-card-indicator { grid-area: dot; }
+.saf-card-info { grid-area: info; }
+.saf-card-actions { grid-area: actions; width: auto !important; }
+.saf-card-counts { grid-area: counts; justify-content: flex-start; margin-right: 0; flex-wrap: wrap; }
+.saf-card-actions .btn-log, .btn-log { white-space: nowrap; }
+.saf-card-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.saf-card-info { min-width: 0; }
+@media (max-width: 420px) {
+  .safety-list { grid-template-columns: 1fr; }
+}
+
+/* ---------- Section nav + sub-tabs ---------- */
+.section-tabs .team-tab-btn { font-size: 13px; padding: 8px 18px; letter-spacing: 0.01em; }
+.sub-tabs {
+  display: flex; align-items: center; gap: 4px; padding: 0 0 12px;
+  overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap;
+}
+.sub-tabs::-webkit-scrollbar { display: none; }
+.sub-tab {
+  display: flex; align-items: center; flex-shrink: 0; border-radius: 9px;
+  transition: background 0.15s ease;
+}
+.sub-tab:hover { background: rgba(255,255,255,0.06); }
+.sub-tab.active { background: rgba(255,255,255,0.12); box-shadow: inset 0 -2px 0 var(--accent-2); }
+.sub-tab-btn {
+  background: none; border: none; color: rgba(255,255,255,0.6);
+  padding: 7px 12px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+}
+.sub-tab.active .sub-tab-btn { color: #fff; }
+.sub-tab-btn:hover { color: rgba(255,255,255,0.9); }

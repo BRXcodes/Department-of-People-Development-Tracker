@@ -1,5 +1,6 @@
 import React from 'react'
 import './DailyCheckin.css'
+import { taskNotes } from './MemberCard'
 
 const EditIcon = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -77,7 +78,7 @@ export default function DailyCheckin({ members, tasks, day, onToggle, onEdit, on
                     </button>
                     <div className="daily-task-info">
                       <span className="daily-task-name">{task.name}</span>
-                      {task.description && <span className="daily-task-desc">{task.description}</span>}
+                      {taskNotes(task)[0] && <span className="daily-task-desc one-line" title={taskNotes(task).join('\n')}>{taskNotes(task)[0]}</span>}
                     </div>
                     <div className="daily-task-actions">
                       {isManager && (

@@ -129,7 +129,7 @@
 
 .daily-task.done {
   background: var(--green-pale);
-  border-color: #A7F3D0;
+  border-color: var(--ok-line);
 }
 
 .check-circle {
@@ -213,8 +213,8 @@
 }
 
 .icon-btn.delete:hover {
-  background: #FEE2E2;
-  color: #DC2626;
+  background: var(--bad-bg);
+  color: var(--bad-fg);
 }
 
 .daily-empty {
@@ -242,3 +242,5 @@
   font-size: 13px;
   color: var(--gray-400);
 }
+.daily-task-desc.one-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daily-task-info { min-width: 0; }

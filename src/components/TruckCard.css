@@ -129,7 +129,7 @@
 }
 
 .issue-due.overdue {
-  color: #DC2626;
+  color: var(--bad-fg);
   font-weight: 500;
 }
 
@@ -152,8 +152,8 @@
 }
 
 .resolve-btn:hover {
-  background: #10B981;
-  border-color: #10B981;
+  background: var(--ok);
+  border-color: var(--ok);
   color: white;
 }
 

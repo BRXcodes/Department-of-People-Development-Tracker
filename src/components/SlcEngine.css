@@ -148,8 +148,8 @@
 }
 
 .engine-remove:hover {
-  color: #DC2626;
-  background: #FEE2E2;
+  color: var(--bad-fg);
+  background: var(--bad-bg);
 }
 
 /* Fields */
@@ -167,8 +167,8 @@
   letter-spacing: 0.3px;
 }
 
-.engine-label.strength { color: #059669; }
-.engine-label.weakness { color: #DC2626; }
+.engine-label.strength { color: var(--ok-fg); }
+.engine-label.weakness { color: var(--bad-fg); }
 
 .engine-dates {
   display: grid;
@@ -204,7 +204,7 @@
   color: var(--gray-500);
 }
 
-.engine-since.overdue { color: #D97706; }
+.engine-since.overdue { color: var(--warn-fg); }
 
 .engine-textarea {
   width: 100%;

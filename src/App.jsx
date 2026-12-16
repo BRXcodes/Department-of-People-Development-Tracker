@@ -10,6 +10,14 @@ import ShopManagement from './components/ShopManagement'
 import SlcEngine from './components/SlcEngine'
 import Loco from './components/Loco'
 import Safety from './components/Safety'
+import HQ from './components/HQ'
+import Profile from './components/Profile'
+import Palette from './components/Palette'
+import Leaderboard from './components/Leaderboard'
+import FleetBoard from './components/FleetBoard'
+import FleetReport from './components/FleetReport'
+import EodYard from './components/EodYard'
+import PdPlanner from './components/PdPlanner'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -25,7 +33,9 @@ export default function App() {
   const [activeTeamId, setActiveTeamId] = useState(null)
   const [members, setMembers] = useState([])
   const [tasks, setTasks] = useState([])
-  const [view, setView] = useState('dashboard')
+  const [view, setView] = useState(() => (sessionStorage.getItem('mgr') === '1' ? 'hq' : 'eod'))
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [profileId, setProfileId] = useState(null) // when set, Profile view is shown
   const [selectedDay, setSelectedDay] = useState(() => {
     const now = new Date()
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -54,6 +64,26 @@ export default function App() {
     setTheme(t => t === 'dark' ? 'light' : 'dark')
   }
 
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && isManager) {
+        e.preventDefault()
+        setPaletteOpen(o => !o)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isManager])
+
+  // A #truck=17 link (saved on a phone or printed in the cab) opens the Fleet board on that truck.
+  useEffect(() => {
+    const hash = window.location.hash
+    if (/eod=\d+/.test(hash)) { setView('eod'); return } // #eod=17: crew phone link to the EOD form
+    if (!/truck=\d+/.test(hash)) return
+    const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
+    if (truckTeam) { setActiveTeamId(truckTeam.id); setView('dashboard') }
+  }, [teams])
+
   // Load all data on mount
   useEffect(() => {
     loadAll()
@@ -63,6 +93,7 @@ export default function App() {
     if (password === import.meta.env.VITE_MANAGER_PASSWORD) {
       sessionStorage.setItem('mgr', '1')
       setIsManager(true)
+      setView('hq')
       return true
     }
     // The same login box unlocks the hidden SLC Engine tab (top-3 leadership).
@@ -79,7 +110,8 @@ export default function App() {
     sessionStorage.removeItem('mgr')
     setIsManager(false)
     setIsEngine(false)
-    if (view === 'engine') setView('dashboard')
+    setProfileId(null)
+    setView('eod') // locked again: back to the End of Day page
   }
 
   async function loadAll() {
@@ -311,6 +343,8 @@ export default function App() {
     )
   }
 
+  const locked = !isManager && !isEngine
+  const truckTeamId = teams.find(t => t.name === TRUCK_TEAM_NAME)?.id
   const activeMembers = members.filter(m => m.team_id === activeTeamId)
   const activeMemberIds = new Set(activeMembers.map(m => m.id))
   const activeTasks = tasks.filter(t => activeMemberIds.has(t.memberId))
@@ -321,7 +355,7 @@ export default function App() {
     <div className="app">
       <Header
         view={view}
-        setView={setView}
+        setView={v => { setView(v); setProfileId(null) }}
         selectedDay={selectedDay}
         setSelectedDay={setSelectedDay}
         onOpenAssign={() => { setEditTask(null); setAssignModal(true) }}
@@ -341,10 +375,29 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         isEngine={isEngine}
+        onOpenPalette={() => setPaletteOpen(true)}
+        locked={locked}
       />
       <main className="main">
-        {view === 'attendance' ? (
+        {locked ? (
+          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} />
+        ) : view === 'attendance' ? (
           <Attendance isManager={isManager} />
+        ) : view === 'hq' ? (
+          !isManager ? null : profileId ? (
+            <Profile
+              employeeId={profileId}
+              isManager={isManager}
+              board={{ teams, members, tasks, truckTeamName: TRUCK_TEAM_NAME }}
+              onBack={() => setProfileId(null)}
+            />
+          ) : (
+            <HQ
+              isManager={isManager}
+              board={{ teams, members, tasks, truckTeamName: TRUCK_TEAM_NAME }}
+              onViewProfile={id => setProfileId(id)}
+            />
+          )
         ) : view === 'scenarios' ? (
           <ScenarioTracker isManager={true} teams={teams} allMembers={members} />
         ) : view === 'slc' ? (
@@ -353,13 +406,35 @@ export default function App() {
           <ShopManagement isManager={isManager} />
         ) : view === 'loco' ? (
           <Loco isManager={isManager} />
+        ) : view === 'pd' ? (
+          <PdPlanner
+            teams={teams}
+            members={members}
+            tasks={tasks}
+            setTasks={setTasks}
+            setMembers={setMembers}
+            isManager={isManager}
+            onViewProfile={id => { setView('hq'); setProfileId(id) }}
+          />
+        ) : view === 'eod' ? (
+          <EodYard trucks={members.filter(m => m.team_id === teams.find(t => t.name === TRUCK_TEAM_NAME)?.id)} />
+        ) : view === 'leaderboard' ? (
+          <Leaderboard />
         ) : view === 'safety' ? (
           <Safety isManager={isManager} />
         ) : view === 'engine' ? (
           isEngine ? <SlcEngine /> : null
         ) : view === 'gauntlet' ? (
           <Gauntlet />
-        ) : (!isManager && !isTruckTeam) ? (
+        ) : isTruckTeam ? (
+          <FleetBoard
+            trucks={activeMembers}
+            tasks={activeTasks}
+            isManager={isManager}
+            setTasks={setTasks}
+            onEdit={task => { setEditTask(task); setAssignModal(true) }}
+          />
+        ) : !isManager ? (
           <TodayTomorrow members={activeMembers} tasks={activeTasks} onToggle={toggleDone} />
         ) : (
           <Dashboard
@@ -373,17 +448,26 @@ export default function App() {
             onResolve={resolveIssue}
             isManager={isManager}
             isTruckTeam={isTruckTeam}
+            teamName={activeTeam?.name}
           />
         )}
       </main>
       {assignModal && (
-        isTruckTeam ? (
+        isTruckTeam ? (!editTask ? (
+          <FleetReport
+            trucks={activeMembers}
+            tasks={activeTasks}
+            setTasks={setTasks}
+            onClose={() => setAssignModal(false)}
+          />
+        ) : (
           <TruckIssueModal
             members={activeMembers}
             task={editTask}
             onSave={editTask ? updateTask : addTask}
             onClose={() => setAssignModal(false)}
           />
+        )
         ) : (
           <AssignModal
             members={activeMembers}
@@ -394,6 +478,12 @@ export default function App() {
           />
         )
       )}
+      <Palette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onGoTab={v => { setProfileId(null); setView(v) }}
+        onGoPerson={id => { setView('hq'); setProfileId(id) }}
+      />
       {membersModal && (
         <MembersModal
           members={activeMembers}

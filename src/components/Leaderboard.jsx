@@ -1,0 +1,291 @@
+import React, { Fragment, useEffect, useMemo, useState } from 'react'
+import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
+import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution } from '../hqLogic'
+import './Leaderboard.css'
+
+const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
+const fmtMoney = v => (v == null ? '—' : `$${Math.round(v).toLocaleString()}`)
+
+const COLUMNS = [
+  { key: 'rank', label: 'Rank', num: true, asc: true },
+  { key: 'name', label: 'Name' },
+  { key: 'jobs', label: 'Jobs', num: true },
+  { key: 'revenue', label: 'Revenue', num: true },
+  { key: 'resAjs', label: 'Res AJS', num: true },
+  { key: 'truckPlus', label: 'Truck+', num: true },
+  { key: 'oneSixth', label: '1/6 or less', num: true },
+  { key: 'reviews', label: 'Reviews', num: true },
+  { key: 'nps', label: 'NPS', num: true },
+  { key: 'cancels', label: 'Cancels', num: true, asc: true },
+]
+
+export default function Leaderboard() {
+  const [period, setPeriod] = useState('this_month')
+  const [state, setState] = useState({ loading: true })
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState({ key: 'rank', dir: 1 })
+  const [openKey, setOpenKey] = useState(null)
+  const [routes, setRoutes] = useState(null) // { days, index, missingTable } once loaded
+
+  useEffect(() => {
+    let alive = true
+    setState({ loading: true })
+    setRoutes(null)
+    fetchLatestLeaderboard(period).then(async r => {
+      if (!alive) return
+      setState({ loading: false, ...r })
+      const date = r.snapshot?.period_date
+      if (!date) return
+      const rd = await fetchRouteDays(date)
+      if (alive) setRoutes({ ...rd, index: routePriceIndex(daysInPeriod(rd.days, date)) })
+    })
+    return () => { alive = false }
+  }, [period])
+
+  const rows = useMemo(() => (state.snapshot?.entries || []).map(leaderRow), [state.snapshot])
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return rows
+      .filter(r => !q || r.name.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const av = a[sort.key], bv = b[sort.key]
+        if (sort.key === 'name') return a.name.localeCompare(b.name) * sort.dir
+        if (av == null && bv == null) return 0
+        if (av == null) return 1 // blanks last either way
+        if (bv == null) return -1
+        return (av - bv) * sort.dir
+      })
+  }, [rows, search, sort])
+
+  function clickSort(col) {
+    setSort(s => (s.key === col.key ? { key: col.key, dir: -s.dir } : { key: col.key, dir: col.asc ? 1 : -1 }))
+  }
+
+  const podium = [...rows].filter(r => r.rank != null).sort((a, b) => a.rank - b.rank).slice(0, 3)
+  const stale = state.snapshot && Date.now() - Date.parse(state.snapshot.captured_at) > 26 * 3600000
+  const team = useMemo(() => {
+    const withRes = rows.filter(r => r.resJobs > 0)
+    return {
+      jobs: rows.reduce((s, r) => s + r.jobs, 0),
+      above: withRes.filter(r => r.aboveStandard).length,
+      withRes: withRes.length,
+      reviews: rows.reduce((s, r) => s + r.reviews, 0),
+      revenue: rows.some(r => r.revenue != null) ? rows.reduce((s, r) => s + (r.revenue || 0), 0) : null,
+    }
+  }, [rows])
+
+  return (
+    <div className="lb">
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">Leaderboard</h2>
+          <p className="page-sub">
+            {state.snapshot
+              ? <>From ops.1800gotjunk.com · synced {syncedAgo(state.snapshot.captured_at)}{stale && <span className="lb-stale"> · may be out of date</span>}</>
+              : 'From ops.1800gotjunk.com'}
+          </p>
+        </div>
+        <div className="view-toggle seg lb-seg">
+          <button className={`toggle-btn ${period === 'this_month' ? 'active' : ''}`} onClick={() => setPeriod('this_month')}>This month</button>
+          <button className={`toggle-btn ${period === 'last_month' ? 'active' : ''}`} onClick={() => setPeriod('last_month')}>Last month</button>
+        </div>
+      </div>
+
+      {state.loading ? (
+        <div className="hq-loading"><div className="loading-spinner" /><p>Loading leaderboard...</p></div>
+      ) : state.missingTable ? (
+        <div className="hq-empty">
+          <strong>Leaderboard isn't set up yet.</strong>
+          <span>Run supabase/leaderboard_tables.sql in the Supabase SQL editor, then install the Team Manager Sync extension.</span>
+        </div>
+      ) : state.error ? (
+        <div className="hq-empty">Couldn't load the leaderboard: {state.error.message}</div>
+      ) : !state.snapshot ? (
+        <div className="hq-empty">
+          <strong>No stats synced yet.</strong>
+          <span>They appear after a manager with the Team Manager Sync extension opens ops.1800gotjunk.com.</span>
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="hq-empty">No jobs on the leaderboard for this period yet.</div>
+      ) : (
+        <>
+          <div className="lb-podium">
+            {podium.map((r, i) => (
+              <div key={r.key} className={`lb-podium-card place-${i + 1}`}>
+                <span className="lb-place">#{r.rank}</span>
+                <span className="lb-podium-name">{r.name}</span>
+                <span className="lb-podium-stat">{fmtMoney(r.resAjs)} <small>res AJS</small></span>
+                <span className="lb-podium-sub">{r.jobs} jobs · {r.reviews} reviews</span>
+              </div>
+            ))}
+            <div className="lb-podium-card team">
+              <span className="lb-place">Team</span>
+              <span className="lb-podium-name">{team.jobs} jobs{team.revenue != null ? ` · ${fmtMoney(team.revenue)}` : ''}</span>
+              <span className="lb-podium-stat">{team.above}/{team.withRes} <small>above ${RES_AJS_STANDARD}</small></span>
+              <span className="lb-podium-sub">{team.reviews} Google reviews</span>
+            </div>
+          </div>
+
+          <div className="hq-toolbar">
+            <input className="hq-search" placeholder="Find yourself..." value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+
+          <div className="lb-table-wrap">
+            <table className="lb-table">
+              <thead>
+                <tr>
+                  {COLUMNS.map(c => (
+                    <th key={c.key} className={c.num ? 'num' : ''}>
+                      <button onClick={() => clickSort(c)} className={sort.key === c.key ? 'sorted' : ''}>
+                        {c.label}{sort.key === c.key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(r => {
+                  const open = openKey === r.key
+                  return (
+                  <Fragment key={r.key}>
+                  <tr className={`lb-row ${open ? 'open' : ''}`} onClick={() => setOpenKey(open ? null : r.key)}
+                    tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenKey(open ? null : r.key) } }}
+                    aria-expanded={open}>
+                    <td className="num lb-rank">{r.rank ?? '—'}</td>
+                    <td>
+                      <span className="lb-name"><span className={`lb-caret ${open ? 'open' : ''}`}>›</span>{r.name}</span>
+                      {r.title && <span className="lb-title">{r.title}</span>}
+                    </td>
+                    <td className="num">{r.jobs}<span className="lb-split">{r.resJobs} res · {r.comJobs} com</span></td>
+                    <td className="num lb-rev">{fmtMoney(r.revenue)}</td>
+                    <td className="num">
+                      <span className={`lb-ajs ${r.resJobs === 0 ? '' : r.aboveStandard ? 'ok' : 'bad'}`}>{fmtMoney(r.resAjs)}</span>
+                      {ajsGapText(r) && <span className="lb-split">{ajsGapText(r)}</span>}
+                    </td>
+                    <td className="num">{fmtPct(r.truckPlus)}</td>
+                    <td className="num">{fmtPct(r.oneSixth)}</td>
+                    <td className="num">{r.reviews}</td>
+                    <td className="num">{r.nps == null ? '—' : Math.round(r.nps * 100)}</td>
+                    <td className="num">{r.cancels}</td>
+                  </tr>
+                  {open && (
+                    <tr className="lb-detail-row">
+                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} routes={routes} /></td>
+                    </tr>
+                  )}
+                  </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="lb-foot">
+            Click a name for their residential and commercial split. Res AJS is compared to the ${RES_AJS_STANDARD} standard. NPS is out of 100.
+            {rows.length > 0 && rows.every(r => r.revenue == null) && ' Revenue appears after the next sync from ops (Team Manager Sync 1.2).'}
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
+const pctTxt = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
+const rankTxt = (rank, total) => (rank ? `#${rank} of ${total}` : '')
+
+// Expanded view for one person: residential vs commercial, then every stat with its rank.
+function Breakdown({ r, total, routes }) {
+  const hasRev = r.revenue != null
+  const resShare = hasRev && r.revenue > 0 ? (r.resRevenue || 0) / r.revenue : null
+  const stats = [
+    { label: 'Truck+', value: pctTxt(r.truckPlus), sub: `${r.truckPlusCount} jobs`, rank: r.ranks.truckPlus },
+    { label: '1/6 or less', value: pctTxt(r.oneSixth), sub: `${r.oneSixthCount} jobs`, rank: r.ranks.oneSixthOrLess },
+    { label: 'Google reviews', value: String(r.reviews), sub: `${pctTxt(r.reviewRate)} of jobs`, rank: r.ranks.googleReviews },
+    { label: 'NPS', value: r.nps == null ? '—' : String(Math.round(r.nps * 100)), sub: r.npsResponses ? `${r.npsResponses} responses${r.npsPromoters != null ? ` · ${r.npsPromoters} promoters, ${r.npsDetractors ?? 0} detractors` : ''}` : 'no responses', rank: r.ranks.nps },
+    { label: 'NPS return rate', value: pctTxt(r.npsReturnRate), sub: 'surveys returned', rank: r.ranks.npsReturnRate },
+    { label: 'Onsite cancels', value: String(r.cancels), sub: `${pctTxt(r.cancelRate)} of jobs`, rank: r.ranks.onsiteCancellations },
+  ]
+  return (
+    <div className="lb-detail">
+      <div className="lb-split-cards">
+        <div className="lb-split-card res">
+          <span className="lb-split-label">Residential</span>
+          <span className="lb-split-big">{hasRev ? fmtMoney(r.resRevenue) : '—'}</span>
+          <span className="lb-split-sub">{r.resJobs} jobs · avg {fmtMoney(r.resAjs)}{r.resJobs > 0 && r.resAjs != null ? (r.aboveStandard ? ` (above $${RES_AJS_STANDARD})` : ` (under $${RES_AJS_STANDARD})`) : ''}</span>
+          {r.ranks.resAjs ? <span className="lb-split-rank">Res AJS {rankTxt(r.ranks.resAjs, total)}</span> : null}
+        </div>
+        <div className="lb-split-card com">
+          <span className="lb-split-label">Commercial</span>
+          <span className="lb-split-big">{hasRev ? fmtMoney(r.comRevenue) : '—'}</span>
+          <span className="lb-split-sub">{r.comJobs} jobs · avg {fmtMoney(perJob(r.comRevenue, r.comJobs))}</span>
+        </div>
+        <div className="lb-split-card total">
+          <span className="lb-split-label">Total</span>
+          <span className="lb-split-big">{hasRev ? fmtMoney(r.revenue) : '—'}</span>
+          <span className="lb-split-sub">{r.jobs} jobs · avg {fmtMoney(perJob(r.revenue, r.jobs))}</span>
+          {resShare != null && (
+            <span className="lb-share" title={`${Math.round(resShare * 100)}% residential, ${100 - Math.round(resShare * 100)}% commercial`}>
+              <i style={{ width: `${resShare * 100}%` }} />
+            </span>
+          )}
+          {resShare != null && <span className="lb-share-key">{Math.round(resShare * 100)}% res · {100 - Math.round(resShare * 100)}% com</span>}
+        </div>
+      </div>
+      {!hasRev && <p className="lb-detail-note">Revenue shows after the next sync from ops.</p>}
+      <PriceChart r={r} routes={routes} />
+      <div className="lb-stat-grid">
+        {stats.map(s => (
+          <div key={s.label} className="lb-stat">
+            <span className="lb-stat-label">{s.label}</span>
+            <span className="lb-stat-value">{s.value}</span>
+            <span className="lb-stat-sub">{s.sub}</span>
+            {s.rank ? <span className="lb-stat-rank">{rankTxt(s.rank, total)}</span> : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// Residential clipboard prices (before discounts) by price point. A job counts in the
+// highest price point at or below it: $728 -> 7/8.
+function PriceChart({ r, routes }) {
+  if (!routes) return null
+  const head = <div className="lb-pp-head"><span className="lb-pp-title">Residential price points</span></div>
+  if (routes.missingTable || routes.days.length === 0) {
+    return (
+      <div className="lb-pp">{head}
+        <p className="lb-detail-note">Job prices show after the next sync from ops (Team Manager Sync 1.3{routes.missingTable ? ' and supabase/route_days.sql' : ''}).</p>
+      </div>
+    )
+  }
+  const prices = pricesForRow(routes.index, r)
+  if (prices.length === 0) {
+    return <div className="lb-pp">{head}<p className="lb-detail-note">No completed residential jobs found on routes for this period.</p></div>
+  }
+  const dist = priceDistribution(prices)
+  const max = Math.max(...dist.map(b => b.count))
+  const top = dist.reduce((a, b) => (b.count > a.count ? b : a))
+  const atHalf = prices.filter(p => p >= 498).length
+  return (
+    <div className="lb-pp">
+      <div className="lb-pp-head">
+        <span className="lb-pp-title">Residential price points</span>
+        <span className="lb-pp-sub">
+          {prices.length} completed jobs · most at {top.label} ({top.price}) · {Math.round((atHalf / prices.length) * 100)}% at 1/2 or more
+        </span>
+      </div>
+      <div className="lb-pp-chart" role="img" aria-label={dist.map(b => `${b.price}: ${b.count}`).join(', ')}>
+        {dist.map(b => (
+          <div key={b.label} className={`lb-pp-col ${b.count === 0 ? 'zero' : ''} ${b.min === 0 ? 'under' : ''}`} title={`${b.price} (${b.label}): ${b.count} job${b.count === 1 ? '' : 's'}`}>
+            <span className="lb-pp-count">{b.count || ''}</span>
+            <span className="lb-pp-bar"><i style={{ height: `${max ? (b.count / max) * 100 : 0}%` }} /></span>
+            <span className="lb-pp-label">{b.label}</span>
+            <span className="lb-pp-price">{b.min === 0 ? '<$158' : b.price}</span>
+          </div>
+        ))}
+      </div>
+      <p className="lb-pp-note">Clipboard price before discounts. Each job counts in the price point at or below it ($728 counts as 7/8). Jobs over $748 count as Full.</p>
+    </div>
+  )
+}

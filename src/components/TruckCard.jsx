@@ -5,7 +5,7 @@ const PRIORITY_META = {
   low:    { label: 'Low',    color: '#6B7280', bg: '#F3F4F6' },
   medium: { label: 'Medium', color: '#D97706', bg: '#FFFBEB' },
   high:   { label: 'High',   color: '#DC2626', bg: '#FEF2F2' },
-  urgent: { label: 'Urgent', color: '#7C3AED', bg: '#F5F3FF' },
+  urgent: { label: 'Urgent', color: '#E11D48', bg: '#FFF0F3' },
 }
 
 export default function TruckCard({ member, tasks, onResolve, onEdit, onDelete, isManager }) {
@@ -14,7 +14,9 @@ export default function TruckCard({ member, tasks, onResolve, onEdit, onDelete, 
   const open = tasks.filter(t => !t.resolved_at)
   const resolved = tasks.filter(t => t.resolved_at)
 
-  const initials = member.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+  // "Truck 11" -> "11". Falls back to initials for names without a number.
+  const num = member.name.match(/\d+/)?.[0]
+  const initials = num ?? member.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
 
   return (
     <div className="truck-card">
@@ -89,7 +91,7 @@ function IssueRow({ task, onResolve, onEdit, onDelete, isManager, resolved }) {
     <div className={`issue-row ${resolved ? 'issue-resolved' : ''}`}>
       <div className="issue-row-top">
         <div className="issue-left">
-          <span className="priority-badge" style={{ color: p.color, background: p.bg }}>{p.label}</span>
+          <span className={`priority-badge ${PRIORITY_META[task.priority] ? task.priority : 'medium'}`}>{p.label}</span>
           <span className="issue-name">{task.name}</span>
         </div>
         <div className="issue-actions">

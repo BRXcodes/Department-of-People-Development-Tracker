@@ -184,8 +184,8 @@
 }
 
 .slc-day-filter-btn.active {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 
@@ -262,10 +262,10 @@
   flex-shrink: 0;
 }
 
-.slc-hours-badge.orange { background: #FFF7ED; color: #C2410C; }
-.slc-hours-badge.yellow { background: #FFFBEB; color: #D97706; }
-.slc-hours-badge.green { background: #ECFDF5; color: #059669; }
-.slc-hours-badge.red { background: #FEF2F2; color: #DC2626; }
+.slc-hours-badge.orange { background: var(--hot-bg); color: #C2410C; }
+.slc-hours-badge.yellow { background: var(--warn-bg); color: var(--warn-fg); }
+.slc-hours-badge.green { background: var(--ok-bg); color: var(--ok-fg); }
+.slc-hours-badge.red { background: var(--bad-bg); color: var(--bad-fg); }
 
 .slc-shifts-badge {
   font-size: 9.5px;

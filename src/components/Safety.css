@@ -59,18 +59,18 @@
   box-shadow: var(--shadow-md);
 }
 
-.saf-stat.green { border-color: #10B981; background: #ECFDF5; }
-.saf-stat.yellow { border-color: #F59E0B; background: #FFFBEB; }
-.saf-stat.red { border-color: #EF4444; background: #FEF2F2; }
+.saf-stat.green { border-color: var(--ok); background: var(--ok-bg); }
+.saf-stat.yellow { border-color: var(--warn); background: var(--warn-bg); }
+.saf-stat.red { border-color: var(--bad); background: var(--bad-bg); }
 
 .saf-stat-num {
   font-size: 28px;
   font-weight: 700;
 }
 
-.saf-stat.green .saf-stat-num { color: #059669; }
-.saf-stat.yellow .saf-stat-num { color: #D97706; }
-.saf-stat.red .saf-stat-num { color: #DC2626; }
+.saf-stat.green .saf-stat-num { color: var(--ok-fg); }
+.saf-stat.yellow .saf-stat-num { color: var(--warn-fg); }
+.saf-stat.red .saf-stat-num { color: var(--bad-fg); }
 
 .saf-stat-label {
   font-size: 12.5px;
@@ -165,9 +165,9 @@
   box-shadow: var(--shadow-md);
 }
 
-.saf-card.green { border-left: 3px solid #10B981; }
-.saf-card.yellow { border-left: 3px solid #F59E0B; }
-.saf-card.red { border-left: 3px solid #EF4444; }
+.saf-card.green { border-left: 3px solid var(--ok); }
+.saf-card.yellow { border-left: 3px solid var(--warn); }
+.saf-card.red { border-left: 3px solid var(--bad); }
 
 .saf-card-main {
   display: flex;
@@ -184,9 +184,9 @@
   flex-shrink: 0;
 }
 
-.saf-card-indicator.green { background: #10B981; }
-.saf-card-indicator.yellow { background: #F59E0B; }
-.saf-card-indicator.red { background: #EF4444; }
+.saf-card-indicator.green { background: var(--ok); }
+.saf-card-indicator.yellow { background: var(--warn); }
+.saf-card-indicator.red { background: var(--bad); }
 
 .saf-card-info {
   flex: 1;
@@ -206,9 +206,9 @@
   font-weight: 500;
 }
 
-.saf-card-status.green { color: #059669; }
-.saf-card-status.yellow { color: #D97706; }
-.saf-card-status.red { color: #DC2626; }
+.saf-card-status.green { color: var(--ok-fg); }
+.saf-card-status.yellow { color: var(--warn-fg); }
+.saf-card-status.red { color: var(--bad-fg); }
 
 /* Per-type count chips on the card */
 .saf-card-counts {
@@ -228,9 +228,9 @@
   border: 1px solid transparent;
 }
 
-.saf-count-chip.green { background: #ECFDF5; color: #059669; border-color: #A7F3D0; }
-.saf-count-chip.yellow { background: #FFFBEB; color: #D97706; border-color: #FDE68A; }
-.saf-count-chip.red { background: #FEF2F2; color: #DC2626; border-color: #FECACA; }
+.saf-count-chip.green { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-line); }
+.saf-count-chip.yellow { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-line); }
+.saf-count-chip.red { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-line); }
 
 .saf-card-actions {
   display: flex;
@@ -250,7 +250,7 @@
 }
 
 .saf-card-actions .btn-log:hover {
-  background: var(--blue-mid);
+  background: var(--accent-solid);
   color: white;
   border-color: var(--blue-mid);
 }
@@ -322,8 +322,8 @@
 }
 
 .saf-incident-remove:hover {
-  color: #DC2626;
-  background: #FEE2E2;
+  color: var(--bad-fg);
+  background: var(--bad-bg);
 }
 
 .saf-remove-emp {
@@ -331,18 +331,18 @@
   width: 100%;
   padding: 8px;
   border-radius: 6px;
-  border: 1.5px solid #FCA5A5;
-  background: #FEF2F2;
-  color: #DC2626;
+  border: 1.5px solid var(--bad-line);
+  background: var(--bad-bg);
+  color: var(--bad-fg);
   font-size: 12.5px;
   font-weight: 500;
   transition: all 0.15s;
 }
 
 .saf-remove-emp:hover {
-  background: #DC2626;
+  background: var(--bad-fg);
   color: white;
-  border-color: #DC2626;
+  border-color: var(--bad-fg);
 }
 
 /* Clip-type selector in the log modal */

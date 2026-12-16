@@ -65,8 +65,8 @@
 }
 
 .shop-pill.active {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 
@@ -114,9 +114,9 @@
   background: #FFFDF5;
 }
 
-.shop-card.status-done { border-left-color: #10B981; opacity: 0.85; }
+.shop-card.status-done { border-left-color: var(--ok); opacity: 0.85; }
 .shop-card.status-declined { border-left-color: #9CA3AF; opacity: 0.7; }
-.shop-card.status-reviewing { border-left-color: #F59E0B; }
+.shop-card.status-reviewing { border-left-color: var(--warn); }
 .shop-card.status-new { border-left-color: var(--blue-mid); }
 
 /* Vote column */
@@ -150,8 +150,8 @@
 }
 
 .shop-vote-btn.voted {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 
@@ -187,13 +187,13 @@
 }
 
 .shop-cat-badge.cat-suggestion { background: #EFF6FF; color: #1D4ED8; }
-.shop-cat-badge.cat-issue { background: #FEF2F2; color: #DC2626; }
-.shop-cat-badge.cat-supplies { background: #FFFBEB; color: #D97706; }
-.shop-cat-badge.cat-kudos { background: #ECFDF5; color: #059669; }
+.shop-cat-badge.cat-issue { background: var(--bad-bg); color: var(--bad-fg); }
+.shop-cat-badge.cat-supplies { background: var(--warn-bg); color: var(--warn-fg); }
+.shop-cat-badge.cat-kudos { background: var(--ok-bg); color: var(--ok-fg); }
 
 .shop-status-badge.status-new { background: #EEF2FF; color: #4338CA; }
-.shop-status-badge.status-reviewing { background: #FFF7ED; color: #C2410C; }
-.shop-status-badge.status-done { background: #ECFDF5; color: #059669; }
+.shop-status-badge.status-reviewing { background: var(--hot-bg); color: #C2410C; }
+.shop-status-badge.status-done { background: var(--ok-bg); color: var(--ok-fg); }
 .shop-status-badge.status-declined { background: var(--gray-100); color: var(--gray-500); }
 
 .shop-pin-badge { background: #FEF3C7; color: #B45309; }
@@ -294,9 +294,9 @@
 }
 
 .shop-action-btn.danger:hover {
-  border-color: #FCA5A5;
-  color: #DC2626;
-  background: #FEE2E2;
+  border-color: var(--bad-line);
+  color: var(--bad-fg);
+  background: var(--bad-bg);
 }
 
 /* Note editor */
@@ -336,7 +336,7 @@
 }
 
 .shop-cat-choice.selected {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }

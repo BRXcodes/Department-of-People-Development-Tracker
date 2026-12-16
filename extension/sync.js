@@ -1,0 +1,87 @@
+// Pure helpers shared by the content script and the tests. No browser APIs here.
+// eslint-disable-next-line no-unused-vars
+var TMSync = (function () {
+  // Bump when the fields change: the extension then re-pulls everything, history included.
+  const SYNC_VERSION = 3
+  const FIELDS_TO_KEEP = [
+    'serviceResourceId', 'firstName', 'lastName', 'title', 'roleCode', 'rank',
+    'jobCount', 'residentialJobCount', 'revenue', 'residentialRevenue', 'revenuePerHour', 'resAjs', 'resAjsPercentage',
+    'truckPlus', 'oneSixthOrLess', 'googleReviews', 'nps', 'npsResponseCount', 'npsPromoterCount', 'npsDetractorCount',
+    'npsReturnRate', 'onsiteCancellations', 'metricRanks',
+  ]
+  // Anything not listed is dropped.
+
+  function pad(n) { return String(n).padStart(2, '0') }
+  function dayStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
+
+  // this_month = month-to-date as of today. last_month = as of the last day of last month.
+  function periods(now = new Date()) {
+    const lastDayPrev = new Date(now.getFullYear(), now.getMonth(), 0)
+    return [
+      { period: 'this_month', date: dayStr(now) },
+      { period: 'last_month', date: dayStr(lastDayPrev) },
+    ]
+  }
+
+  // Month-end dates for the completed months before last month: e.g. on Dec 15 with n=6,
+  // Oct 31, Sep 30, Aug 31, Jul 31, Jun 30, May 31. Saved as 'last_month' rows, one per month.
+  function backfillPeriods(now = new Date(), n = 6) {
+    const out = []
+    for (let k = 2; k < 2 + n; k++) {
+      const end = new Date(now.getFullYear(), now.getMonth() - k + 1, 0)
+      out.push({ period: 'last_month', date: dayStr(end) })
+    }
+    return out
+  }
+
+  function strip(entries) {
+    if (!Array.isArray(entries)) return []
+    return entries.map(e => {
+      const out = {}
+      for (const k of FIELDS_TO_KEEP) if (e[k] !== undefined) out[k] = e[k]
+      return out
+    })
+  }
+
+  // Sync at most once per this many minutes.
+  const MIN_INTERVAL_MIN = 60
+  function due(lastSyncIso, now = Date.now()) {
+    if (!lastSyncIso) return true
+    const t = Date.parse(lastSyncIso)
+    return isNaN(t) || now - t >= MIN_INTERVAL_MIN * 60000
+  }
+
+  // ---------- routes (per-job clipboard prices) ----------
+  // First time: every day from the 1st of last month to today. After that: today and the
+  // ROUTE_LOOKBACK days before it, so late edits (completed after the fact) get picked up.
+  const ROUTE_LOOKBACK = 7
+  function routeDates(now = new Date(), firstTime = false) {
+    const start = firstTime
+      ? new Date(now.getFullYear(), now.getMonth() - 1, 1)
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate() - ROUTE_LOOKBACK)
+    const out = []
+    for (let d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d >= start; d.setDate(d.getDate() - 1)) out.push(dayStr(d))
+    return out
+  }
+  // One day of /api/routes -> [{ p, t, rt, s, c: [{ id, n }] }]. Only the clipboard price
+  // (productTotal, before discounts), job type, status and crew. No customer names, phones,
+  // addresses or notes leave the browser.
+  function stripRoutes(json) {
+    const routes = Array.isArray(json) ? json : Array.isArray(json?.routes) ? json.routes : Array.isArray(json?.data) ? json.data : []
+    const jobs = []
+    for (const r of routes) {
+      const crew = (Array.isArray(r?.crewMembers) ? r.crewMembers : [])
+        .map(m => ({ id: m?.id ?? null, n: `${m?.firstName ?? ''} ${m?.lastName ?? ''}`.trim() }))
+        .filter(m => m.n)
+      for (const a of Array.isArray(r?.appointments) ? r.appointments : []) {
+        const p = a?.productTotal == null || a.productTotal === '' ? NaN : Number(a.productTotal)
+        if (!isFinite(p)) continue
+        jobs.push({ p, t: a.type ?? null, rt: a.rawType ?? null, s: a.status ?? null, c: crew })
+      }
+    }
+    return jobs
+  }
+  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION, routeDates, stripRoutes, ROUTE_LOOKBACK }
+})()
+
+if (typeof module !== 'undefined') module.exports = TMSync
