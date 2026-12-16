@@ -36,7 +36,7 @@ function GasMeter({ gas }) {
   return <span className={`eod-gauge sm ${gas === '1/4' || gas === '1/2' ? 'low' : ''}`} data-level={gas} title={gasLabel(gas)} aria-label={gasLabel(gas)}><i /><i /><i /><i /></span>
 }
 
-export default function EodYard({ trucks, tasks = [] }) {
+export default function EodYard({ trucks, tasks = [], onReport }) {
   const [state, setState] = useState({ loading: true, reports: [] })
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState(null)
@@ -101,9 +101,16 @@ export default function EodYard({ trucks, tasks = [] }) {
             {!state.loading && downCount > 0 && <span className="eod-down-count"> · {downCount} can't drive</span>}
           </p>
         </div>
-        <button className="btn btn-primary eod-cta" onClick={() => setForm({ truckId: null })}>
-          <FIcon name="plus" size={16} stroke={2.6} /> Submit End of Day
-        </button>
+        <div className="eod-actions">
+          {onReport && (
+            <button className="btn btn-ghost eod-report-btn" onClick={onReport}>
+              <FIcon name="alert" size={16} stroke={2.4} /> Report truck problem
+            </button>
+          )}
+          <button className="btn btn-primary eod-cta" onClick={() => setForm({ truckId: null })}>
+            <FIcon name="plus" size={16} stroke={2.6} /> Submit End of Day
+          </button>
+        </div>
       </div>
 
       {state.missingTable ? (

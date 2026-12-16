@@ -21,7 +21,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const [lastTaskTeamId, setLastTaskTeamId] = useState(null)
 
   // locked: no manager login yet, so the only page is End of Day.
-  const section = locked ? 'eod' :
+  const section = locked ? (view === 'leaderboard' ? 'leaderboard' : 'eod') :
     ['hq', 'attendance', 'leaderboard'].includes(view) ? 'people'
     : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
     : view === 'loco' ? 'commercial'
@@ -34,7 +34,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
   const onBoard = ['dashboard', 'daily', 'gauntlet'].includes(view) && (section === 'tasks' || section === 'fleet')
 
-  const sections = locked ? [{ key: 'eod', label: 'End of Day' }] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }] : [
+  const sections = locked ? [{ key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
     { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
@@ -54,6 +54,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   function goSection(key) {
     if (key === 'eod') { setView('eod'); return }
+    if (key === 'leaderboard') { setView('leaderboard'); return }
     if (key === 'people') setView(isManager ? 'hq' : 'attendance')
     if (key === 'tasks') {
       const keep = taskTeams.find(t => t.id === activeTeamId)
@@ -139,6 +140,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     planning: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
     engine: <><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></>,
     pd: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></>,
+    leaderboard: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></>,
     eod: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></>,
   }
   const Icon = ({ name, size = 18 }) => (
