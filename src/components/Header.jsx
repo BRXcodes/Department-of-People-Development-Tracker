@@ -26,7 +26,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
     : view === 'loco' ? 'commercial'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
-    : view === 'slc' ? 'planning'
+    : view === 'slc' || view === 'dayplan' ? 'planning'
     : view === 'engine' ? 'engine'
     : isTruckTeam ? 'fleet'
     : 'tasks'
@@ -66,7 +66,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       if (truckTeam) { onSelectTeam(truckTeam.id); setView('dashboard') } else setView('shop')
     }
     if (key === 'commercial') setView('loco')
-    if (key === 'planning') setView('slc')
+    if (key === 'planning') setView('dayplan')
     if (key === 'pd') setView('pd')
     if (key === 'engine') setView('engine')
   }
@@ -92,6 +92,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       { key: 'scenarios', label: 'Scenarios', active: view === 'scenarios', go: () => setView('scenarios') },
     ]
     : section === 'planning' ? [
+      { key: 'dayplan', label: 'Day Planner', active: view === 'dayplan', go: () => setView('dayplan') },
       { key: 'slc', label: 'SLC Calendar', active: view === 'slc', go: () => setView('slc') },
     ]
     : []
