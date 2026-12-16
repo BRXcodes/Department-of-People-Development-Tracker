@@ -4,37 +4,74 @@
 /* global TMSync, chrome */
 (async function () {
   const FRANCHISE_ID = '0011H00002FKNUjQAP'
+  const RETRY_PARTIAL_MIN = 10 // after a partial sync, try the missing period again this soon
 
   const { lastSync } = await chrome.storage.local.get('lastSync')
   if (!TMSync.due(lastSync)) return
 
-  const snapshots = []
-  for (const p of TMSync.periods()) {
-    try {
-      const res = await fetch(`/api/leaderboard?period=mtd&date=${p.date}`, {
-        credentials: 'include',
-        headers: { 'x-franchise-id': FRANCHISE_ID },
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
-      snapshots.push({ period: p.period, period_date: p.date, entries: TMSync.strip(json.entries) })
-    } catch (err) {
-      // Not logged in yet, or the page is still loading auth. Try again on the next page load.
-      await chrome.storage.local.set({ lastError: `Fetch ${p.period}: ${err.message}`, lastErrorAt: new Date().toISOString() })
-      return
+  // If the page navigates away mid-sync, in-flight requests get cancelled ("Failed to fetch").
+  let leaving = false
+  addEventListener('pagehide', () => { leaving = true })
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+
+  async function fetchPeriod(p) {
+    let lastErr
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await sleep(1500 * attempt)
+      if (leaving) break
+      try {
+        const res = await fetch(`/api/leaderboard?period=mtd&date=${p.date}`, {
+          credentials: 'include',
+          headers: { 'x-franchise-id': FRANCHISE_ID },
+        })
+        if (res.status === 401 || res.status === 403) throw new Error(`HTTP ${res.status} (not logged in?)`)
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const json = await res.json()
+        return { period: p.period, period_date: p.date, entries: TMSync.strip(json.entries) }
+      } catch (err) {
+        lastErr = err
+        if (/HTTP 40[13]/.test(err.message)) break // retrying won't help
+      }
     }
+    const why = leaving ? 'page changed before the sync finished' : lastErr?.message || 'unknown'
+    throw new Error(`${p.period}: ${why}`)
+  }
+
+  const results = await Promise.allSettled(TMSync.periods().map(fetchPeriod))
+  const snapshots = results.filter(r => r.status === 'fulfilled').map(r => r.value)
+  const failures = results.filter(r => r.status === 'rejected').map(r => r.reason.message)
+
+  if (snapshots.length === 0) {
+    await chrome.storage.local.set({ lastError: `Fetch ${failures.join('; ')}`, lastErrorAt: new Date().toISOString() })
+    return // nothing saved; tries again on the next ops page load
   }
 
   const reply = await chrome.runtime.sendMessage({ type: 'save-snapshots', snapshots })
-  if (reply?.ok) {
-    await chrome.storage.local.set({ lastSync: new Date().toISOString(), lastError: null, lastCount: snapshots[0].entries.length })
-    toast(`Team Manager: synced ${snapshots[0].entries.length} people`)
-  } else {
-    await chrome.storage.local.set({ lastError: `Save: ${reply?.error || 'unknown error'}`, lastErrorAt: new Date().toISOString() })
+  const now = Date.now()
+  if (!reply?.ok) {
+    await chrome.storage.local.set({ lastError: `Save: ${reply?.error || 'unknown error'}`, lastErrorAt: new Date(now).toISOString() })
     toast('Team Manager: sync failed (click the extension icon for details)', true)
+    return
+  }
+
+  const count = snapshots[0].entries.length
+  if (failures.length) {
+    // Saved what worked. Mark the sync as older than it is so the rest retries in ~10 min, not an hour.
+    const retryAt = new Date(now - (TMSync.MIN_INTERVAL_MIN - RETRY_PARTIAL_MIN) * 60000).toISOString()
+    await chrome.storage.local.set({
+      lastSync: retryAt, lastCount: count,
+      lastError: `Saved ${snapshots.map(s => s.period).join(', ')}. Missed ${failures.join('; ')}. Retrying in ~${RETRY_PARTIAL_MIN} min.`,
+      lastErrorAt: new Date(now).toISOString(),
+    })
+    toast(`Team Manager: synced ${count} people (one month will retry)`)
+  } else {
+    await chrome.storage.local.set({ lastSync: new Date(now).toISOString(), lastError: null, lastCount: count })
+    toast(`Team Manager: synced ${count} people`)
   }
 
   function toast(text, isError) {
+    if (leaving || !document.body) return
     const el = document.createElement('div')
     el.textContent = text
     el.style.cssText = `position:fixed;bottom:18px;right:18px;z-index:2147483647;padding:10px 14px;border-radius:10px;

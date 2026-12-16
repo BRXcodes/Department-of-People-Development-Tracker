@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Team Manager Sync",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "When you open ops.1800gotjunk.com, copies leaderboard stats (no dollar revenue) to the Team Manager app. Uses your existing login; stores no passwords.",
   "host_permissions": [
     "https://ops.1800gotjunk.com/*",
