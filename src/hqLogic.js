@@ -381,23 +381,56 @@ export const isResidentialJob = j => /resi/i.test(`${j?.t ?? ''} ${j?.rt ?? ''}`
 export const isCompletedJob = j => /complete/i.test(String(j?.s ?? ''))
 const nameKey = n => String(n).toLowerCase().replace(/\s+/g, ' ').trim()
 
-// days: [{ day, jobs }] -> { byName: Map(clean name -> prices), byId: Map(crew id -> prices), types: Set }
-// Residential, completed jobs only. Each crew member on the route gets credit for the job.
+// Price the customer was charged, after any discount the crew negotiated.
+// Ops fields (extension 1.4+): p = clipboard price (productTotal), st = subtotal, m = other money fields.
+// Returns { list, paid, off, known }. known = false when the sync didn't include discount data.
+const DISCOUNT_KEYS = /discount|adjust/i
+export function jobPrice(j) {
+  const list = j.p
+  const m = j.m || {}
+  const dk = Object.keys(m).find(k => DISCOUNT_KEYS.test(k) && !/_count$|percent|pct|rate/i.test(k) && m[k] > 0)
+  if (dk) {
+    const paid = Math.max(0, list - Math.abs(m[dk]))
+    return { list, paid, off: list - paid, known: true }
+  }
+  if (typeof j.st === 'number') {
+    const paid = j.st <= list ? j.st : list // a subtotal above the clipboard price isn't a discount
+    return { list, paid, off: list - paid, known: true }
+  }
+  return { list, paid: list, off: 0, known: j.m !== undefined }
+}
+
+// days: [{ day, jobs }] -> { byName: Map(clean name -> jobs), byId: Map(crew id -> jobs), types: Set }
+// Each job is { list, paid, off, known, day }. Residential, completed jobs only.
+// Each crew member on the route gets credit for the job.
 export function routePriceIndex(days) {
   const byName = new Map(), byId = new Map(), types = new Set()
-  const add = (map, k, p) => { if (!map.has(k)) map.set(k, []); map.get(k).push(p) }
+  const add = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v) }
   for (const d of days || []) {
     for (const j of Array.isArray(d?.jobs) ? d.jobs : []) {
       if (j.t || j.rt) types.add(String(j.t || j.rt))
       if (!isCompletedJob(j) || !isResidentialJob(j) || typeof j.p !== 'number') continue
+      const job = { ...jobPrice(j), day: d.day }
       for (const m of j.c || []) {
         const [first, ...rest] = String(m.n || '').split(' ')
-        add(byName, nameKey(cleanLeaderName(first, rest.join(' '))), j.p)
-        if (m.id) add(byId, m.id, j.p)
+        add(byName, nameKey(cleanLeaderName(first, rest.join(' '))), job)
+        if (m.id) add(byId, m.id, job)
       }
     }
   }
   return { byName, byId, types }
+}
+
+// Discount summary for one person's jobs.
+export function discountSummary(jobs) {
+  const known = jobs.filter(j => j.known)
+  const cut = known.filter(j => j.off > 0.5).sort((a, b) => b.off - a.off)
+  return {
+    known: known.length > 0,
+    count: cut.length,
+    total: cut.reduce((s, j) => s + j.off, 0),
+    biggest: cut.slice(0, 3),
+  }
 }
 
 // Prices for one leaderboard row: same crew id, else same cleaned name,
