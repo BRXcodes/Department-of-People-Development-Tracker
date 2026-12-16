@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font: 13px system-ui, sans-serif; width: 260px; margin: 14px; color: #0f172a; }
+    h1 { font-size: 14px; margin: 0 0 8px; }
+    p { margin: 4px 0; color: #475569; }
+    .err { color: #be123c; }
+    button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: #4f46e5; color: #fff; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Team Manager Sync</h1>
+  <p id="status">Loading...</p>
+  <p id="error" class="err"></p>
+  <button id="force">Sync on next ops page load</button>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -224,3 +224,79 @@ export function taskStats(tasks) {
   }
   return { weekTotal, weekDone, weekMissed, missed30, dueToday, total: tasks.length }
 }
+
+// ---------- leaderboard (synced from ops.1800gotjunk.com) ----------
+export const RES_AJS_STANDARD = 494
+
+// Ops appends role tags to last names: "Heimulittm", "FuentesTTM2". Remove them.
+export function cleanLeaderName(first = '', last = '') {
+  const l = String(last).replace(/ttm\d*$/i, '').trim()
+  return `${String(first).trim()} ${l}`.trim()
+}
+
+// Link leaderboard rows to attendance people.
+// Order: exact full name, then first name + same first 3 letters of last name, then a unique first name.
+export function linkLeaderboard(entries, attMembers) {
+  const norm = s => s.trim().toLowerCase().replace(/\s+/g, ' ')
+  const parts = s => norm(s).split(' ')
+  const byEntry = {}
+  const unlinked = []
+  for (const e of entries) {
+    const name = cleanLeaderName(e.firstName, e.lastName)
+    const [f, ...rest] = parts(name)
+    const l = rest.join(' ')
+    const exact = attMembers.filter(a => norm(a.name) === norm(name))
+    let hit = exact.length === 1 ? exact[0] : null
+    if (!hit && l.length >= 3) {
+      const near = attMembers.filter(a => { const [af, ...ar] = parts(a.name); return af === f && ar.join(' ').slice(0, 3) === l.slice(0, 3) })
+      if (near.length === 1) hit = near[0]
+    }
+    if (!hit) {
+      const first = attMembers.filter(a => parts(a.name)[0] === f)
+      if (first.length === 1) hit = first[0]
+    }
+    if (hit) byEntry[e.serviceResourceId || name] = hit.id
+    else unlinked.push(name)
+  }
+  return { byEntry, unlinked }
+}
+
+const pct = x => (x && typeof x.percentage === 'number' ? x.percentage : null)
+
+// Normalize one ops entry into the fields the app shows.
+export function leaderRow(e) {
+  const resJobs = e.residentialJobCount || 0
+  const ajs = typeof e.resAjs === 'number' ? e.resAjs : null
+  const needed = ajs == null ? null : Math.ceil(RES_AJS_STANDARD * (resJobs + 1) - ajs * resJobs)
+  return {
+    key: e.serviceResourceId || cleanLeaderName(e.firstName, e.lastName),
+    name: cleanLeaderName(e.firstName, e.lastName),
+    title: e.title || '',
+    rank: e.rank ?? null,
+    jobs: e.jobCount || 0,
+    resJobs,
+    comJobs: Math.max(0, (e.jobCount || 0) - resJobs),
+    resAjs: ajs,
+    aboveStandard: ajs != null && resJobs > 0 && ajs >= RES_AJS_STANDARD,
+    nextJobNeeded: resJobs === 0 ? null : needed,
+    truckPlus: pct(e.truckPlus),
+    oneSixth: pct(e.oneSixthOrLess),
+    reviews: e.googleReviews?.count ?? 0,
+    reviewRate: pct(e.googleReviews),
+    nps: typeof e.nps === 'number' ? e.nps : null,
+    npsResponses: e.npsResponseCount ?? 0,
+    cancels: e.onsiteCancellations?.count ?? 0,
+    cancelRate: pct(e.onsiteCancellations),
+  }
+}
+
+// Short coaching line for someone under the res AJS standard.
+// One-job targets above 3x the standard aren't useful, so show the gap instead.
+export function ajsGapText(row) {
+  if (!row || row.resJobs === 0 || row.aboveStandard || row.resAjs == null) return ''
+  const gap = Math.ceil(RES_AJS_STANDARD - row.resAjs)
+  if (row.nextJobNeeded != null && row.nextJobNeeded <= RES_AJS_STANDARD * 3) {
+    return `$${gap} under · next job $${row.nextJobNeeded.toLocaleString()}+ gets back to $${RES_AJS_STANDARD}`
+  }
+  return `$${gap} under $${RES_AJS_STANDARD} per job`
+}

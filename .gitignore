@@ -24,3 +24,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Generated extension settings (contains Supabase URL + public key)
+extension/config.js

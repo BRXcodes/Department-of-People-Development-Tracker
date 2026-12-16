@@ -21,7 +21,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const [lastTaskTeamId, setLastTaskTeamId] = useState(null)
 
   const section =
-    ['hq', 'attendance', 'safety'].includes(view) ? 'people'
+    ['hq', 'attendance', 'safety', 'leaderboard'].includes(view) ? 'people'
     : view === 'shop' ? 'fleet'
     : view === 'loco' ? 'commercial'
     : ['scenarios', 'slc'].includes(view) ? 'planning'
@@ -70,6 +70,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       ...(isManager ? [{ key: 'hq', label: 'Overview', active: view === 'hq', go: () => setView('hq') }] : []),
       { key: 'attendance', label: 'Attendance', active: view === 'attendance', go: () => setView('attendance') },
       { key: 'safety', label: 'Fleet & Safety', active: view === 'safety', go: () => setView('safety') },
+      { key: 'leaderboard', label: 'Leaderboard', active: view === 'leaderboard', go: () => setView('leaderboard') },
     ]
     : section === 'tasks' ? taskTeams.map(t => ({
       key: t.id, teamId: t.id, label: t.name, renamable: true,

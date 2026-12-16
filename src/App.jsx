@@ -13,6 +13,7 @@ import Safety from './components/Safety'
 import HQ from './components/HQ'
 import Profile from './components/Profile'
 import Palette from './components/Palette'
+import Leaderboard from './components/Leaderboard'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -387,6 +388,8 @@ export default function App() {
           <ShopManagement isManager={isManager} />
         ) : view === 'loco' ? (
           <Loco isManager={isManager} />
+        ) : view === 'leaderboard' ? (
+          <Leaderboard />
         ) : view === 'safety' ? (
           <Safety isManager={isManager} />
         ) : view === 'engine' ? (

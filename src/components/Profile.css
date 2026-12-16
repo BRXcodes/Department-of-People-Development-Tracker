@@ -224,3 +224,13 @@
 }
 
 .profile-inc-header.neutral { background: var(--surface-2); color: var(--gray-500); }
+
+.profile-perf { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+.profile-perf-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gray-500); margin-bottom: 10px; }
+.profile-perf-sync { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--gray-400); }
+.profile-perf-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.profile-perf-grid div { display: flex; flex-direction: column; gap: 2px; }
+.profile-perf-grid b { font-size: 20px; font-weight: 800; color: var(--gray-900); font-variant-numeric: tabular-nums; }
+.profile-perf-grid b.ok { color: var(--ok-fg); } .profile-perf-grid b.bad { color: var(--bad-fg); }
+.profile-perf-grid span { font-size: 11px; color: var(--gray-500); }
+@media (max-width: 700px) { .profile-perf-grid { grid-template-columns: repeat(3, 1fr); } }

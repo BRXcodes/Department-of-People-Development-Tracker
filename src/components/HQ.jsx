@@ -4,11 +4,12 @@ import { uid } from '../store'
 import Spark from './Spark'
 import Insights from './Insights'
 import HQHero, { CountUp } from './HQHero'
+import { fetchLatestLeaderboard } from '../leaderboardData'
 import {
   ATT_TYPES, CLIP_TYPES, attPoints, clipCounts, clipMax, attColor, clipColor, worstColor,
   riskScore, streakDays, nextMilestone, riskNotes, detectPatterns, monthlyBuckets,
   matchSafetyMember, daysSince, daysUntil, toDayStr, todayStart, CLIP_LIMIT, initials,
-  linkTaskMembers, taskStats,
+  linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, ajsGapText,
 } from '../hqLogic'
 import './HQ.css'
 
@@ -59,6 +60,20 @@ export default function HQ({ isManager, onViewProfile, board }) {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => { loadAll() }, [])
+
+  // Latest synced leaderboard (optional: HQ works without it)
+  const [leader, setLeader] = useState(null)
+  useEffect(() => { fetchLatestLeaderboard('this_month').then(r => setLeader(r.snapshot)) }, [])
+  const perfById = useMemo(() => {
+    if (!leader) return {}
+    const { byEntry } = linkLeaderboard(leader.entries, attMembers)
+    const out = {}
+    for (const e of leader.entries) {
+      const id = byEntry[e.serviceResourceId || `${e.firstName} ${e.lastName}`]
+      if (id) out[id] = leaderRow(e)
+    }
+    return out
+  }, [leader, attMembers])
 
   async function loadAll() {
     setLoading(true)
@@ -179,8 +194,13 @@ export default function HQ({ isManager, onViewProfile, board }) {
       .filter(e => e.tasks.dueToday.some(d => !d.done))
       .map(e => ({ emp: e, open: e.tasks.dueToday.filter(d => !d.done) }))
 
-    return { followUps, nearLimit, stale, recognize, missedTasks, dueToday }
-  }, [employees, coachingLogs, byId])
+    const belowAjs = employees
+      .map(e => ({ emp: e, perf: perfById[e.id] }))
+      .filter(x => x.perf && x.perf.resJobs > 0 && !x.perf.aboveStandard)
+      .sort((a, b) => a.perf.resAjs - b.perf.resAjs)
+
+    return { followUps, nearLimit, stale, recognize, missedTasks, dueToday, belowAjs }
+  }, [employees, coachingLogs, byId, perfById])
 
   const filtered = useMemo(() => {
     return employees
@@ -313,7 +333,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
     )
   }
 
-  const briefEmpty = !brief.followUps.length && !brief.nearLimit.length && !brief.stale.length && !brief.recognize.length && !brief.missedTasks.length && !brief.dueToday.length
+  const briefEmpty = !brief.followUps.length && !brief.nearLimit.length && !brief.stale.length && !brief.recognize.length && !brief.missedTasks.length && !brief.dueToday.length && !brief.belowAjs.length
 
   return (
     <div className="hq">
@@ -390,6 +410,14 @@ export default function HQ({ isManager, onViewProfile, board }) {
                 urgent
                 actions={isManager && <button className="hq-mini" onClick={() => openCoach(e, `Missed tasks with ${e.name}`)}>1-on-1</button>}
                 onOpen={() => onViewProfile(e.id)}
+              />
+            )} />
+            <BriefCard title={`Below $${RES_AJS_STANDARD} res AJS this month`} tone="yellow" items={brief.belowAjs} render={x => (
+              <BriefRow
+                key={x.emp.id}
+                name={x.emp.name}
+                detail={`$${Math.round(x.perf.resAjs)} avg over ${x.perf.resJobs} res jobs · ${ajsGapText(x.perf)}`}
+                onOpen={() => onViewProfile(x.emp.id)}
               />
             )} />
             <BriefCard title="Tasks due today" tone="blue" items={brief.dueToday} render={x => (

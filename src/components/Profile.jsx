@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { linkTaskMembers, taskStats } from '../hqLogic'
+import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD } from '../hqLogic'
+import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
 import './Profile.css'
 
 const ATT_TYPES = {
@@ -136,6 +137,15 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   }, [attMember, board])
   const tStats = useMemo(() => taskStats(myBoard.tasks), [myBoard])
 
+  const [leader, setLeader] = useState(null)
+  useEffect(() => { fetchLatestLeaderboard('this_month').then(r => setLeader(r.snapshot)) }, [])
+  const perf = useMemo(() => {
+    if (!leader || !attMember) return null
+    const { byEntry } = linkLeaderboard(leader.entries, [attMember])
+    const e = leader.entries.find(x => byEntry[x.serviceResourceId || `${x.firstName} ${x.lastName}`] === attMember.id)
+    return e ? leaderRow(e) : null
+  }, [leader, attMember])
+
   // Build unified timeline
   const timeline = useMemo(() => {
     const items = [
@@ -243,7 +253,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
           </div>
         </div>
         <div className="profile-hero-scores">
-          <div className={`profile-score-pill ${ac}`}>Att: {attPts}pts</div>
+          <div className={`profile-score-pill ${ac}`}>Att: {attPts} {attPts === 1 ? 'pt' : 'pts'}</div>
           <div className={`profile-score-pill ${sc}`}>Safety: {safetyMax}/3</div>
           <div className={`profile-score-pill win`}><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> {wins.length}</div>
         </div>
@@ -320,6 +330,23 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
               <div className="profile-notes-block">
                 <span className="profile-notes-label">Notes</span>
                 <p className="profile-notes-text">{profile.notes}</p>
+              </div>
+            )}
+
+            {perf && (
+              <div className="profile-perf">
+                <div className="profile-perf-head">
+                  <span>This month on the leaderboard</span>
+                  <span className="profile-perf-sync">synced {syncedAgo(leader.captured_at)}</span>
+                </div>
+                <div className="profile-perf-grid">
+                  <div><b>#{perf.rank ?? '—'}</b><span>Rank</span></div>
+                  <div><b>{perf.jobs}</b><span>Jobs ({perf.resJobs} res)</span></div>
+                  <div><b className={perf.resJobs ? (perf.aboveStandard ? 'ok' : 'bad') : ''}>{perf.resAjs == null ? '—' : `$${Math.round(perf.resAjs)}`}</b><span>Res AJS vs ${RES_AJS_STANDARD}</span></div>
+                  <div><b>{perf.truckPlus == null ? '—' : `${Math.round(perf.truckPlus * 100)}%`}</b><span>Truck+</span></div>
+                  <div><b>{perf.reviews}</b><span>Google reviews</span></div>
+                  <div><b>{perf.cancels}</b><span>Onsite cancels</span></div>
+                </div>
               </div>
             )}
 
