@@ -11,7 +11,7 @@ import './Eod.css'
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const emptyForm = truckId => ({ truckId: truckId || null, load: null, dump: null, gas: null, gasNote: '', name: getMyName(), photos: {} })
 
-export default function EodForm({ trucks, presetTruckId = null, onClose, onSubmitted }) {
+export default function EodForm({ trucks, downs = {}, presetTruckId = null, onClose, onSubmitted }) {
   const [form, setForm] = useState(() => {
     const draft = loadDraft(presetTruckId)
     return draft ? { ...draft, name: draft.name || getMyName() } : emptyForm(presetTruckId)
@@ -122,14 +122,18 @@ export default function EodForm({ trucks, presetTruckId = null, onClose, onSubmi
         ) : !truck ? (
           <div className="fr-trucks">
             {sortedTrucks.map(t => (
-              <button key={t.id} className="fr-truck" onClick={() => set({ truckId: t.id })}>
+              <button key={t.id} className={`fr-truck ${downs[t.id] ? 'down' : ''}`} onClick={() => set({ truckId: t.id })}>
                 <span className="fr-truck-num">{t.name.replace(/^truck\s*/i, '')}</span>
+                {downs[t.id] && <span className="fr-truck-sub">Can't drive</span>}
               </button>
             ))}
           </div>
         ) : (
           <div className="eod-form">
             {restored && <p className="eod-restored">Picked up where you left off.</p>}
+            {downs[truck.id] && (
+              <p className="eod-down-box small"><strong>{truck.name} is marked "Can't drive" on the Fleet board.</strong> It shouldn't go out tomorrow. You can still send its EOD.</p>
+            )}
 
             <section>
               <h3 className="eod-q">What's in the truck?</h3>

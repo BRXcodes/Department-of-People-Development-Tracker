@@ -403,7 +403,7 @@ export default function App() {
       />
       <main className="main">
         {locked ? (
-          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} />
+          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} />
         ) : view === 'attendance' ? (
           <Attendance isManager={isManager} />
         ) : view === 'hq' ? (
@@ -440,7 +440,7 @@ export default function App() {
             onViewProfile={id => { setView('hq'); setProfileId(id) }}
           />
         ) : view === 'eod' ? (
-          <EodYard trucks={members.filter(m => m.team_id === teams.find(t => t.name === TRUCK_TEAM_NAME)?.id)} />
+          <EodYard trucks={members.filter(m => m.team_id === teams.find(t => t.name === TRUCK_TEAM_NAME)?.id)} tasks={tasks} />
         ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'safety' ? (
