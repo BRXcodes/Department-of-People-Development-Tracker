@@ -1,6 +1,7 @@
 // Runs on ops.1800gotjunk.com pages. Fetches the leaderboard with the page's own
-// login session (the browser attaches it automatically), strips revenue, and
-// hands the result to background.js, which saves it to Supabase.
+// login session (the browser attaches it automatically), keeps only the listed stats,
+// and hands the result to background.js, which saves it to Supabase. It also pulls the
+// day's routes for per-job clipboard prices (no customer details).
 /* global TMSync, chrome */
 (async function () {
   const FRANCHISE_ID = '0011H00002FKNUjQAP'
@@ -9,7 +10,7 @@
   // A new extension version that syncs different fields starts fresh: sync now and re-pull history.
   const { syncVersion } = await chrome.storage.local.get('syncVersion')
   if (syncVersion !== TMSync.SYNC_VERSION) {
-    await chrome.storage.local.remove(['lastSync', 'backfilled'])
+    await chrome.storage.local.remove(['lastSync', 'backfilled', 'routesBackfilled'])
     await chrome.storage.local.set({ syncVersion: TMSync.SYNC_VERSION })
   }
   const { lastSync } = await chrome.storage.local.get('lastSync')
@@ -21,6 +22,7 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+  const routesDone = syncRoutes() // runs alongside the leaderboard; reports its own errors
   async function fetchPeriod(p) {
     let lastErr
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -85,6 +87,38 @@
     toast(`Team Manager: synced ${count} people`)
   }
 
+  await routesDone
+  // Per-job prices for the price-point chart. One request per day, 3 at a time.
+  async function syncRoutes() {
+    try {
+      const { routesBackfilled } = await chrome.storage.local.get('routesBackfilled')
+      const dates = TMSync.routeDates(new Date(), !routesBackfilled)
+      const days = [], missed = []
+      let next = 0
+      async function worker() {
+        while (next < dates.length && !leaving) {
+          const day = dates[next++]
+          try {
+            const res = await fetch(`/api/routes?date=${day}`, { credentials: 'include', headers: { 'x-franchise-id': FRANCHISE_ID } })
+            if (!res.ok) throw new Error(`HTTP ${res.status}`)
+            days.push({ day, jobs: TMSync.stripRoutes(await res.json()), captured_at: new Date().toISOString() })
+          } catch (err) {
+            missed.push(`${day} ${err.message}`)
+          }
+          await sleep(250) // go easy on the ops server
+        }
+      }
+      await Promise.all([worker(), worker(), worker()])
+      if (days.length === 0) throw new Error(missed[0] || 'no days fetched')
+      const reply = await chrome.runtime.sendMessage({ type: 'save-route-days', days })
+      if (!reply?.ok) throw new Error(`save: ${reply?.error || 'unknown error'}`)
+      const done = { routesSync: new Date().toISOString(), routesDays: days.length, routesError: missed.length ? `Missed ${missed.length} day(s): ${missed.slice(0, 3).join('; ')}` : null }
+      if (!routesBackfilled && missed.length === 0) done.routesBackfilled = done.routesSync
+      await chrome.storage.local.set(done)
+    } catch (err) {
+      await chrome.storage.local.set({ routesError: `Routes: ${err.message}`, routesErrorAt: new Date().toISOString() })
+    }
+  }
   function toast(text, isError) {
     if (leaving || !document.body) return
     const el = document.createElement('div')

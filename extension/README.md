@@ -6,9 +6,12 @@ a manager with this extension opens any ops page while logged in. At most once a
 - Uses the login already in your browser. Stores no passwords.
 - Copies the leaderboard stats including revenue (total and residential). Commercial = total minus residential.
 - Saves two snapshots each time: this month to date, and last month.
+- Job prices (1.3+): pulls each day's routes for the clipboard price of every job, its type, status
+  and crew names. Customer names, phones, addresses and notes are dropped in your browser and never uploaded.
+  First sync pulls the 1st of last month to today; after that, the last 7 days.
 
 ## Setup (once)
-1. Run `supabase/leaderboard_tables.sql` in the Supabase SQL editor.
+1. Run `supabase/leaderboard_tables.sql` and `supabase/route_days.sql` in the Supabase SQL editor.
 2. In this repo: `npm run build:extension` (writes `extension/config.js` from `.env`; it's gitignored).
 3. Chrome: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, pick this `extension/` folder.
 4. Open ops.1800gotjunk.com. A purple "Team Manager: synced N people" note appears bottom-right.

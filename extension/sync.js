@@ -2,7 +2,7 @@
 // eslint-disable-next-line no-unused-vars
 var TMSync = (function () {
   // Bump when the fields change: the extension then re-pulls everything, history included.
-  const SYNC_VERSION = 2
+  const SYNC_VERSION = 3
   const FIELDS_TO_KEEP = [
     'serviceResourceId', 'firstName', 'lastName', 'title', 'roleCode', 'rank',
     'jobCount', 'residentialJobCount', 'revenue', 'residentialRevenue', 'revenuePerHour', 'resAjs', 'resAjsPercentage',
@@ -51,7 +51,37 @@ var TMSync = (function () {
     return isNaN(t) || now - t >= MIN_INTERVAL_MIN * 60000
   }
 
-  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION }
+  // ---------- routes (per-job clipboard prices) ----------
+  // First time: every day from the 1st of last month to today. After that: today and the
+  // ROUTE_LOOKBACK days before it, so late edits (completed after the fact) get picked up.
+  const ROUTE_LOOKBACK = 7
+  function routeDates(now = new Date(), firstTime = false) {
+    const start = firstTime
+      ? new Date(now.getFullYear(), now.getMonth() - 1, 1)
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate() - ROUTE_LOOKBACK)
+    const out = []
+    for (let d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d >= start; d.setDate(d.getDate() - 1)) out.push(dayStr(d))
+    return out
+  }
+  // One day of /api/routes -> [{ p, t, rt, s, c: [{ id, n }] }]. Only the clipboard price
+  // (productTotal, before discounts), job type, status and crew. No customer names, phones,
+  // addresses or notes leave the browser.
+  function stripRoutes(json) {
+    const routes = Array.isArray(json) ? json : Array.isArray(json?.routes) ? json.routes : Array.isArray(json?.data) ? json.data : []
+    const jobs = []
+    for (const r of routes) {
+      const crew = (Array.isArray(r?.crewMembers) ? r.crewMembers : [])
+        .map(m => ({ id: m?.id ?? null, n: `${m?.firstName ?? ''} ${m?.lastName ?? ''}`.trim() }))
+        .filter(m => m.n)
+      for (const a of Array.isArray(r?.appointments) ? r.appointments : []) {
+        const p = a?.productTotal == null || a.productTotal === '' ? NaN : Number(a.productTotal)
+        if (!isFinite(p)) continue
+        jobs.push({ p, t: a.type ?? null, rt: a.rawType ?? null, s: a.status ?? null, c: crew })
+      }
+    }
+    return jobs
+  }
+  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION, routeDates, stripRoutes, ROUTE_LOOKBACK }
 })()
 
 if (typeof module !== 'undefined') module.exports = TMSync

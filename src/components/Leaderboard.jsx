@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
-import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob } from '../hqLogic'
+import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
+import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -25,11 +25,20 @@ export default function Leaderboard() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState({ key: 'rank', dir: 1 })
   const [openKey, setOpenKey] = useState(null)
+  const [routes, setRoutes] = useState(null) // { days, index, missingTable } once loaded
 
   useEffect(() => {
     let alive = true
     setState({ loading: true })
-    fetchLatestLeaderboard(period).then(r => { if (alive) setState({ loading: false, ...r }) })
+    setRoutes(null)
+    fetchLatestLeaderboard(period).then(async r => {
+      if (!alive) return
+      setState({ loading: false, ...r })
+      const date = r.snapshot?.period_date
+      if (!date) return
+      const rd = await fetchRouteDays(date)
+      if (alive) setRoutes({ ...rd, index: routePriceIndex(daysInPeriod(rd.days, date)) })
+    })
     return () => { alive = false }
   }, [period])
 
@@ -162,7 +171,7 @@ export default function Leaderboard() {
                   </tr>
                   {open && (
                     <tr className="lb-detail-row">
-                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} /></td>
+                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} routes={routes} /></td>
                     </tr>
                   )}
                   </Fragment>
@@ -185,7 +194,7 @@ const pctTxt = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
 const rankTxt = (rank, total) => (rank ? `#${rank} of ${total}` : '')
 
 // Expanded view for one person: residential vs commercial, then every stat with its rank.
-function Breakdown({ r, total }) {
+function Breakdown({ r, total, routes }) {
   const hasRev = r.revenue != null
   const resShare = hasRev && r.revenue > 0 ? (r.resRevenue || 0) / r.revenue : null
   const stats = [
@@ -223,6 +232,7 @@ function Breakdown({ r, total }) {
         </div>
       </div>
       {!hasRev && <p className="lb-detail-note">Revenue shows after the next sync from ops.</p>}
+      <PriceChart r={r} routes={routes} />
       <div className="lb-stat-grid">
         {stats.map(s => (
           <div key={s.label} className="lb-stat">
@@ -233,6 +243,49 @@ function Breakdown({ r, total }) {
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+// Residential clipboard prices (before discounts) by price point. A job counts in the
+// highest price point at or below it: $728 -> 7/8.
+function PriceChart({ r, routes }) {
+  if (!routes) return null
+  const head = <div className="lb-pp-head"><span className="lb-pp-title">Residential price points</span></div>
+  if (routes.missingTable || routes.days.length === 0) {
+    return (
+      <div className="lb-pp">{head}
+        <p className="lb-detail-note">Job prices show after the next sync from ops (Team Manager Sync 1.3{routes.missingTable ? ' and supabase/route_days.sql' : ''}).</p>
+      </div>
+    )
+  }
+  const prices = pricesForRow(routes.index, r)
+  if (prices.length === 0) {
+    return <div className="lb-pp">{head}<p className="lb-detail-note">No completed residential jobs found on routes for this period.</p></div>
+  }
+  const dist = priceDistribution(prices)
+  const max = Math.max(...dist.map(b => b.count))
+  const top = dist.reduce((a, b) => (b.count > a.count ? b : a))
+  const atHalf = prices.filter(p => p >= 498).length
+  return (
+    <div className="lb-pp">
+      <div className="lb-pp-head">
+        <span className="lb-pp-title">Residential price points</span>
+        <span className="lb-pp-sub">
+          {prices.length} completed jobs · most at {top.label} ({top.price}) · {Math.round((atHalf / prices.length) * 100)}% at 1/2 or more
+        </span>
+      </div>
+      <div className="lb-pp-chart" role="img" aria-label={dist.map(b => `${b.price}: ${b.count}`).join(', ')}>
+        {dist.map(b => (
+          <div key={b.label} className={`lb-pp-col ${b.count === 0 ? 'zero' : ''} ${b.min === 0 ? 'under' : ''}`} title={`${b.price} (${b.label}): ${b.count} job${b.count === 1 ? '' : 's'}`}>
+            <span className="lb-pp-count">{b.count || ''}</span>
+            <span className="lb-pp-bar"><i style={{ height: `${max ? (b.count / max) * 100 : 0}%` }} /></span>
+            <span className="lb-pp-label">{b.label}</span>
+            <span className="lb-pp-price">{b.min === 0 ? '<$158' : b.price}</span>
+          </div>
+        ))}
+      </div>
+      <p className="lb-pp-note">Clipboard price before discounts. Each job counts in the price point at or below it ($728 counts as 7/8). Jobs over $748 count as Full.</p>
     </div>
   )
 }

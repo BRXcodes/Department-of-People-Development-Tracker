@@ -88,3 +88,25 @@
   /* The table scrolls sideways on phones; keep the breakdown the width of the screen and pinned to the left. */
   .lb-detail { position: sticky; left: 14px; width: calc(100vw - 58px); }
 }
+/* Residential price-point chart */
+.lb-pp { padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.lb-pp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.lb-pp-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--gray-500); }
+.lb-pp-sub { font-size: 12px; color: var(--gray-500); }
+.lb-pp-chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; align-items: end; }
+.lb-pp-col { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.lb-pp-count { font-size: 12px; font-weight: 700; color: var(--gray-900); font-variant-numeric: tabular-nums; min-height: 15px; }
+.lb-pp-bar { display: flex; align-items: flex-end; width: 100%; height: 120px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.lb-pp-bar i { display: block; width: 100%; min-height: 0; background: #3B82F6; border-radius: 6px 6px 0 0; }
+.lb-pp-col.under .lb-pp-bar i { background: #F43F5E; }
+.lb-pp-label { font-size: 11.5px; font-weight: 700; color: var(--gray-700); white-space: nowrap; }
+.lb-pp-price { font-size: 10.5px; color: var(--gray-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lb-pp-col.zero .lb-pp-label { color: var(--gray-400); }
+.lb-pp-note { font-size: 11px; color: var(--gray-500); margin: 0; }
+@media (max-width: 700px) {
+  .lb-pp { padding: 12px; }
+  .lb-pp-chart { gap: 2px; }
+  .lb-pp-bar { height: 90px; border-radius: 4px; }
+  .lb-pp-label { font-size: 10px; }
+  .lb-pp-price { display: none; }
+}

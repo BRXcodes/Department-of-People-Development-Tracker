@@ -25,3 +25,19 @@ export function syncedAgo(iso) {
   if (hrs < 48) return `${hrs}h ago`
   return `${Math.round(hrs / 24)} days ago`
 }
+
+// Synced route days (per-job prices) for the month of `periodDate` (YYYY-MM-DD), up to that date.
+// Returns { days, error, missingTable }.
+export async function fetchRouteDays(periodDate) {
+  if (!periodDate) return { days: [], error: null, missingTable: false }
+  const { data, error } = await supabase
+    .from('route_days')
+    .select('day, jobs')
+    .gte('day', `${periodDate.slice(0, 7)}-01`)
+    .lte('day', periodDate)
+  if (error) {
+    const missingTable = /relation .* does not exist|could not find the table|schema cache/i.test(error.message)
+    return { days: [], error, missingTable }
+  }
+  return { days: data || [], error: null, missingTable: false }
+}

@@ -325,3 +325,85 @@ export function ajsGapText(row) {
   }
   return `$${gap} under $${RES_AJS_STANDARD} per job`
 }
+
+// ---------- clipboard price points (residential) ----------
+// A job goes in the highest price point at or below its clipboard price: $728 -> $718 (7/8).
+export const PRICE_POINTS = [
+  { min: 158, label: 'Min', price: '$158' },
+  { min: 258, label: '1/8', price: '$258' },
+  { min: 318, label: '1/6', price: '$318' },
+  { min: 378, label: '1/4', price: '$378' },
+  { min: 428, label: '1/3', price: '$428' },
+  { min: 468, label: '3/8', price: '$468' },
+  { min: 498, label: '1/2', price: '$498' },
+  { min: 558, label: '5/8', price: '$558' },
+  { min: 608, label: '2/3', price: '$608' },
+  { min: 648, label: '3/4', price: '$648' },
+  { min: 688, label: '5/6', price: '$688' },
+  { min: 718, label: '7/8', price: '$718' },
+  { min: 748, label: 'Full', price: '$748' },
+]
+export const UNDER_MIN = { min: 0, label: '<Min', price: 'Under $158' }
+
+export function priceBucketIndex(price) {
+  if (typeof price !== 'number' || isNaN(price)) return null
+  if (price < PRICE_POINTS[0].min) return -1 // under the minimum charge
+  let i = 0
+  while (i + 1 < PRICE_POINTS.length && price >= PRICE_POINTS[i + 1].min) i++
+  return i
+}
+
+// prices -> [{ ...bucket, count }] with "Under $158" first.
+export function priceDistribution(prices) {
+  const counts = new Array(PRICE_POINTS.length + 1).fill(0)
+  for (const p of prices) {
+    const i = priceBucketIndex(p)
+    if (i !== null) counts[i + 1]++
+  }
+  return [UNDER_MIN, ...PRICE_POINTS].map((b, i) => ({ ...b, count: counts[i] }))
+}
+
+// ---------- per-person prices from synced routes (route_days rows) ----------
+export const isResidentialJob = j => /resi/i.test(`${j?.t ?? ''} ${j?.rt ?? ''}`)
+export const isCompletedJob = j => /complete/i.test(String(j?.s ?? ''))
+const nameKey = n => String(n).toLowerCase().replace(/\s+/g, ' ').trim()
+
+// days: [{ day, jobs }] -> { byName: Map(clean name -> prices), byId: Map(crew id -> prices), types: Set }
+// Residential, completed jobs only. Each crew member on the route gets credit for the job.
+export function routePriceIndex(days) {
+  const byName = new Map(), byId = new Map(), types = new Set()
+  const add = (map, k, p) => { if (!map.has(k)) map.set(k, []); map.get(k).push(p) }
+  for (const d of days || []) {
+    for (const j of Array.isArray(d?.jobs) ? d.jobs : []) {
+      if (j.t || j.rt) types.add(String(j.t || j.rt))
+      if (!isCompletedJob(j) || !isResidentialJob(j) || typeof j.p !== 'number') continue
+      for (const m of j.c || []) {
+        const [first, ...rest] = String(m.n || '').split(' ')
+        add(byName, nameKey(cleanLeaderName(first, rest.join(' '))), j.p)
+        if (m.id) add(byId, m.id, j.p)
+      }
+    }
+  }
+  return { byName, byId, types }
+}
+
+// Prices for one leaderboard row: same crew id, else same cleaned name,
+// else same first name + first 3 letters of the last name (only if that's unique).
+export function pricesForRow(index, row) {
+  if (!index || !row) return []
+  if (row.key && index.byId.has(row.key)) return index.byId.get(row.key)
+  const k = nameKey(row.name)
+  if (index.byName.has(k)) return index.byName.get(k)
+  const [first, ...rest] = k.split(' ')
+  const pre = rest.join(' ').slice(0, 3)
+  if (!pre) return []
+  const hits = [...index.byName.keys()].filter(n => { const [f, ...r] = n.split(' '); return f === first && r.join(' ').startsWith(pre) })
+  return hits.length === 1 ? index.byName.get(hits[0]) : []
+}
+
+// Days that count toward a leaderboard snapshot: its month, up to its as-of date.
+export function daysInPeriod(days, periodDate) {
+  if (!periodDate) return []
+  const month = periodDate.slice(0, 7)
+  return (days || []).filter(d => d.day?.slice(0, 7) === month && d.day <= periodDate)
+}
