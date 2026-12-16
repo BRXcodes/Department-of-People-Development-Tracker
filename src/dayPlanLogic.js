@@ -94,120 +94,31 @@ export function dayDuties(rows, { resolveAtt, resolveBoard, match }) {
   return { meetings, scenarios, byKey }
 }
 
-// ---------- routes history ----------
-// route_days -> crews per day, as SLC keys. Unmatched names (former staff) are dropped.
-export function crewsOfDay(dayRow, match) {
-  const seen = new Set(), crews = []
-  for (const j of dayRow?.jobs || []) {
-    const keys = [...new Set((j.c || []).map(c => match(c.n)).filter(Boolean))]
-    if (!keys.length) continue
-    const id = [...keys].sort().join('|')
-    if (seen.has(id)) continue
-    seen.add(id)
-    crews.push(keys)
-  }
-  return crews
-}
-// Most recent same weekday (within 4 weeks, before `date`) that has routes.
-export function lastSameWeekday(routeDays, date) {
-  for (let w = 1; w <= 4; w++) {
-    const d = addDays(date, -7 * w)
-    const row = (routeDays || []).find(r => r.day === d && (r.jobs || []).length)
-    if (row) return row
-  }
-  return null
-}
-// How often two people rode together in the 14 days before `date`.
-export function pairCounts(routeDays, date, match) {
-  const from = addDays(date, -14)
-  const counts = new Map()
-  for (const d of routeDays || []) {
-    if (d.day < from || d.day >= date) continue
-    for (const crew of crewsOfDay(d, match)) {
-      for (let i = 0; i < crew.length; i++) for (let j = i + 1; j < crew.length; j++) {
-        const k = [crew[i], crew[j]].sort().join('|')
-        counts.set(k, (counts.get(k) || 0) + 1)
-      }
-    }
-  }
-  return counts
-}
-
-// ---------- building a plan ----------
+// ---------- teams ----------
+// A team runs one zone for the day. Names number themselves per zone: SLC1, SLC2, OG1...
+export const ZONES = [
+  { key: 'SLC', label: 'Salt Lake City' },
+  { key: 'OG', label: 'Ogden' },
+  { key: 'PC', label: 'Park City' },
+  { key: 'UC', label: 'Utah County' },
+]
 let seq = 0
 export const routeId = () => `r${Date.now().toString(36)}${(seq++).toString(36)}`
-export const emptyRoute = () => ({ id: routeId(), truck: null, crew: [] })
+export const newTeam = zone => ({ id: routeId(), zone, trucks: 1, crew: [] })
 export const placedKeys = plan => new Set((plan?.routes || []).flatMap(r => r.crew))
-
-// Copy last same weekday: same crews where both still work that day. A crew that lost a
-// partner is dropped and the person goes to the bench; solo routes stay solo.
-export function copyRoutes(dayRow, people, match) {
-  const working = new Set(people.map(p => p.key))
-  const used = new Set()
-  const routes = []
-  for (const crew of crewsOfDay(dayRow, match)) {
-    const keep = crew.filter(k => working.has(k) && !used.has(k))
-    if (!keep.length) continue
-    if (crew.length > 1 && keep.length === 1) continue // partner isn't in: bench
-    keep.forEach(k => used.add(k))
-    routes.push({ id: routeId(), truck: null, crew: keep })
+// id -> "SLC1". Teams saved before zones existed are "Team 1", "Team 2"...
+export function teamNames(routes) {
+  const n = {}, out = {}
+  for (const r of routes || []) {
+    const z = r.zone || 'Team'
+    n[z] = (n[z] || 0) + 1
+    out[r.id] = r.zone ? `${z}${n[z]}` : `Team ${n[z]}`
   }
-  return routes
+  return out
 }
-
-// Give every route without a truck the lowest-numbered drivable truck nobody has.
-export function fillTrucks(routes, trucks) {
-  const taken = new Set(routes.map(r => r.truck).filter(Boolean))
-  const free = trucks.filter(t => !t.down && !taken.has(t.id))
-  return routes.map(r => (r.truck || !r.crew.length ? r : { ...r, truck: free.shift()?.id ?? null }))
-}
-
-// Who goes with whom. Higher is better.
-export function pairScore(a, b, { counts, pdKeys }) {
-  let s = 0
-  if ((a.role === 'lead') !== (b.role === 'lead')) s += 2 // one lead + one crew member
-  s -= 2 * (counts.get([a.key, b.key].sort().join('|')) || 0) // rode together lately: mix it up
-  if (pdKeys.has(a.key) && pdKeys.has(b.key)) s -= 2 // spread the PD members out
-  if (a.shift === b.shift) s += 1
-  return s
-}
-const AUTO_ROLES = new Set(['lead', 'crew']) // ops and truck maintenance are placed by hand
-
-// "Fill the gaps": never moves anyone already placed. Fills lone seats and empty routes,
-// then adds routes until there are `target` of them, pairing from the bench.
-export function fillGaps(plan, people, ctx, target) {
-  const byKey = Object.fromEntries(people.map(p => [p.key, p]))
-  const placed = placedKeys(plan)
-  const bench = people.filter(p => !placed.has(p.key) && AUTO_ROLES.has(p.role))
-  const take = p => bench.splice(bench.indexOf(p), 1)[0]
-  const best = (a, pool) => pool
-    .map(b => ({ b, s: pairScore(a, b, ctx) }))
-    .sort((x, y) => y.s - x.s || x.b.name.localeCompare(y.b.name))[0]?.b || null
-  // Crew members pick first so each one gets a lead when there are enough.
-  const seedOrder = () => [...bench].sort((a, b) => (a.role === 'crew' ? 0 : 1) - (b.role === 'crew' ? 0 : 1) || a.name.localeCompare(b.name))
-  const routes = plan.routes.map(r => ({ ...r, crew: [...r.crew] }))
-  for (const r of routes) {
-    if (r.crew.length === 1 && byKey[r.crew[0]]?.role !== 'ops' && bench.length) {
-      const partner = best(byKey[r.crew[0]] || { key: r.crew[0], role: 'crew' }, bench)
-      if (partner) r.crew.push(take(partner).key)
-    }
-  }
-  const fillEmpty = r => {
-    const seed = seedOrder()[0]
-    if (!seed) return false
-    take(seed)
-    const partner = best(seed, bench)
-    r.crew = partner ? [seed.key, take(partner).key] : [seed.key]
-    return true
-  }
-  for (const r of routes) if (r.crew.length === 0) fillEmpty(r)
-  while (routes.length < target && bench.length) {
-    const r = emptyRoute()
-    if (!fillEmpty(r)) break
-    routes.push(r)
-  }
-  return { ...plan, routes }
-}
+export function addTeam(plan, zone) { return { ...plan, routes: [...plan.routes, newTeam(zone)] } }
+export function removeTeam(plan, id) { return { ...plan, routes: plan.routes.filter(r => r.id !== id) } }
+export function setTeam(plan, id, patch) { return { ...plan, routes: plan.routes.map(r => (r.id === id ? { ...r, ...patch } : r)) } }
 
 // Move a person onto a route (off any other route). seat = index to put them at, or undefined to append.
 export function placePerson(plan, key, toRouteId) {
@@ -233,49 +144,29 @@ export function replaceSeat(plan, old, key) {
     routes: plan.routes.map(r => ({ ...r, crew: r.crew.filter(k => k !== key).map(k => (k === old ? key : k)) })),
   }
 }
-// One fewer route: drop an empty route if there is one, otherwise the last route.
-// Its people go back to the bench. Never goes below one route.
-export function removeOneRoute(plan) {
-  if (plan.routes.length <= 1) return plan
-  let i = -1
-  for (let j = plan.routes.length - 1; j >= 0; j--) if (plan.routes[j].crew.length === 0) { i = j; break }
-  if (i < 0) i = plan.routes.length - 1
-  return { ...plan, routes: plan.routes.filter((_, j) => j !== i) }
-}
 export const routeOf = (plan, key) => plan.routes.find(r => r.crew.includes(key)) || null
 
 // ---------- warnings ----------
-// Plain sentences. level: 'bad' (red, needs fixing) or 'warn' (amber, worth a look). Never blocks saving.
-export function planWarnings(plan, { people, trucks, duties, hasSlc, dayName }) {
+// Plain sentences. level: 'bad' (red) or 'warn' (amber). Never blocks saving.
+export function planWarnings(plan, { people, duties, hasSlc, dayName }) {
   const out = []
   const byKey = Object.fromEntries(people.map(p => [p.key, p]))
   const nameOf = k => (byKey[k] ? firstName(byKey[k].name) : titleCase(k))
-  const truckById = Object.fromEntries(trucks.map(t => [t.id, t]))
-  const routeName = (r, i) => (r.truck && truckById[r.truck] ? truckById[r.truck].name : `Route ${i + 1}`)
+  const names = teamNames(plan.routes)
   const seen = {}
-  plan.routes.forEach((r, i) => r.crew.forEach(k => { (seen[k] ||= []).push(i) }))
-  for (const [k, idx] of Object.entries(seen)) {
-    if (idx.length > 1) out.push({ level: 'warn', key: k, route: plan.routes[idx[1]].id, text: `${nameOf(k)} is on ${idx.length} routes` })
-    if (hasSlc && !byKey[k]) out.push({ level: 'bad', key: k, route: plan.routes[idx[0]].id, text: `${nameOf(k)} isn't on the SLC for ${dayName}` })
+  plan.routes.forEach(r => r.crew.forEach(k => { (seen[k] ||= []).push(r.id) }))
+  for (const [k, ids] of Object.entries(seen)) {
+    if (ids.length > 1) out.push({ level: 'warn', key: k, route: ids[1], text: `${nameOf(k)} is on ${ids.map(id => names[id]).join(' and ')}` })
+    if (hasSlc && !byKey[k]) out.push({ level: 'bad', key: k, route: ids[0], text: `${nameOf(k)} isn't on the SLC for ${dayName}` })
   }
-  const truckUse = {}
-  plan.routes.forEach((r, i) => {
-    const t = truckById[r.truck]
-    if (r.truck) (truckUse[r.truck] ||= []).push(i)
-    if (t?.down) out.push({ level: 'bad', route: r.id, text: `${t.name} can't drive${t.downWhy ? `: ${t.downWhy}` : ''}` })
-    if (!r.truck && r.crew.length) out.push({ level: 'warn', route: r.id, text: `${routeName(r, i)} has no truck` })
-    if (!r.crew.length) out.push({ level: 'warn', route: r.id, text: `${routeName(r, i)} has no crew` })
-    else if (r.crew.length === 1 && byKey[r.crew[0]]?.role !== 'ops') out.push({ level: 'warn', route: r.id, key: r.crew[0], text: `${nameOf(r.crew[0])} is riding alone` })
-  })
-  for (const [id, idx] of Object.entries(truckUse)) {
-    if (idx.length > 1) out.push({ level: 'bad', route: plan.routes[idx[1]].id, text: `${truckById[id]?.name || 'A truck'} is on ${idx.length} routes` })
-  }
+  for (const r of plan.routes) if (!r.crew.length) out.push({ level: 'warn', route: r.id, text: `${names[r.id]} has nobody on it` })
   // A 6:30 scenario or the Morning Meeting needs the person in early.
   for (const [k, tags] of Object.entries(duties?.byKey || {})) {
     const p = byKey[k]
     for (const t of tags) {
-      if (!p) { if (hasSlc) out.push({ level: 'warn', key: k, text: `${titleCase(k)} has ${t.kind === 'mm' ? 'the Morning Meeting' : `a ${t.text}`} but isn't working ${dayName}` }); continue }
-      if (isAfternoon(p.shift)) out.push({ level: 'warn', key: k, text: `${nameOf(k)} has ${t.kind === 'mm' ? 'the Morning Meeting' : `a ${t.text}`} but works ${p.shift}` })
+      const what = t.kind === 'mm' ? 'the Morning Meeting' : `a ${t.text}`
+      if (!p) { if (hasSlc) out.push({ level: 'warn', key: k, text: `${titleCase(k)} has ${what} but isn't working ${dayName}` }); continue }
+      if (isAfternoon(p.shift)) out.push({ level: 'warn', key: k, text: `${nameOf(k)} has ${what} but works ${p.shift}` })
     }
   }
   return out.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1))
@@ -283,15 +174,15 @@ export function planWarnings(plan, { people, trucks, duties, hasSlc, dayName }) 
 export function titleCase(k) { return String(k).replace(/\b\w/g, c => c.toUpperCase()) }
 
 // ---------- sharing ----------
-export function shareText(plan, { date, people, trucks, duties }) {
+export function shareText(plan, { date, people, duties }) {
   const byKey = Object.fromEntries(people.map(p => [p.key, p]))
   const nameOf = k => byKey[k]?.name || titleCase(k)
-  const truckById = Object.fromEntries(trucks.map(t => [t.id, t]))
-  const lines = [`${shortDay(date)} routes`]
-  plan.routes.forEach((r, i) => {
-    if (!r.crew.length) return
-    lines.push(`${truckById[r.truck]?.name || `Route ${i + 1}`}: ${r.crew.map(nameOf).join(' + ')}`)
-  })
+  const names = teamNames(plan.routes)
+  const lines = [`${shortDay(date)} teams`]
+  for (const r of plan.routes) {
+    if (!r.crew.length) continue
+    lines.push(`${names[r.id]}${r.trucks === 2 ? ' (2 trucks)' : ''}: ${r.crew.map(nameOf).join(' + ')}`)
+  }
   if (duties?.meetings.length) lines.push('', `Morning Meeting: ${duties.meetings.map(m => m.name).join(', ')}`)
   for (const s of duties?.scenarios || []) lines.push(`6:30 ${s.scenario}: ${s.trainer.name} with ${s.trainee.name}`)
   return lines.join('\n')
