@@ -427,7 +427,7 @@ export default function App() {
         ) : view === 'scenarios' ? (
           <ScenarioTracker isManager={true} teams={teams} allMembers={members} />
         ) : view === 'dayplan' ? (
-          <DayPlanner teams={teams} members={members} tasks={tasks} />
+          <DayPlanner teams={teams} members={members} />
         ) : view === 'slc' ? (
           <SlcCalendar isManager={isManager} />
         ) : view === 'shop' ? (

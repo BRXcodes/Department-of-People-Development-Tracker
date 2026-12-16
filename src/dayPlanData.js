@@ -1,17 +1,16 @@
 import { supabase } from './supabase'
-import { addDays, mondayOf } from './dayPlanLogic'
+import { mondayOf } from './dayPlanLogic'
 import { rosterBoardLinks } from './pdData'
 
 const missing = e => /does not exist|could not find the table|schema cache/i.test(e?.message || '')
 
-// Everything the planner needs for one day. Trucks, board members and tasks come from the app.
+// Everything the planner needs for one day. The PD task board members come from the app.
 export async function loadDay(date) {
-  const [slc, sched, roster, att, routes, plan] = await Promise.all([
+  const [slc, sched, roster, att, plan] = await Promise.all([
     supabase.from('slc_schedule').select('week_start, data, created_at').eq('week_start', mondayOf(date)).order('created_at', { ascending: false }).limit(1),
     supabase.from('scenario_schedule').select('*').eq('date', date),
     supabase.from('pd_roster').select('*'),
     supabase.from('attendance_members').select('id, name'),
-    supabase.from('route_days').select('day, jobs').gte('day', addDays(date, -35)).lt('day', date),
     supabase.from('day_plans').select('day, plan, version, updated_at').eq('day', date).limit(1),
   ])
   const firstError = [slc, sched, att].find(r => r.error)?.error || null
@@ -21,7 +20,6 @@ export async function loadDay(date) {
     schedule: sched.data || [],
     roster: roster.error ? [] : roster.data || [],
     attMembers: att.data || [],
-    routeDays: routes.error ? [] : routes.data || [],
     saved: plan.error ? null : plan.data?.[0] || null,
     planTableMissing: missing(plan.error),
   }
