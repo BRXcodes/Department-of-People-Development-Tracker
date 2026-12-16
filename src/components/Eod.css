@@ -151,3 +151,15 @@
 .eod-down-box.small { display: block; margin: 0 0 12px; }
 .fr-truck.down { border-color: var(--bad); background: var(--bad-bg); }
 .fr-truck.down .fr-truck-sub { color: var(--bad-fg); font-weight: 800; }
+
+/* Page actions: Report truck problem + Submit End of Day */
+.eod-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.eod-report-btn { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 900px) {
+  .eod .page-head { flex-wrap: wrap; }
+  .eod-actions { width: 100%; }
+  .eod-report-btn { flex: 1; justify-content: center; min-height: 44px; }
+}
+@media (max-width: 900px) {
+  .eod-actions .eod-cta { display: inline-flex; flex: 1; justify-content: center; min-height: 44px; }
+}

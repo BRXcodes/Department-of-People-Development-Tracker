@@ -46,6 +46,7 @@ export default function App() {
   const [editTask, setEditTask] = useState(null)
   const [membersModal, setMembersModal] = useState(false)
   const [notifyModal, setNotifyModal] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false) // Report truck problem, from the EOD page
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [isManager, setIsManager] = useState(() => ['1', 'fleet'].includes(sessionStorage.getItem('mgr')))
@@ -403,7 +404,8 @@ export default function App() {
       />
       <main className="main">
         {locked ? (
-          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} />
+          // No login: End of Day and the Leaderboard only.
+          view === 'leaderboard' ? <Leaderboard /> : <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
         ) : view === 'attendance' ? (
           <Attendance isManager={isManager} />
         ) : view === 'hq' ? (
@@ -440,7 +442,7 @@ export default function App() {
             onViewProfile={id => { setView('hq'); setProfileId(id) }}
           />
         ) : view === 'eod' ? (
-          <EodYard trucks={members.filter(m => m.team_id === teams.find(t => t.name === TRUCK_TEAM_NAME)?.id)} tasks={tasks} />
+          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
         ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'safety' ? (
@@ -475,6 +477,14 @@ export default function App() {
           />
         )}
       </main>
+      {reportOpen && (
+        <FleetReport
+          trucks={members.filter(m => m.team_id === truckTeamId)}
+          tasks={tasks.filter(t => members.some(m => m.id === t.memberId && m.team_id === truckTeamId))}
+          setTasks={setTasks}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
       {assignModal && (
         isTruckTeam ? (!editTask ? (
           <FleetReport
