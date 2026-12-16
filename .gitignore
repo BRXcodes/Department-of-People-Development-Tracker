@@ -27,3 +27,6 @@ dist-ssr
 
 # Generated extension settings (contains Supabase URL + public key)
 extension/config.js
+
+# Tests that read live Supabase data (real employee names); kept on this machine only
+tests/live/

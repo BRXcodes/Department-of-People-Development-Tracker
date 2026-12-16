@@ -12,13 +12,8 @@ async function sendWebPush(subscription: any, payload: string) {
   const p256dh = subscription.keys.p256dh
   const auth = subscription.keys.auth
 
-  // Use web-push compatible fetch to send notification
-  // For simplicity, we'll use the web-push library approach via fetch
-  const response = await fetch('https://web-push-codelab.glitch.me/api/send-push', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription, payload }),
-  })
+  // Never send subscriptions to a third-party relay (an earlier version posted them to a public demo site).
+  // NOTE: this push is unsigned, so browsers will reject it. Real reminders need VAPID signing.
 
   // Direct push via endpoint with minimal headers (unsigned for testing)
   const pushResponse = await fetch(endpoint, {
