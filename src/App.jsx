@@ -10,6 +10,8 @@ import ShopManagement from './components/ShopManagement'
 import SlcEngine from './components/SlcEngine'
 import Loco from './components/Loco'
 import Safety from './components/Safety'
+import HQ from './components/HQ'
+import Profile from './components/Profile'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -26,6 +28,7 @@ export default function App() {
   const [members, setMembers] = useState([])
   const [tasks, setTasks] = useState([])
   const [view, setView] = useState('dashboard')
+  const [profileId, setProfileId] = useState(null) // when set, Profile view is shown
   const [selectedDay, setSelectedDay] = useState(() => {
     const now = new Date()
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -321,7 +324,7 @@ export default function App() {
     <div className="app">
       <Header
         view={view}
-        setView={setView}
+        setView={v => { setView(v); setProfileId(null) }}
         selectedDay={selectedDay}
         setSelectedDay={setSelectedDay}
         onOpenAssign={() => { setEditTask(null); setAssignModal(true) }}
@@ -345,6 +348,19 @@ export default function App() {
       <main className="main">
         {view === 'attendance' ? (
           <Attendance isManager={isManager} />
+        ) : view === 'hq' ? (
+          profileId ? (
+            <Profile
+              employeeId={profileId}
+              isManager={isManager}
+              onBack={() => setProfileId(null)}
+            />
+          ) : (
+            <HQ
+              isManager={isManager}
+              onViewProfile={id => setProfileId(id)}
+            />
+          )
         ) : view === 'scenarios' ? (
           <ScenarioTracker isManager={true} teams={teams} allMembers={members} />
         ) : view === 'slc' ? (

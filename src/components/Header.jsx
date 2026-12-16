@@ -214,7 +214,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
                 <>
                   <button className="team-tab-btn" onClick={() => { 
                     onSelectTeam(team.id); 
-                    if (view === 'attendance' || view === 'scenarios' || view === 'slc' || view === 'shop' || view === 'loco' || view === 'safety' || view === 'engine') setView('dashboard')
+                    if (view === 'attendance' || view === 'scenarios' || view === 'slc' || view === 'shop' || view === 'loco' || view === 'safety' || view === 'hq' || view === 'engine') setView('dashboard')
                     if (view === 'gauntlet' && !team.name.toLowerCase().includes('operation')) setView('dashboard')
                   }}>
                     {team.name}
@@ -234,6 +234,11 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           <div className={`team-tab ${view === 'attendance' ? 'active' : ''}`}>
             <button className="team-tab-btn" onClick={() => setView('attendance')}>
               Attendance
+            </button>
+          </div>
+          <div className={`team-tab ${view === 'hq' ? 'active' : ''}`}>
+            <button className="team-tab-btn" onClick={() => setView('hq')}>
+              Team HQ
             </button>
           </div>
           <div className={`team-tab ${view === 'scenarios' ? 'active' : ''}`}>

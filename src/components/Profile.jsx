@@ -1,0 +1,483 @@
+import React, { useState, useEffect, useMemo } from 'react'
+import { supabase } from '../supabase'
+import { uid } from '../store'
+import './Profile.css'
+
+const ATT_TYPES = {
+  ncns: { label: 'No Call No Show', points: 10 },
+  same_day: { label: 'Same Day Call Out', points: 4 },
+  late_30: { label: '30+ Min Late', points: 2 },
+  late: { label: 'Late', points: 1 },
+}
+const CLIP_LABELS = {
+  seatbelt: 'Seatbelt Violation',
+  distracted: 'Distracted Driving',
+  backing: 'Backing Without a Spotter',
+}
+const ATT_THRESHOLDS = { yellow: 6, red: 8 }
+const SAFETY_TERMINATION = 3
+
+function attColor(pts) {
+  if (pts >= ATT_THRESHOLDS.red) return 'red'
+  if (pts >= ATT_THRESHOLDS.yellow) return 'yellow'
+  return 'green'
+}
+function safetyColor(max) {
+  if (max >= SAFETY_TERMINATION) return 'red'
+  if (max === SAFETY_TERMINATION - 1) return 'yellow'
+  return 'green'
+}
+function formatDate(str) {
+  if (!str) return '—'
+  const d = new Date(str + (str.length === 10 ? 'T12:00:00' : ''))
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+}
+function daysSince(dateStr) {
+  if (!dateStr) return null
+  return Math.floor((Date.now() - new Date(dateStr + 'T12:00:00')) / 86400000)
+}
+
+export default function Profile({ employeeId, isManager, onBack }) {
+  const [attMember, setAttMember] = useState(null)
+  const [attIncidents, setAttIncidents] = useState([])
+  const [safetyMember, setSafetyMember] = useState(null)
+  const [safetyIncidents, setSafetyIncidents] = useState([])
+  const [profile, setProfile] = useState(null)
+  const [coachingLogs, setCoachingLogs] = useState([])
+  const [wins, setWins] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  // Edit profile state
+  const [editMode, setEditMode] = useState(false)
+  const [editRole, setEditRole] = useState('')
+  const [editHireDate, setEditHireDate] = useState('')
+  const [editNotes, setEditNotes] = useState('')
+
+  // Add coaching state
+  const [coachModal, setCoachModal] = useState(false)
+  const [coachTitle, setCoachTitle] = useState('')
+  const [coachOutcome, setCoachOutcome] = useState('')
+  const [coachAction, setCoachAction] = useState('')
+  const [coachFollowUp, setCoachFollowUp] = useState('')
+
+  // Add win state
+  const [winModal, setWinModal] = useState(false)
+  const [winTitle, setWinTitle] = useState('')
+  const [winNote, setWinNote] = useState('')
+
+  const [activeTab, setActiveTab] = useState('overview') // overview | attendance | safety | coaching | wins
+
+  useEffect(() => { if (employeeId) loadProfile() }, [employeeId])
+
+  async function loadProfile() {
+    setLoading(true)
+    const [
+      { data: am }, { data: ai },
+      { data: sm }, { data: si },
+      { data: prof }, { data: cl }, { data: ew },
+    ] = await Promise.all([
+      supabase.from('attendance_members').select('*').eq('id', employeeId).single(),
+      supabase.from('attendance_incidents').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
+      supabase.from('safety_members').select('*').eq('id', employeeId).maybeSingle(),
+      supabase.from('safety_incidents').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
+      supabase.from('employee_profiles').select('*').eq('id', employeeId).maybeSingle(),
+      supabase.from('coaching_logs').select('*').eq('employee_id', employeeId).order('created_at', { ascending: false }),
+      supabase.from('employee_wins').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
+    ])
+    setAttMember(am)
+    setAttIncidents(ai || [])
+    setSafetyMember(sm)
+    setSafetyIncidents(si || [])
+    setProfile(prof)
+    setCoachingLogs(cl || [])
+    setWins(ew || [])
+    if (prof) {
+      setEditRole(prof.role || '')
+      setEditHireDate(prof.hire_date || '')
+      setEditNotes(prof.notes || '')
+    }
+    setLoading(false)
+  }
+
+  const attPts = useMemo(() => attIncidents.reduce((s, i) => s + (ATT_TYPES[i.type]?.points ?? i.points ?? 0), 0), [attIncidents])
+  const safetyMax = useMemo(() => {
+    const counts = { seatbelt: 0, distracted: 0, backing: 0 }
+    for (const i of safetyIncidents) if (counts[i.type] != null) counts[i.type]++
+    return Math.max(0, ...Object.values(counts))
+  }, [safetyIncidents])
+
+  // Build unified timeline
+  const timeline = useMemo(() => {
+    const items = [
+      ...attIncidents.map(i => ({ ...i, source: 'attendance', label: ATT_TYPES[i.type]?.label || i.type, severity: ATT_TYPES[i.type]?.points >= 8 ? 'red' : ATT_TYPES[i.type]?.points >= 4 ? 'yellow' : 'neutral' })),
+      ...safetyIncidents.map(i => ({ ...i, source: 'safety', label: CLIP_LABELS[i.type] || i.type, severity: 'orange' })),
+      ...wins.map(w => ({ ...w, source: 'win', label: w.title, severity: 'win', date: w.date })),
+      ...coachingLogs.map(c => ({ ...c, source: 'coaching', label: c.title, severity: 'coaching', date: c.created_at?.slice(0, 10) })),
+    ]
+    return items.sort((a, b) => new Date(b.date) - new Date(a.date))
+  }, [attIncidents, safetyIncidents, wins, coachingLogs])
+
+  async function saveProfile(e) {
+    e.preventDefault()
+    const row = {
+      id: employeeId,
+      name: attMember?.name || '',
+      role: editRole.trim() || null,
+      hire_date: editHireDate || null,
+      notes: editNotes.trim() || null,
+      updated_at: new Date().toISOString(),
+    }
+    const { error } = await supabase.from('employee_profiles').upsert(row)
+    if (error) { console.error(error); return }
+    setProfile(row)
+    setEditMode(false)
+  }
+
+  async function saveCoaching(e) {
+    e.preventDefault()
+    const id = uid()
+    const row = {
+      id,
+      employee_id: employeeId,
+      trigger: 'manual',
+      title: coachTitle.trim(),
+      outcome: coachOutcome.trim() || null,
+      action_required: coachAction.trim() || null,
+      follow_up_date: coachFollowUp || null,
+    }
+    const { error } = await supabase.from('coaching_logs').insert(row)
+    if (error) { console.error(error); return }
+    setCoachingLogs(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
+    setCoachModal(false)
+    setCoachTitle(''); setCoachOutcome(''); setCoachAction(''); setCoachFollowUp('')
+  }
+
+  async function resolveCoaching(logId) {
+    const { error } = await supabase.from('coaching_logs').update({ completed_at: new Date().toISOString() }).eq('id', logId)
+    if (error) { console.error(error); return }
+    setCoachingLogs(prev => prev.map(c => c.id === logId ? { ...c, completed_at: new Date().toISOString() } : c))
+  }
+
+  async function saveWin(e) {
+    e.preventDefault()
+    const id = uid()
+    const row = { id, employee_id: employeeId, title: winTitle.trim(), note: winNote.trim() || null, date: new Date().toISOString().slice(0, 10) }
+    const { error } = await supabase.from('employee_wins').insert(row)
+    if (error) { console.error(error); return }
+    setWins(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
+    setWinModal(false)
+    setWinTitle(''); setWinNote('')
+  }
+
+  if (loading) return (
+    <div className="profile-loading">
+      <div className="loading-spinner" />
+      <p>Loading profile...</p>
+    </div>
+  )
+
+  if (!attMember) return (
+    <div className="profile-error">
+      <p>Employee not found.</p>
+      <button onClick={onBack}>← Back</button>
+    </div>
+  )
+
+  const ac = attColor(attPts)
+  const sc = safetyColor(safetyMax)
+  const overallColor = (ac === 'red' || sc === 'red') ? 'red' : (ac === 'yellow' || sc === 'yellow') ? 'yellow' : 'green'
+  const hireDs = profile?.hire_date ? daysSince(profile.hire_date) : null
+  const tenureLabel = hireDs == null ? null : hireDs < 30 ? `${hireDs}d` : hireDs < 365 ? `${Math.floor(hireDs / 30)}mo` : `${(hireDs / 365).toFixed(1)}yr`
+
+  return (
+    <div className="profile">
+      {/* ── Back bar ── */}
+      <button className="profile-back" onClick={onBack}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+        Back to HQ
+      </button>
+
+      {/* ── Hero ── */}
+      <div className={`profile-hero ${overallColor}`}>
+        <div className="profile-avatar">
+          {attMember.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+        </div>
+        <div className="profile-hero-info">
+          <h2 className="profile-name">{attMember.name}</h2>
+          <div className="profile-meta">
+            {profile?.role && <span className="profile-role">{profile.role}</span>}
+            {tenureLabel && <span className="profile-tenure">Tenure: {tenureLabel}</span>}
+            {profile?.hire_date && <span className="profile-hire">Hired {formatDate(profile.hire_date)}</span>}
+          </div>
+        </div>
+        <div className="profile-hero-scores">
+          <div className={`profile-score-pill ${ac}`}>Att: {attPts}pts</div>
+          <div className={`profile-score-pill ${sc}`}>Safety: {safetyMax}/3</div>
+          <div className={`profile-score-pill win`}>🏆 {wins.length}</div>
+        </div>
+        {isManager && (
+          <button className="profile-edit-btn" onClick={() => setEditMode(true)}>Edit Profile</button>
+        )}
+      </div>
+
+      {/* ── Tabs ── */}
+      <div className="profile-tabs">
+        {['overview', 'attendance', 'safety', 'coaching', 'wins'].map(t => (
+          <button key={t} className={`profile-tab ${activeTab === t ? 'active' : ''}`} onClick={() => setActiveTab(t)}>
+            {t === 'overview' && 'Overview'}
+            {t === 'attendance' && `Attendance (${attIncidents.length})`}
+            {t === 'safety' && `Safety (${safetyIncidents.length})`}
+            {t === 'coaching' && `Coaching (${coachingLogs.length})`}
+            {t === 'wins' && `Wins (${wins.length})`}
+          </button>
+        ))}
+      </div>
+
+      <div className="profile-body">
+
+        {/* ── Overview tab ── */}
+        {activeTab === 'overview' && (
+          <div className="profile-overview">
+            {/* Notes */}
+            {profile?.notes && (
+              <div className="profile-notes-block">
+                <span className="profile-notes-label">Notes</span>
+                <p className="profile-notes-text">{profile.notes}</p>
+              </div>
+            )}
+
+            {/* Stat cards */}
+            <div className="profile-stat-grid">
+              <div className={`profile-stat-card ${ac}`}>
+                <span className="psc-num">{attPts}</span>
+                <span className="psc-label">Attendance pts</span>
+                <span className="psc-sub">{ac === 'red' ? 'Critical' : ac === 'yellow' ? 'Warning' : 'Good'}</span>
+              </div>
+              <div className={`profile-stat-card ${sc}`}>
+                <span className="psc-num">{safetyMax}/3</span>
+                <span className="psc-label">Safety max clip</span>
+                <span className="psc-sub">{sc === 'red' ? 'Termination' : sc === 'yellow' ? 'Final Warning' : 'Good'}</span>
+              </div>
+              <div className="profile-stat-card blue">
+                <span className="psc-num">{coachingLogs.filter(c => !c.completed_at).length}</span>
+                <span className="psc-label">Open coaching</span>
+                <span className="psc-sub">{coachingLogs.length} total</span>
+              </div>
+              <div className="profile-stat-card win">
+                <span className="psc-num">{wins.length}</span>
+                <span className="psc-label">Wins logged</span>
+                <span className="psc-sub">all time</span>
+              </div>
+            </div>
+
+            {/* Unified timeline */}
+            <h3 className="profile-section-title">Full Timeline</h3>
+            {timeline.length === 0 ? (
+              <p className="profile-empty">No history yet.</p>
+            ) : (
+              <div className="profile-timeline">
+                {timeline.map((item, idx) => (
+                  <div key={item.id ?? idx} className={`ptl-item ${item.severity}`}>
+                    <div className="ptl-dot" />
+                    <div className="ptl-content">
+                      <div className="ptl-top">
+                        <span className="ptl-label">{item.label}</span>
+                        <span className="ptl-source">{item.source}</span>
+                        <span className="ptl-date">{formatDate(item.date)}</span>
+                      </div>
+                      {item.note && <span className="ptl-note">{item.note}</span>}
+                      {item.outcome && <span className="ptl-note">{item.outcome}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Attendance tab ── */}
+        {activeTab === 'attendance' && (
+          <div className="profile-incidents">
+            <div className={`profile-inc-header ${ac}`}>
+              <span>{attPts} points total</span>
+              <span>{ac === 'red' ? '🔴 Critical' : ac === 'yellow' ? '🟡 Warning' : '🟢 Good Standing'}</span>
+            </div>
+            {attIncidents.length === 0 ? (
+              <p className="profile-empty">No attendance incidents.</p>
+            ) : attIncidents.map(inc => (
+              <div key={inc.id} className="profile-inc-item">
+                <div className="profile-inc-info">
+                  <span className="profile-inc-type">{ATT_TYPES[inc.type]?.label || inc.type}</span>
+                  <span className="profile-inc-date">{formatDate(inc.date)}</span>
+                  {inc.note && <span className="profile-inc-note">{inc.note}</span>}
+                </div>
+                <span className="profile-inc-pts">+{ATT_TYPES[inc.type]?.points ?? inc.points}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── Safety tab ── */}
+        {activeTab === 'safety' && (
+          <div className="profile-incidents">
+            <div className={`profile-inc-header ${sc}`}>
+              <span>Max {safetyMax}/3 clips of same type</span>
+              <span>{sc === 'red' ? '🔴 Termination' : sc === 'yellow' ? '🟡 Final Warning' : '🟢 Good Standing'}</span>
+            </div>
+            {/* Per-type counts */}
+            <div className="profile-clip-counts">
+              {Object.entries(CLIP_LABELS).map(([val, label]) => {
+                const count = safetyIncidents.filter(i => i.type === val).length
+                const color = count >= 3 ? 'red' : count === 2 ? 'yellow' : 'green'
+                return (
+                  <div key={val} className={`profile-clip-count ${color}`}>
+                    <span className="pcc-num">{count}/3</span>
+                    <span className="pcc-label">{label}</span>
+                  </div>
+                )
+              })}
+            </div>
+            {safetyIncidents.length === 0 ? (
+              <p className="profile-empty">No safety incidents.</p>
+            ) : safetyIncidents.map(inc => (
+              <div key={inc.id} className="profile-inc-item">
+                <div className="profile-inc-info">
+                  <span className="profile-inc-type">{CLIP_LABELS[inc.type] || inc.type}</span>
+                  <span className="profile-inc-date">{formatDate(inc.date)}</span>
+                  {inc.note && <span className="profile-inc-note">{inc.note}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── Coaching tab ── */}
+        {activeTab === 'coaching' && (
+          <div className="profile-coaching">
+            {isManager && (
+              <button className="profile-add-btn" onClick={() => setCoachModal(true)}>+ Log 1-on-1</button>
+            )}
+            {coachingLogs.length === 0 ? (
+              <p className="profile-empty">No coaching sessions logged.</p>
+            ) : coachingLogs.map(c => (
+              <div key={c.id} className={`profile-coaching-item ${c.completed_at ? 'resolved' : 'open'}`}>
+                <div className="pci-header">
+                  <span className="pci-title">{c.title}</span>
+                  <span className={`pci-status ${c.completed_at ? 'resolved' : 'open'}`}>
+                    {c.completed_at ? '✓ Resolved' : 'Open'}
+                  </span>
+                </div>
+                <span className="pci-date">{formatDate(c.created_at?.slice(0, 10))}</span>
+                {c.outcome && <p className="pci-outcome">{c.outcome}</p>}
+                {c.action_required && <p className="pci-action"><strong>Action:</strong> {c.action_required}</p>}
+                {c.follow_up_date && <p className="pci-followup"><strong>Follow-up:</strong> {formatDate(c.follow_up_date)}</p>}
+                {isManager && !c.completed_at && (
+                  <button className="hq-btn-resolve" style={{ marginTop: 8 }} onClick={() => resolveCoaching(c.id)}>✓ Mark Resolved</button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── Wins tab ── */}
+        {activeTab === 'wins' && (
+          <div className="profile-wins">
+            {isManager && (
+              <button className="profile-add-btn" onClick={() => setWinModal(true)}>🏆 Log Win</button>
+            )}
+            {wins.length === 0 ? (
+              <p className="profile-empty">No wins logged yet. Be the first to recognize them.</p>
+            ) : wins.map(w => (
+              <div key={w.id} className="profile-win-item">
+                <span className="pwi-title">🏆 {w.title}</span>
+                <span className="pwi-date">{formatDate(w.date)}</span>
+                {w.note && <p className="pwi-note">{w.note}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+
+      </div>
+
+      {/* ── Edit Profile Modal ── */}
+      {editMode && (
+        <div className="modal-overlay" onClick={() => setEditMode(false)}>
+          <div className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Edit Profile</h2>
+              <button className="modal-close" onClick={() => setEditMode(false)}>✕</button>
+            </div>
+            <form onSubmit={saveProfile}>
+              <div className="modal-body">
+                <label className="field-label">Role / Title</label>
+                <input className="field-input" value={editRole} onChange={e => setEditRole(e.target.value)} placeholder="e.g. Crew Leader" />
+                <label className="field-label">Hire Date</label>
+                <input className="field-input" type="date" value={editHireDate} onChange={e => setEditHireDate(e.target.value)} />
+                <label className="field-label">Notes</label>
+                <textarea className="field-input" rows={3} value={editNotes} onChange={e => setEditNotes(e.target.value)} placeholder="Private manager notes..." />
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-cancel" onClick={() => setEditMode(false)}>Cancel</button>
+                <button type="submit" className="btn-confirm">Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Log 1-on-1 Modal ── */}
+      {coachModal && (
+        <div className="modal-overlay" onClick={() => setCoachModal(false)}>
+          <div className="modal" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Log 1-on-1</h2>
+              <button className="modal-close" onClick={() => setCoachModal(false)}>✕</button>
+            </div>
+            <form onSubmit={saveCoaching}>
+              <div className="modal-body">
+                <label className="field-label">Title</label>
+                <input className="field-input" value={coachTitle} onChange={e => setCoachTitle(e.target.value)} placeholder="e.g. Attendance check-in" autoFocus />
+                <label className="field-label">What was discussed</label>
+                <textarea className="field-input" rows={3} value={coachOutcome} onChange={e => setCoachOutcome(e.target.value)} placeholder="Summary of the conversation..." />
+                <label className="field-label">Action required</label>
+                <input className="field-input" value={coachAction} onChange={e => setCoachAction(e.target.value)} placeholder="What they agreed to do..." />
+                <label className="field-label">Follow-up date (optional)</label>
+                <input className="field-input" type="date" value={coachFollowUp} onChange={e => setCoachFollowUp(e.target.value)} />
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-cancel" onClick={() => setCoachModal(false)}>Cancel</button>
+                <button type="submit" className="btn-confirm" disabled={!coachTitle.trim()}>Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Log Win Modal ── */}
+      {winModal && (
+        <div className="modal-overlay" onClick={() => setWinModal(false)}>
+          <div className="modal" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Log a Win 🏆</h2>
+              <button className="modal-close" onClick={() => setWinModal(false)}>✕</button>
+            </div>
+            <form onSubmit={saveWin}>
+              <div className="modal-body">
+                <label className="field-label">What they did</label>
+                <input className="field-input" value={winTitle} onChange={e => setWinTitle(e.target.value)} placeholder="e.g. Best AJS week of the month" autoFocus />
+                <label className="field-label">Notes (optional)</label>
+                <input className="field-input" value={winNote} onChange={e => setWinNote(e.target.value)} placeholder="Any extra detail..." />
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-cancel" onClick={() => setWinModal(false)}>Cancel</button>
+                <button type="submit" className="btn-confirm" disabled={!winTitle.trim()}>Save Win</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
