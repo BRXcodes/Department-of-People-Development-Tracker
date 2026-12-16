@@ -318,25 +318,18 @@ export const perJob = (rev, jobs) => (rev == null || !jobs ? null : rev / jobs)
 
 // Short coaching line for someone under the res AJS standard.
 // One-job targets above 3x the standard aren't useful, so show the gap instead.
-// One job bigger than this is unrealistic, so the target gets split across more jobs.
-export const MAX_ONE_JOB = 1500
-// Fewest residential jobs (each at least `each`) that bring the res AJS up to the standard.
+// What it takes to bring res AJS up to the standard with k more residential jobs, each at least `each`.
 // k jobs of X: (ajs*n + k*X) / (n+k) >= 494  ->  X = 494 + (494 - ajs) * n / k.
-export function jobsToStandard(row) {
+export function jobsToStandard(row, k = 1) {
   if (!row || !row.resJobs || row.resAjs == null || row.resAjs >= RES_AJS_STANDARD) return null
   const short = (RES_AJS_STANDARD - row.resAjs) * row.resJobs // dollars below the standard so far
-  for (let k = 1; k <= 20; k++) {
-    const each = Math.ceil(RES_AJS_STANDARD + short / k)
-    if (each <= MAX_ONE_JOB) return { jobs: k, each }
-  }
-  return { jobs: 20, each: Math.ceil(RES_AJS_STANDARD + short / 20), more: true }
+  return { jobs: k, each: Math.ceil(RES_AJS_STANDARD + short / k) }
 }
+// Two ways to get there: one big job, or 5 solid ones.
 export function ajsGapText(row) {
-  const t = jobsToStandard(row)
-  if (!t) return ''
-  const money = `$${t.each.toLocaleString()}`
-  if (t.jobs === 1) return `Needs one ${money} job to reach $${RES_AJS_STANDARD}`
-  return `Needs ${t.jobs}${t.more ? '+' : ''} jobs of ${money}+ to reach $${RES_AJS_STANDARD}`
+  const one = jobsToStandard(row, 1), five = jobsToStandard(row, 5)
+  if (!one) return ''
+  return `1 job of $${one.each.toLocaleString()} or 5 jobs of $${five.each.toLocaleString()}`
 }
 
 // ---------- clipboard price points (residential) ----------
