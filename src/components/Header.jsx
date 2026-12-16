@@ -4,7 +4,7 @@ import './Modal.css'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
-export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette, locked = false }) {
+export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette, locked = false, fleetOnly = false }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [loginModal, setLoginModal] = useState(false)
@@ -34,7 +34,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
   const onBoard = ['dashboard', 'daily', 'gauntlet'].includes(view) && (section === 'tasks' || section === 'fleet')
 
-  const sections = locked ? [{ key: 'eod', label: 'End of Day' }] : [
+  const sections = locked ? [{ key: 'eod', label: 'End of Day' }] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
     { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
@@ -184,7 +184,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
         </div>
       </div>
 
-      {isManager && (
+      {isManager && !fleetOnly && (
         <button className="sb-search" onClick={nav(onOpenPalette)}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <span>Search</span>
@@ -263,7 +263,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
             </button>
           )}
           {boardActions && <div className="tb-board desktop-only">{boardActions}</div>}
-          {!locked && <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders" aria-label="Reminders">
+          {!locked && !fleetOnly && <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders" aria-label="Reminders">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           </button>}
         </div>
