@@ -9,6 +9,7 @@ export const MIN_RES_JOBS = 5          // fewer residential jobs than this and t
 export const DROP_RATIO = 0.65         // AJS at or below 65% of the recent average = steep drop
 export const JOB_COUNT_BAND = [0.6, 1.5] // "around the same job count" for a drop to count
 export const COOLDOWN_DAYS = 14
+export const MIN_NPS_RESPONSES = 5   // NPS from fewer surveys than this is noise
 
 // Scenario ladder. Each step includes the ones before it.
 export const SCENARIO_LADDER = ['1', '2', '3.1', '3.2', '3.3']
@@ -24,22 +25,33 @@ const pct = x => (x && typeof x.percentage === 'number' ? x.percentage : null)
 const monthKey = d => String(d).slice(0, 7)
 const daysInMonth = d => { const [y, m] = String(d).split('-').map(Number); return new Date(y, m, 0).getDate() }
 
-function stats(e) {
+// One person can have several rows on ops (e.g. a regular row and a "ttm" row). Combine them,
+// weighting each average by the jobs behind it.
+function stats(rows) {
+  const sum = f => rows.reduce((t, e) => t + (f(e) || 0), 0)
+  const jobs = sum(e => e.jobCount), resJobs = sum(e => e.residentialJobCount)
+  const wavg = (val, weight) => {
+    const w = rows.reduce((t, e) => t + (val(e) != null ? weight(e) || 0 : 0), 0)
+    return w ? rows.reduce((t, e) => t + (val(e) != null ? val(e) * (weight(e) || 0) : 0), 0) / w : null
+  }
+  const main = [...rows].sort((a, b) => (b.jobCount || 0) - (a.jobCount || 0))[0] || {}
   return {
-    jobs: e.jobCount || 0,
-    resJobs: e.residentialJobCount || 0,
-    resAjs: typeof e.resAjs === 'number' ? e.resAjs : null,
-    reviewRate: pct(e.googleReviews),
-    oneSixth: pct(e.oneSixthOrLess),
-    cancelRate: pct(e.onsiteCancellations),
-    nps: typeof e.nps === 'number' ? e.nps : null,
-    title: e.title || '',
+    jobs, resJobs,
+    resAjs: wavg(e => (typeof e.resAjs === 'number' ? e.resAjs : null), e => e.residentialJobCount),
+    reviewRate: wavg(e => pct(e.googleReviews), e => e.jobCount),
+    oneSixth: wavg(e => pct(e.oneSixthOrLess), e => e.jobCount),
+    cancelRate: wavg(e => pct(e.onsiteCancellations), e => e.jobCount),
+    nps: wavg(e => (typeof e.nps === 'number' ? e.nps : null), e => e.npsResponseCount),
+    npsResponses: sum(e => e.npsResponseCount),
+    title: main.title || '',
+    name: cleanLeaderName(main.firstName, main.lastName),
   }
 }
 
+// keyOf(entry) -> the person's id (e.g. their Attendance id), or null to skip unlinked rows.
 // snapshots: leaderboard_snapshots rows. Returns { months: ['2026-07', ...] oldest first, current: {key, asOf, fraction} | null,
 // people: { [sid]: { sid, name, title, history: { [monthKey]: stats }, current: stats | null } } }
-export function buildHistory(snapshots) {
+export function buildHistory(snapshots, keyOf = e => e.serviceResourceId || cleanLeaderName(e.firstName, e.lastName)) {
   const newest = {} // monthKey -> snapshot (completed months)
   let current = null
   for (const s of snapshots) {
@@ -54,17 +66,18 @@ export function buildHistory(snapshots) {
   if (current && newest[monthKey(current.period_date)]) current = null
   const months = Object.keys(newest).sort()
   const people = {}
-  const touch = e => {
-    const sid = e.serviceResourceId || cleanLeaderName(e.firstName, e.lastName)
-    people[sid] ||= { sid, name: cleanLeaderName(e.firstName, e.lastName), title: e.title || '', history: {}, current: null, raw: e }
-    return people[sid]
+  const group = entries => {
+    const g = {}
+    for (const e of entries || []) { const k = keyOf(e); if (k) (g[k] ||= []).push(e) }
+    return g
   }
-  for (const k of months) for (const e of newest[k].entries || []) touch(e).history[k] = stats(e)
+  const touch = (k, s) => (people[k] ||= { sid: k, name: s.name, title: s.title, history: {}, current: null })
+  for (const m of months) for (const [k, rows] of Object.entries(group(newest[m].entries))) { const s = stats(rows); touch(k, s).history[m] = s }
   let cur = null
   if (current) {
     const day = Number(String(current.period_date).slice(8, 10)) || 1
     cur = { key: monthKey(current.period_date), asOf: current.period_date, fraction: Math.min(1, day / daysInMonth(current.period_date)) }
-    for (const e of current.entries || []) { const p = touch(e); p.current = stats(e); p.title = e.title || p.title; p.raw = e }
+    for (const [k, rows] of Object.entries(group(current.entries))) { const s = stats(rows); const p = touch(k, s); p.current = s; p.title = s.title || p.title; p.name = s.name || p.name }
   }
   return { months, current: cur, people }
 }
@@ -83,7 +96,7 @@ export function teamBenchmarks(hist) {
     oneSixth: quartiles(rows.map(r => r.oneSixth)),
     reviewRate: quartiles(rows.map(r => r.reviewRate)),
     cancelRate: quartiles(rows.map(r => r.cancelRate)),
-    nps: quartiles(rows.map(r => r.nps)),
+    nps: quartiles(rows.filter(r => r.npsResponses >= MIN_NPS_RESPONSES).map(r => r.nps)),
     jobs: quartiles(rows.map(r => r.jobs)),
   }
 }
@@ -155,7 +168,7 @@ export function focusFor(person, hist, bench, lastScenario = null, today = new D
       issues.push({ key: 'reviews', text: `Reviews on ${Math.round(latest.reviewRate * 100)}% of jobs (team ${Math.round(bench.reviewRate.median * 100)}%): not asking`, scenario: null })
       score += 20
     }
-    if (bench.nps && latest.nps != null && latest.nps < bench.nps.q1) {
+    if (bench.nps && latest.nps != null && latest.npsResponses >= MIN_NPS_RESPONSES && latest.nps < bench.nps.q1) {
       issues.push({ key: 'nps', text: `NPS ${Math.round(latest.nps * 100)} (team ${Math.round(bench.nps.median * 100)})`, scenario: null })
       score += 10
     }

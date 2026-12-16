@@ -35,7 +35,13 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
   const [notice, setNotice] = useState(null)
   const [editingDays, setEditingDays] = useState(null)
 
-  useEffect(() => { loadPdData().then(setData) }, [])
+  // Load now, and again whenever this tab comes back into view (e.g. after the extension syncs from ops in another tab).
+  useEffect(() => {
+    loadPdData().then(setData)
+    const onVis = () => { if (document.visibilityState === 'visible') loadPdData().then(setData) }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
 
   const pdTeam = teams.find(t => t.name === PD_TEAM)
   const boardMembers = useMemo(() => members.filter(m => m.team_id === pdTeam?.id), [members, pdTeam])
@@ -48,15 +54,15 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     const roster = data.roster.filter(r => r.active !== false)
     const { boardIdFor, rosterIdFor } = rosterBoardLinks(roster, boardMembers)
     const nameOf = id => data.attMembers.find(a => a.id === id)?.name
-    const hist = buildHistory(data.snapshots)
+    const allEntries = [...new Map(data.snapshots.flatMap(s => s.entries || []).map(e => [e.serviceResourceId, e])).values()]
+    const { byEntry } = linkLeaderboard(allEntries, data.attMembers)
+    const hist = buildHistory(data.snapshots, e => byEntry[e.serviceResourceId] || null)
     const bench = teamBenchmarks(hist)
-    const rawEntries = Object.values(hist.people).map(p => p.raw)
-    const { byEntry } = linkLeaderboard(rawEntries, data.attMembers)
     const lastFor = attId => data.schedule
       .filter(s => s.member_id === attId && s.scenario !== 'Morning Meeting' && s.date <= todayStr)
       .sort((a, b) => b.date.localeCompare(a.date))[0] || null
     const focus = rankFocus(Object.values(hist.people).map(p => {
-      const attId = byEntry[p.sid] || null
+      const attId = p.sid // history is keyed by Attendance id
       return { ...focusFor(p, hist, bench, attId ? lastFor(attId) : null), attId, name: (attId && nameOf(attId)) || p.name }
     }).filter(f => f.attId))
     const works = slcLookup(data.slc, data.attMembers)

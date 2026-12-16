@@ -70,7 +70,8 @@ export default function HQ({ isManager, onViewProfile, board }) {
     const out = {}
     for (const e of leader.entries) {
       const id = byEntry[e.serviceResourceId || `${e.firstName} ${e.lastName}`]
-      if (id) out[id] = leaderRow(e)
+      // Ops can list one person twice (regular + "ttm" row): keep the row with the most jobs.
+      if (id && (!out[id] || (e.jobCount || 0) > out[id].jobs)) out[id] = leaderRow(e)
     }
     return out
   }, [leader, attMembers])

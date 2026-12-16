@@ -142,7 +142,9 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   const perf = useMemo(() => {
     if (!leader || !attMember) return null
     const { byEntry } = linkLeaderboard(leader.entries, [attMember])
-    const e = leader.entries.find(x => byEntry[x.serviceResourceId || `${x.firstName} ${x.lastName}`] === attMember.id)
+    // Ops can list one person twice (regular + "ttm" row): use the row with the most jobs.
+    const e = leader.entries.filter(x => byEntry[x.serviceResourceId || `${x.firstName} ${x.lastName}`] === attMember.id)
+      .sort((a, b) => (b.jobCount || 0) - (a.jobCount || 0))[0]
     return e ? leaderRow(e) : null
   }, [leader, attMember])
 
