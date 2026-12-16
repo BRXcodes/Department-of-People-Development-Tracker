@@ -35,6 +35,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
   const [editingDays, setEditingDays] = useState(null)
+  const [openFlags, setOpenFlags] = useState(() => new Set()) // rows showing every flag on phones
   const [discard, setDiscard] = useState(null)      // { items } while confirming, { busy } while removing
 
   // Load now, and again whenever this tab comes back into view (e.g. after the extension syncs from ops in another tab).
@@ -336,10 +337,13 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                 <div className="pd-focus-main">
                   <button className="pd-focus-name" onClick={() => onViewProfile?.(f.attId)}>{f.name}</button>
                   <span className="pd-focus-title">{roster.some(r => r.attId === f.attId) && <em className="pd-tag">Runs scenarios</em>} {f.title || 'No title'}{f.lastScenario ? ` · last scenario ${f.daysSince === 0 ? 'today' : `${f.daysSince}d ago`} (${label(f.lastScenario.scenario)})` : ' · no scenario on record'}</span>
-                  <div className="pd-chips">
+                  <div className={`pd-chips ${openFlags.has(f.attId) ? 'all' : ''}`}>
                     {f.redFlags.map(r => <em key={r.key} className="pd-chip red">🚩 {r.text}</em>)}
                     {f.issues.map(i => <em key={i.key} className="pd-chip">{i.text}</em>)}
                     {!f.redFlags.length && !f.issues.length && <em className="pd-chip ok">On track</em>}
+                    {f.redFlags.length + f.issues.length > 2 && !openFlags.has(f.attId) && (
+                      <button className="pd-chip pd-more" onClick={() => setOpenFlags(s => new Set(s).add(f.attId))}>+{f.redFlags.length + f.issues.length - 2} more</button>
+                    )}
                   </div>
                 </div>
                 <Trend points={f.trend} />

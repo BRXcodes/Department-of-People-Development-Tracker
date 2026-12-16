@@ -246,7 +246,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
     }
     const { error } = await supabase.from('coaching_logs').insert(row)
     setSaving(false)
-    if (error) { console.error(error); alert('Could not save. Have you run supabase/hq_tables.sql?'); return }
+    if (error) { console.error(error); alert("Couldn't save. Check your connection and try again."); return }
     setCoachingLogs(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
     setCoachModal(null)
   }
@@ -275,7 +275,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
     }
     const { error } = await supabase.from('employee_wins').insert(row)
     setSaving(false)
-    if (error) { console.error(error); alert('Could not save. Have you run supabase/hq_tables.sql?'); return }
+    if (error) { console.error(error); alert("Couldn't save. Check your connection and try again."); return }
     setWins(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
     setWinModal(null)
   }

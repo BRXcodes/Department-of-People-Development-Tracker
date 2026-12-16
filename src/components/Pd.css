@@ -89,3 +89,17 @@
 }
 .pd-focus-row.is-pd { opacity: 0.7; }
 .pd-focus-title .pd-tag { margin-right: 4px; }
+
+/* Phones: name and flags get the full width; trend and suggested scenario on their own line.
+   Only the first 2 flags show until "+N more" is tapped. */
+.pd-more { display: none; cursor: pointer; color: var(--blue-mid); }
+@media (max-width: 700px) {
+  .pd-focus-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 12px; }
+  .pd-rank { grid-row: 1; align-self: start; padding-top: 2px; text-align: left; }
+  .pd-focus-main { grid-column: 2 / 4; grid-row: 1; }
+  .pd-trend { grid-column: 2; grid-row: 2; order: 0; width: 120px; height: 32px; }
+  .pd-suggest { grid-column: 3; grid-row: 2; min-width: 0; }
+  .pd-chips:not(.all) > em:nth-of-type(n+3) { display: none; }
+  .pd-more { display: inline-block; }
+  .pd-chip { font-size: 12px; }
+}

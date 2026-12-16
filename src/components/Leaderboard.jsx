@@ -132,6 +132,42 @@ export default function Leaderboard() {
             <input className="hq-search" placeholder="Find yourself..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
 
+          {/* Phones: one card per person instead of the wide table. */}
+          <div className="lb-cards">
+            <label className="lb-sort">Sort by
+              <select value={`${sort.key}:${sort.dir}`} onChange={e => { const [key, dir] = e.target.value.split(':'); setSort({ key, dir: Number(dir) }) }}>
+                <option value="rank:1">Rank</option>
+                <option value="resAjs:-1">Res AJS (high first)</option>
+                <option value="resAjs:1">Res AJS (low first)</option>
+                <option value="revenue:-1">Revenue</option>
+                <option value="jobs:-1">Jobs</option>
+                <option value="reviews:-1">Reviews</option>
+                <option value="truckPlus:-1">Truck+</option>
+                <option value="name:1">Name</option>
+              </select>
+            </label>
+            {shown.map(r => {
+              const open = openKey === r.key
+              return (
+                <div key={r.key} className={`lb-card ${open ? 'open' : ''}`}>
+                  <button className="lb-card-top" onClick={() => setOpenKey(open ? null : r.key)} aria-expanded={open}>
+                    <span className="lb-card-rank">{r.rank ?? '—'}</span>
+                    <span className="lb-card-who">
+                      <b>{r.name}</b>
+                      <small>{r.jobs} jobs · {r.resJobs} res · {r.comJobs} com{r.revenue != null ? ` · ${fmtMoney(r.revenue)}` : ''}</small>
+                    </span>
+                    <span className="lb-card-ajs">
+                      <span className={`lb-ajs ${r.resJobs === 0 ? '' : r.aboveStandard ? 'ok' : 'bad'}`}>{fmtMoney(r.resAjs)}</span>
+                      <small>res AJS</small>
+                    </span>
+                  </button>
+                  <ToStandard r={r} />
+                  <span className="lb-card-stats">Truck+ {fmtPct(r.truckPlus)} · 1/6 or less {fmtPct(r.oneSixth)} · {r.reviews} reviews · NPS {r.nps == null ? '—' : Math.round(r.nps * 100)}</span>
+                  {open && <Breakdown r={r} total={rows.length} routes={routes} />}
+                </div>
+              )
+            })}
+          </div>
           <div className="lb-table-wrap">
             <table className="lb-table">
               <thead>

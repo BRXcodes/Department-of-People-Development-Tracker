@@ -42,6 +42,7 @@ export default function EodYard({ trucks, tasks = [], onReport }) {
   const [openId, setOpenId] = useState(null)
   const [form, setForm] = useState(null)       // { truckId } | null
   const [lightbox, setLightbox] = useState(null)
+  const [showNone, setShowNone] = useState(false) // trucks with no EOD are folded into one row
 
   const load = useCallback(() => fetchRecentReports(PHOTO_DAYS + 1).then(r => setState({ loading: false, ...r })), [])
 
@@ -91,6 +92,37 @@ export default function EodYard({ trucks, tasks = [], onReport }) {
     setState(s => ({ ...s, reports: [saved, ...s.reports] }))
   }
 
+  const noEod = shown.filter(x => !x.down && !x.fresh)
+  const renderRow = ({ truck, r, fresh, flags, down }) => down ? (
+                <button key={truck.id} className="eod-row s-down" onClick={() => setOpenId(truck.id)}>
+                  <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
+                  <span className="eod-row-main">
+                    <span className="eod-row-status"><FIcon name="stop" size={17} stroke={2.6} /> Can't drive</span>
+                    <span className="eod-row-meta"><b>Don't send this truck out.</b> {downText(down)}</span>
+                  </span>
+                  <span className="fl-chev" aria-hidden="true">›</span>
+                </button>
+              ) : (
+                <button key={truck.id} className={`eod-row s-${fresh ? statusClass(r) : 'none'}`} onClick={() => setOpenId(truck.id)}>
+                  <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
+                  <span className="eod-row-main">
+                    <span className="eod-row-status">{fresh ? statusLabel(r) : 'No EOD'}</span>
+                    <span className="eod-row-meta">
+                      {fresh ? <>{r.submitted_by} · {timeLabel(r.submitted_at)}</> : r ? `Last: ${statusLabel(r)}, ${timeLabel(r.submitted_at)}` : 'Nothing in the last week'}
+                    </span>
+                    {fresh && flags.length > 0 && (
+                      <span className="eod-flags">{flags.map(f => <em key={f.key} className={`eod-flag ${f.level}`}>{f.text}</em>)}</span>
+                    )}
+                  </span>
+                  {fresh && <span className="eod-row-gas"><GasMeter gas={r.gas} /><small>{r.gas === 'full' ? 'Full' : r.gas}</small></span>}
+                  {fresh && (
+                    <span className="eod-thumbs" aria-hidden="true">
+                      {r.photos.map(p => <img key={p.slot} src={photoUrl(p.path)} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />)}
+                    </span>
+                  )}
+                  <span className="fl-chev" aria-hidden="true">›</span>
+                </button>)
+
   return (
     <div className="eod">
       <div className="page-head">
@@ -131,45 +163,19 @@ export default function EodYard({ trucks, tasks = [], onReport }) {
             <div className="hq-loading"><div className="loading-spinner" /></div>
           ) : (
             <div className="eod-list">
-              {shown.map(({ truck, r, fresh, flags, down }) => down ? (
-                <button key={truck.id} className="eod-row s-down" onClick={() => setOpenId(truck.id)}>
-                  <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
-                  <span className="eod-row-main">
-                    <span className="eod-row-status"><FIcon name="stop" size={17} stroke={2.6} /> Can't drive</span>
-                    <span className="eod-row-meta"><b>Don't send this truck out.</b> {downText(down)}</span>
-                  </span>
-                  <span className="fl-chev" aria-hidden="true">›</span>
+              {(filter === 'all' ? shown.filter(x => x.down || x.fresh) : shown).map(renderRow)}
+              {filter === 'all' && noEod.length > 0 && (
+                <button className="eod-none-toggle" onClick={() => setShowNone(v => !v)} aria-expanded={showNone}>
+                  {noEod.length} truck{noEod.length === 1 ? '' : 's'} with no End of Day {showNone ? '▴' : '▾'}
                 </button>
-              ) : (
-                <button key={truck.id} className={`eod-row s-${fresh ? statusClass(r) : 'none'}`} onClick={() => setOpenId(truck.id)}>
-                  <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
-                  <span className="eod-row-main">
-                    <span className="eod-row-status">{fresh ? statusLabel(r) : 'No EOD'}</span>
-                    <span className="eod-row-meta">
-                      {fresh ? <>{r.submitted_by} · {timeLabel(r.submitted_at)}</> : r ? `Last: ${statusLabel(r)}, ${timeLabel(r.submitted_at)}` : 'Nothing in the last week'}
-                    </span>
-                    {fresh && flags.length > 0 && (
-                      <span className="eod-flags">{flags.map(f => <em key={f.key} className={`eod-flag ${f.level}`}>{f.text}</em>)}</span>
-                    )}
-                  </span>
-                  {fresh && <span className="eod-row-gas"><GasMeter gas={r.gas} /><small>{r.gas === 'full' ? 'Full' : r.gas}</small></span>}
-                  {fresh && (
-                    <span className="eod-thumbs" aria-hidden="true">
-                      {r.photos.map(p => <img key={p.slot} src={photoUrl(p.path)} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />)}
-                    </span>
-                  )}
-                  <span className="fl-chev" aria-hidden="true">›</span>
-                </button>
-              ))}
+              )}
+              {filter === 'all' && showNone && noEod.map(renderRow)}
             </div>
           )}
           <p className="lb-foot">Photos are kept {PHOTO_DAYS} days. Statuses are kept for good.</p>
         </>
       )}
 
-      <button className="fl-fab eod-fab" onClick={() => setForm({ truckId: null })} aria-label="Submit End of Day">
-        <FIcon name="plus" size={22} stroke={2.6} /> EOD
-      </button>
 
       {open && (
         <div className="fl-panel-overlay" onClick={() => setOpenId(null)}>
