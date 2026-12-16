@@ -4,7 +4,6 @@ import { supabase } from './supabase'
 import Header from './components/Header'
 import Dashboard from './components/Dashboard'
 import Attendance from './components/Attendance'
-import ScenarioTracker from './components/ScenarioTracker'
 import SlcCalendar from './components/SlcCalendar'
 import ShopManagement from './components/ShopManagement'
 import SlcEngine from './components/SlcEngine'
@@ -434,8 +433,6 @@ export default function App() {
               onViewProfile={id => setProfileId(id)}
             />
           )
-        ) : view === 'scenarios' ? (
-          <ScenarioTracker isManager={true} teams={teams} allMembers={members} />
         ) : view === 'dayplan' ? (
           <DayPlanner teams={teams} members={members} />
         ) : view === 'slc' ? (
@@ -444,7 +441,7 @@ export default function App() {
           <ShopManagement isManager={isManager} />
         ) : view === 'loco' ? (
           <Loco isManager={isManager} />
-        ) : view === 'pd' ? (
+        ) : view === 'pd' || view === 'scenarios' ? (
           <PdPlanner
             teams={teams}
             members={members}

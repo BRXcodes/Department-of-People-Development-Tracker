@@ -9,12 +9,11 @@ const TABS = [
   { view: 'safety', label: 'Safety (Fleet)' },
   { view: 'leaderboard', label: 'Leaderboard' },
   { view: 'pd', label: 'People Dev Planner' },
-  { view: 'scenarios', label: 'Scenarios' },
   { view: 'dayplan', label: 'Day Planner' },
   { view: 'slc', label: 'SLC Calendar' },
   { view: 'eod', label: 'End of Day' },
   { view: 'shop', label: 'Shop Management' },
-  { view: 'loco', label: 'LOCO' },
+  { view: 'loco', label: 'Commercial (LOCO)' },
 ]
 
 export default function Palette({ open, onClose, onGoTab, onGoPerson }) {

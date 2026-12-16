@@ -128,3 +128,15 @@ export async function discardWeek(items) {
   }
   return { schedule: schedIds.length, tasks: taskIds.length, dayPlans: items.dayPlans.length }
 }
+
+// Remove one scheduled scenario or morning meeting, plus its task(s) on the PD board.
+export async function removeScheduled(row, taskIds) {
+  if (taskIds.length) {
+    const { error: cErr } = await supabase.from('completions').delete().in('task_id', taskIds)
+    if (cErr) throw cErr
+    const { error: tErr } = await supabase.from('tasks').delete().in('id', taskIds)
+    if (tErr) throw tErr
+  }
+  const { error } = await supabase.from('scenario_schedule').delete().eq('id', row.id)
+  if (error) throw error
+}
