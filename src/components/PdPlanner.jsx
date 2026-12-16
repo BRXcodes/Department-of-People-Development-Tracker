@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan } from '../pdData'
+import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan, loadWeekDayPlans, discardWeek } from '../pdData'
 import {
   buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates, dayStr,
-  DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY, NO_PLAN_DAYS,
+  DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY, NO_PLAN_DAYS, weekPlanItems,
 } from '../pdLogic'
 import { linkLeaderboard, RES_AJS_STANDARD } from '../hqLogic'
 import FIcon from './FleetIcons'
@@ -34,6 +34,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
   const [editingDays, setEditingDays] = useState(null)
+  const [discard, setDiscard] = useState(null)      // { items } while confirming, { busy } while removing
 
   // Load now, and again whenever this tab comes back into view (e.g. after the extension syncs from ops in another tab).
   useEffect(() => {
@@ -114,6 +115,32 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     } finally { setSaving(false) }
   }
 
+  // ---------- discard the week everywhere ----------
+  async function askDiscard() {
+    setNotice(null)
+    const dayPlans = await loadWeekDayPlans(dates[0], dates[6])
+    const items = weekPlanItems({ schedule: data.schedule, tasks, dayPlans, boardIds: boardMembers.map(m => m.id), dates })
+    if (!items.schedule.length && !items.tasks.length && !items.dayPlans.length) {
+      setNotice({ text: `Nothing planned for the week of ${fmtDay(dates[0])}.` }); return
+    }
+    setDiscard({ items })
+  }
+  async function confirmDiscard() {
+    const { items } = discard
+    setDiscard({ items, busy: true })
+    try {
+      const n = await discardWeek(items)
+      const gone = new Set(items.tasks.map(t => t.id)), goneSched = new Set(items.schedule.map(s => s.id))
+      setTasks(prev => prev.filter(t => !gone.has(t.id)))
+      setData(d => ({ ...d, schedule: d.schedule.filter(s => !goneSched.has(s.id)) }))
+      setDraft(null)
+      setNotice({ text: `Discarded the week of ${fmtDay(dates[0])}: ${n.schedule} scheduled item${n.schedule === 1 ? '' : 's'}, ${n.tasks} board task${n.tasks === 1 ? '' : 's'}${n.dayPlans ? `, ${n.dayPlans} Day Planner day${n.dayPlans === 1 ? '' : 's'}` : ''}. You can build it again from scratch.` })
+      setDiscard(null)
+    } catch (e) {
+      setNotice({ bad: true, text: `Couldn't discard the week: ${e.message}. Reload to see what's left.` })
+      setDiscard(null)
+    }
+  }
   async function toggleDayOff(r, idx) {
     const next = r.daysOff.includes(idx) ? r.daysOff.filter(d => d !== idx) : [...r.daysOff, idx].sort()
     setData(d => ({ ...d, roster: d.roster.map(x => (x.id === r.id ? { ...x, daysOff: next, days_off: next } : x)) }))
@@ -212,9 +239,12 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                 </button>
               </div>
             ) : (
-              <button className="btn btn-primary" onClick={buildDraft} disabled={dates[6] < todayStr}>
-                <FIcon name="plus" size={16} stroke={2.6} /> Build {weekLabel.toLowerCase()}'s plan
-              </button>
+              <div className="pd-plan-actions">
+                <button className="fr-secondary" onClick={askDiscard} title="Remove this week's scenarios, morning meetings, their board tasks and Day Planner teams">Discard week</button>
+                <button className="btn btn-primary" onClick={buildDraft} disabled={dates[6] < todayStr}>
+                  <FIcon name="plus" size={16} stroke={2.6} /> Build {weekLabel.toLowerCase()}'s plan
+                </button>
+              </div>
             )
           )}
         </div>
@@ -312,6 +342,29 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
           </ol>
         )}
       </section>
+      {discard && (
+        <div className="modal-overlay" onClick={() => !discard.busy && setDiscard(null)}>
+          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Discard the week of {fmtDay(dates[0])}?</h2>
+              <button className="modal-close" onClick={() => setDiscard(null)} disabled={discard.busy}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: 14, color: 'var(--gray-600)', lineHeight: 1.6, margin: '0 0 8px' }}>This removes the week everywhere so you can start fresh:</p>
+              <ul style={{ fontSize: 14, color: 'var(--gray-700)', lineHeight: 1.7, margin: 0, paddingLeft: 18 }}>
+                <li>{discard.items.schedule.filter(s => s.scenario !== 'Morning Meeting').length} scenarios and {discard.items.schedule.filter(s => s.scenario === 'Morning Meeting').length} morning meetings (People Dev, Scenarios, Day Planner)</li>
+                <li>{discard.items.tasks.length} tasks on the People Development board, with their check-offs</li>
+                {discard.items.dayPlans.length > 0 && <li>Teams planned on {discard.items.dayPlans.length} Day Planner day{discard.items.dayPlans.length === 1 ? '' : 's'}</li>}
+              </ul>
+              <p style={{ fontSize: 13, color: 'var(--gray-500)', margin: '10px 0 0' }}>Other boards, attendance and PD days off aren't touched. This can't be undone.</p>
+            </div>
+            <div className="modal-footer">
+              <button className="btn-cancel" onClick={() => setDiscard(null)} disabled={discard.busy}>Cancel</button>
+              <button className="btn-confirm" onClick={confirmDiscard} disabled={discard.busy}>{discard.busy ? 'Discarding...' : 'Discard week'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
