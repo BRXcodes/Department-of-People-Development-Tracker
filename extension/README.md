@@ -4,7 +4,7 @@ Copies leaderboard stats from ops.1800gotjunk.com into the Team Manager app when
 a manager with this extension opens any ops page while logged in. At most once an hour.
 
 - Uses the login already in your browser. Stores no passwords.
-- Strips dollar revenue (`revenue`, `residentialRevenue`, `revenuePerHour`) before upload.
+- Copies the leaderboard stats including revenue (total and residential). Commercial = total minus residential.
 - Saves two snapshots each time: this month to date, and last month.
 
 ## Setup (once)

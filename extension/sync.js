@@ -1,13 +1,15 @@
 // Pure helpers shared by the content script and the tests. No browser APIs here.
 // eslint-disable-next-line no-unused-vars
 var TMSync = (function () {
+  // Bump when the fields change: the extension then re-pulls everything, history included.
+  const SYNC_VERSION = 2
   const FIELDS_TO_KEEP = [
     'serviceResourceId', 'firstName', 'lastName', 'title', 'roleCode', 'rank',
-    'jobCount', 'residentialJobCount', 'resAjs', 'resAjsPercentage',
-    'truckPlus', 'oneSixthOrLess', 'googleReviews', 'nps', 'npsResponseCount',
+    'jobCount', 'residentialJobCount', 'revenue', 'residentialRevenue', 'revenuePerHour', 'resAjs', 'resAjsPercentage',
+    'truckPlus', 'oneSixthOrLess', 'googleReviews', 'nps', 'npsResponseCount', 'npsPromoterCount', 'npsDetractorCount',
     'npsReturnRate', 'onsiteCancellations', 'metricRanks',
   ]
-  // Everything not listed is dropped, which removes revenue, residentialRevenue, revenuePerHour.
+  // Anything not listed is dropped.
 
   function pad(n) { return String(n).padStart(2, '0') }
   function dayStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
@@ -49,7 +51,7 @@ var TMSync = (function () {
     return isNaN(t) || now - t >= MIN_INTERVAL_MIN * 60000
   }
 
-  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP }
+  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION }
 })()
 
 if (typeof module !== 'undefined') module.exports = TMSync

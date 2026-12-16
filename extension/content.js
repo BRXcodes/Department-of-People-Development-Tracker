@@ -6,6 +6,12 @@
   const FRANCHISE_ID = '0011H00002FKNUjQAP'
   const RETRY_PARTIAL_MIN = 10 // after a partial sync, try the missing period again this soon
 
+  // A new extension version that syncs different fields starts fresh: sync now and re-pull history.
+  const { syncVersion } = await chrome.storage.local.get('syncVersion')
+  if (syncVersion !== TMSync.SYNC_VERSION) {
+    await chrome.storage.local.remove(['lastSync', 'backfilled'])
+    await chrome.storage.local.set({ syncVersion: TMSync.SYNC_VERSION })
+  }
   const { lastSync } = await chrome.storage.local.get('lastSync')
   if (!TMSync.due(lastSync)) return
 

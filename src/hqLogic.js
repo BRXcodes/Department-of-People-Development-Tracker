@@ -298,8 +298,22 @@ export function leaderRow(e) {
     npsResponses: e.npsResponseCount ?? 0,
     cancels: e.onsiteCancellations?.count ?? 0,
     cancelRate: pct(e.onsiteCancellations),
+    // Revenue: total and residential come from ops; commercial is the difference.
+    // null when the snapshot was synced before revenue was included.
+    revenue: typeof e.revenue === 'number' ? e.revenue : null,
+    resRevenue: typeof e.residentialRevenue === 'number' ? e.residentialRevenue : null,
+    comRevenue: typeof e.revenue === 'number' && typeof e.residentialRevenue === 'number' ? Math.max(0, e.revenue - e.residentialRevenue) : null,
+    truckPlusCount: e.truckPlus?.count ?? 0,
+    oneSixthCount: e.oneSixthOrLess?.count ?? 0,
+    npsPromoters: e.npsPromoterCount ?? null,
+    npsDetractors: e.npsDetractorCount ?? null,
+    npsReturnRate: pct(e.npsReturnRate),
+    ranks: e.metricRanks || {},
   }
 }
+
+// Average job value, or null when there are no jobs or no revenue data.
+export const perJob = (rev, jobs) => (rev == null || !jobs ? null : rev / jobs)
 
 // Short coaching line for someone under the res AJS standard.
 // One-job targets above 3x the standard aren't useful, so show the gap instead.

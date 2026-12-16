@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, ajsGapText } from '../hqLogic'
+import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -10,6 +10,7 @@ const COLUMNS = [
   { key: 'rank', label: 'Rank', num: true, asc: true },
   { key: 'name', label: 'Name' },
   { key: 'jobs', label: 'Jobs', num: true },
+  { key: 'revenue', label: 'Revenue', num: true },
   { key: 'resAjs', label: 'Res AJS', num: true },
   { key: 'truckPlus', label: 'Truck+', num: true },
   { key: 'oneSixth', label: '1/6 or less', num: true },
@@ -23,6 +24,7 @@ export default function Leaderboard() {
   const [state, setState] = useState({ loading: true })
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState({ key: 'rank', dir: 1 })
+  const [openKey, setOpenKey] = useState(null)
 
   useEffect(() => {
     let alive = true
@@ -60,6 +62,7 @@ export default function Leaderboard() {
       above: withRes.filter(r => r.aboveStandard).length,
       withRes: withRes.length,
       reviews: rows.reduce((s, r) => s + r.reviews, 0),
+      revenue: rows.some(r => r.revenue != null) ? rows.reduce((s, r) => s + (r.revenue || 0), 0) : null,
     }
   }, [rows])
 
@@ -109,7 +112,7 @@ export default function Leaderboard() {
             ))}
             <div className="lb-podium-card team">
               <span className="lb-place">Team</span>
-              <span className="lb-podium-name">{team.jobs} jobs</span>
+              <span className="lb-podium-name">{team.jobs} jobs{team.revenue != null ? ` · ${fmtMoney(team.revenue)}` : ''}</span>
               <span className="lb-podium-stat">{team.above}/{team.withRes} <small>above ${RES_AJS_STANDARD}</small></span>
               <span className="lb-podium-sub">{team.reviews} Google reviews</span>
             </div>
@@ -133,14 +136,20 @@ export default function Leaderboard() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map(r => (
-                  <tr key={r.key}>
+                {shown.map(r => {
+                  const open = openKey === r.key
+                  return (
+                  <Fragment key={r.key}>
+                  <tr className={`lb-row ${open ? 'open' : ''}`} onClick={() => setOpenKey(open ? null : r.key)}
+                    tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenKey(open ? null : r.key) } }}
+                    aria-expanded={open}>
                     <td className="num lb-rank">{r.rank ?? '—'}</td>
                     <td>
-                      <span className="lb-name">{r.name}</span>
+                      <span className="lb-name"><span className={`lb-caret ${open ? 'open' : ''}`}>›</span>{r.name}</span>
                       {r.title && <span className="lb-title">{r.title}</span>}
                     </td>
                     <td className="num">{r.jobs}<span className="lb-split">{r.resJobs} res · {r.comJobs} com</span></td>
+                    <td className="num lb-rev">{fmtMoney(r.revenue)}</td>
                     <td className="num">
                       <span className={`lb-ajs ${r.resJobs === 0 ? '' : r.aboveStandard ? 'ok' : 'bad'}`}>{fmtMoney(r.resAjs)}</span>
                       {ajsGapText(r) && <span className="lb-split">{ajsGapText(r)}</span>}
@@ -151,15 +160,79 @@ export default function Leaderboard() {
                     <td className="num">{r.nps == null ? '—' : Math.round(r.nps * 100)}</td>
                     <td className="num">{r.cancels}</td>
                   </tr>
-                ))}
+                  {open && (
+                    <tr className="lb-detail-row">
+                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} /></td>
+                    </tr>
+                  )}
+                  </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>
           <p className="lb-foot">
-            Res AJS is compared to the ${RES_AJS_STANDARD} standard. NPS is shown out of 100. Dollar revenue isn't synced.
+            Click a name for their residential and commercial split. Res AJS is compared to the ${RES_AJS_STANDARD} standard. NPS is out of 100.
+            {rows.length > 0 && rows.every(r => r.revenue == null) && ' Revenue appears after the next sync from ops (Team Manager Sync 1.2).'}
           </p>
         </>
       )}
+    </div>
+  )
+}
+
+const pctTxt = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
+const rankTxt = (rank, total) => (rank ? `#${rank} of ${total}` : '')
+
+// Expanded view for one person: residential vs commercial, then every stat with its rank.
+function Breakdown({ r, total }) {
+  const hasRev = r.revenue != null
+  const resShare = hasRev && r.revenue > 0 ? (r.resRevenue || 0) / r.revenue : null
+  const stats = [
+    { label: 'Truck+', value: pctTxt(r.truckPlus), sub: `${r.truckPlusCount} jobs`, rank: r.ranks.truckPlus },
+    { label: '1/6 or less', value: pctTxt(r.oneSixth), sub: `${r.oneSixthCount} jobs`, rank: r.ranks.oneSixthOrLess },
+    { label: 'Google reviews', value: String(r.reviews), sub: `${pctTxt(r.reviewRate)} of jobs`, rank: r.ranks.googleReviews },
+    { label: 'NPS', value: r.nps == null ? '—' : String(Math.round(r.nps * 100)), sub: r.npsResponses ? `${r.npsResponses} responses${r.npsPromoters != null ? ` · ${r.npsPromoters} promoters, ${r.npsDetractors ?? 0} detractors` : ''}` : 'no responses', rank: r.ranks.nps },
+    { label: 'NPS return rate', value: pctTxt(r.npsReturnRate), sub: 'surveys returned', rank: r.ranks.npsReturnRate },
+    { label: 'Onsite cancels', value: String(r.cancels), sub: `${pctTxt(r.cancelRate)} of jobs`, rank: r.ranks.onsiteCancellations },
+  ]
+  return (
+    <div className="lb-detail">
+      <div className="lb-split-cards">
+        <div className="lb-split-card res">
+          <span className="lb-split-label">Residential</span>
+          <span className="lb-split-big">{hasRev ? fmtMoney(r.resRevenue) : '—'}</span>
+          <span className="lb-split-sub">{r.resJobs} jobs · avg {fmtMoney(r.resAjs)}{r.resJobs > 0 && r.resAjs != null ? (r.aboveStandard ? ` (above $${RES_AJS_STANDARD})` : ` (under $${RES_AJS_STANDARD})`) : ''}</span>
+          {r.ranks.resAjs ? <span className="lb-split-rank">Res AJS {rankTxt(r.ranks.resAjs, total)}</span> : null}
+        </div>
+        <div className="lb-split-card com">
+          <span className="lb-split-label">Commercial</span>
+          <span className="lb-split-big">{hasRev ? fmtMoney(r.comRevenue) : '—'}</span>
+          <span className="lb-split-sub">{r.comJobs} jobs · avg {fmtMoney(perJob(r.comRevenue, r.comJobs))}</span>
+        </div>
+        <div className="lb-split-card total">
+          <span className="lb-split-label">Total</span>
+          <span className="lb-split-big">{hasRev ? fmtMoney(r.revenue) : '—'}</span>
+          <span className="lb-split-sub">{r.jobs} jobs · avg {fmtMoney(perJob(r.revenue, r.jobs))}</span>
+          {resShare != null && (
+            <span className="lb-share" title={`${Math.round(resShare * 100)}% residential, ${100 - Math.round(resShare * 100)}% commercial`}>
+              <i style={{ width: `${resShare * 100}%` }} />
+            </span>
+          )}
+          {resShare != null && <span className="lb-share-key">{Math.round(resShare * 100)}% res · {100 - Math.round(resShare * 100)}% com</span>}
+        </div>
+      </div>
+      {!hasRev && <p className="lb-detail-note">Revenue shows after the next sync from ops.</p>}
+      <div className="lb-stat-grid">
+        {stats.map(s => (
+          <div key={s.label} className="lb-stat">
+            <span className="lb-stat-label">{s.label}</span>
+            <span className="lb-stat-value">{s.value}</span>
+            <span className="lb-stat-sub">{s.sub}</span>
+            {s.rank ? <span className="lb-stat-rank">{rankTxt(s.rank, total)}</span> : null}
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
