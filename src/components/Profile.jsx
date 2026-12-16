@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries } from '../hqLogic'
+import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries, toDayStr } from '../hqLogic'
 import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
 import './Profile.css'
 
@@ -203,7 +203,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   async function saveWin(e) {
     e.preventDefault()
     const id = uid()
-    const row = { id, employee_id: employeeId, title: winTitle.trim(), note: winNote.trim() || null, date: new Date().toISOString().slice(0, 10) }
+    const row = { id, employee_id: employeeId, title: winTitle.trim(), note: winNote.trim() || null, date: toDayStr(new Date()) }
     const { error } = await supabase.from('employee_wins').insert(row)
     if (error) { console.error(error); return }
     setWins(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])

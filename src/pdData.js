@@ -1,23 +1,25 @@
 import { supabase } from './supabase'
 import { uid } from './store'
-import { linkTaskMembers } from './hqLogic.js'
+import { linkTaskMembers, toDayStr } from './hqLogic.js'
 
 const missing = e => /does not exist|could not find the table|schema cache/i.test(e?.message || '')
 
 export async function loadPdData() {
-  const since = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10)
-  const [roster, snaps, sched, slc, att] = await Promise.all([
+  const since = toDayStr(new Date(Date.now() - 120 * 86400000))
+  const [roster, snaps, snapNow, sched, slc, att] = await Promise.all([
     supabase.from('pd_roster').select('*').order('sort'),
-    supabase.from('leaderboard_snapshots').select('period, period_date, entries, captured_at').order('captured_at', { ascending: false }).limit(60),
+    // Every finished month (one row per month) plus the newest this-month snapshot.
+    supabase.from('leaderboard_snapshots').select('period, period_date, entries, captured_at').eq('period', 'last_month').order('period_date', { ascending: false }).limit(400),
+    supabase.from('leaderboard_snapshots').select('period, period_date, entries, captured_at').eq('period', 'this_month').order('period_date', { ascending: false }).order('captured_at', { ascending: false }).limit(1),
     supabase.from('scenario_schedule').select('*').gte('date', since),
     supabase.from('slc_schedule').select('week_start, data, created_at').order('week_start', { ascending: false }).order('created_at', { ascending: false }).limit(1),
     supabase.from('attendance_members').select('id, name'),
   ])
   return {
     rosterMissing: missing(roster.error),
-    error: [roster, snaps, sched, slc, att].find(r => r.error && !missing(r.error))?.error || null,
+    error: [roster, snaps, snapNow, sched, slc, att].find(r => r.error && !missing(r.error))?.error || null,
     roster: (roster.data || []).map(r => ({ ...r, attId: r.att_id, daysOff: r.days_off || [] })),
-    snapshots: snaps.data || [],
+    snapshots: [...(snapNow.data || []), ...(snaps.data || [])],
     schedule: sched.data || [],
     slc: slc.data?.[0] || null,
     attMembers: att.data || [],

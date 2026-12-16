@@ -387,23 +387,32 @@ export const isResidentialJob = j => /resi/i.test(`${j?.t ?? ''} ${j?.rt ?? ''}`
 export const isCompletedJob = j => /complete/i.test(String(j?.s ?? ''))
 const nameKey = n => String(n).toLowerCase().replace(/\s+/g, ' ').trim()
 
-// Price the customer was charged, after any discount the crew negotiated.
-// Ops fields (extension 1.4+): p = clipboard price (productTotal), st = subtotal, m = other money fields.
-// Returns { list, paid, off, known }. known = false when the sync didn't include discount data.
-const DISCOUNT_KEYS = /discount|adjust/i
+// Ops records two kinds of discount on a job:
+//   ttmDiscount   = given by the truck team member (a negotiation): counts against the crew
+//   promoDiscount = coupons, Costco and promo codes: not the crew's doing
+// Fields (extension 1.4+): p = clipboard price, st = subtotal (after all discounts), m = money fields.
+// Returns { list, paid, crewOff, promoOff, crewPrice, known }:
+//   crewPrice = list - crewOff (what the bars show), paid = what the customer was charged.
+// known = false when the sync didn't include discount data.
+const CREW_DISCOUNT = /^ttm/i
+const ANY_DISCOUNT = /discount/i
 export function jobPrice(j) {
   const list = j.p
   const m = j.m || {}
-  const dk = Object.keys(m).find(k => DISCOUNT_KEYS.test(k) && !/_count$|percent|pct|rate/i.test(k) && m[k] > 0)
-  if (dk) {
-    const paid = Math.max(0, list - Math.abs(m[dk]))
-    return { list, paid, off: list - paid, known: true }
+  if (j.m === undefined) return { list, paid: list, crewOff: 0, promoOff: 0, crewPrice: list, known: false }
+  let crewOff = 0, promoOff = 0
+  for (const [k, v] of Object.entries(m)) {
+    if (!ANY_DISCOUNT.test(k) || /_count$|percent|pct|rate/i.test(k) || !(v > 0)) continue
+    if (CREW_DISCOUNT.test(k)) crewOff += v
+    else promoOff += v
   }
-  if (typeof j.st === 'number') {
-    const paid = j.st <= list ? j.st : list // a subtotal above the clipboard price isn't a discount
-    return { list, paid, off: list - paid, known: true }
-  }
-  return { list, paid: list, off: 0, known: j.m !== undefined }
+  // The subtotal is the final word on what was charged; discount fields only split it.
+  const paid = typeof j.st === 'number' && j.st <= list ? j.st : Math.max(0, list - crewOff - promoOff)
+  const total = list - paid
+  if (crewOff + promoOff > total + 0.01) { const f = total / (crewOff + promoOff); crewOff *= f; promoOff *= f }
+  if (crewOff + promoOff < total - 0.01) promoOff += total - crewOff - promoOff // unlabeled difference: not the crew's
+  const r = x => Math.round(x * 100) / 100
+  return { list, paid: r(paid), crewOff: r(crewOff), promoOff: r(promoOff), crewPrice: r(list - crewOff), known: true }
 }
 
 // days: [{ day, jobs }] -> { byName: Map(clean name -> jobs), byId: Map(crew id -> jobs), types: Set }
@@ -427,16 +436,14 @@ export function routePriceIndex(days) {
   return { byName, byId, types }
 }
 
-// Discount summary for one person's jobs.
+// Discount summary for one person's jobs, crew (negotiated) and promo separately.
 export function discountSummary(jobs) {
   const known = jobs.filter(j => j.known)
-  const cut = known.filter(j => j.off > 0.5).sort((a, b) => b.off - a.off)
-  return {
-    known: known.length > 0,
-    count: cut.length,
-    total: cut.reduce((s, j) => s + j.off, 0),
-    biggest: cut.slice(0, 3),
+  const part = key => {
+    const cut = known.filter(j => j[key] > 0.5).sort((a, b) => b[key] - a[key])
+    return { count: cut.length, total: cut.reduce((s, j) => s + j[key], 0), biggest: cut.slice(0, 3) }
   }
+  return { known: known.length > 0, crew: part('crewOff'), promo: part('promoOff') }
 }
 
 // Prices for one leaderboard row: same crew id, else same cleaned name,

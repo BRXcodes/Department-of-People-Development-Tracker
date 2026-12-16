@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { toDayStr } from '../hqLogic'
 import { supabase } from '../supabase'
 import { uid } from '../store'
 import './Safety.css'
@@ -37,7 +38,7 @@ export default function Safety({ isManager }) {
   const [addName, setAddName] = useState('')
   const [clipType, setClipType] = useState('seatbelt')
   const [clipNote, setClipNote] = useState('')
-  const [clipDate, setClipDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [clipDate, setClipDate] = useState(() => toDayStr(new Date()))
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [expandedId, setExpandedId] = useState(null)
@@ -97,7 +98,7 @@ export default function Safety({ isManager }) {
     setLogModal(null)
     setClipType('seatbelt')
     setClipNote('')
-    setClipDate(new Date().toISOString().slice(0, 10))
+    setClipDate(toDayStr(new Date()))
   }
 
   async function removeIncident(incidentId) {

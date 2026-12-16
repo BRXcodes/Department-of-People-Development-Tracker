@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { toDayStr } from '../hqLogic'
 import { supabase } from '../supabase'
 import { uid } from '../store'
 import './Attendance.css'
@@ -31,7 +32,7 @@ export default function Attendance({ isManager }) {
   const [addName, setAddName] = useState('')
   const [infractionType, setInfractionType] = useState('late')
   const [infractionNote, setInfractionNote] = useState('')
-  const [infractionDate, setInfractionDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [infractionDate, setInfractionDate] = useState(() => toDayStr(new Date()))
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [expandedId, setExpandedId] = useState(null)
@@ -93,7 +94,7 @@ export default function Attendance({ isManager }) {
     setLogModal(null)
     setInfractionType('late')
     setInfractionNote('')
-    setInfractionDate(new Date().toISOString().slice(0, 10))
+    setInfractionDate(toDayStr(new Date()))
   }
 
   async function removeIncident(incidentId) {
