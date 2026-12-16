@@ -167,3 +167,60 @@ export function matchSafetyMember(att, safetyMembers) {
 export function initials(name) {
   return name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()
 }
+
+// ---------- task boards ----------
+const firstName = s => s.trim().toLowerCase().split(/\s+/)[0]
+
+// Link task-board members (often first names only) to attendance people.
+// Rule: exact full name first, then a first name that matches exactly one person.
+// Ambiguous or unknown names stay unlinked instead of guessing.
+// Returns { byMember: { memberId: attId }, unlinked: [{ member, reason, candidates }] }
+export function linkTaskMembers(boardMembers, attMembers) {
+  const byMember = {}
+  const unlinked = []
+  for (const m of boardMembers) {
+    const n = m.name.trim().toLowerCase()
+    const exact = attMembers.filter(a => a.name.trim().toLowerCase() === n)
+    if (exact.length === 1) { byMember[m.id] = exact[0].id; continue }
+    const isFirstOnly = n.split(/\s+/).length === 1
+    const byFirst = isFirstOnly ? attMembers.filter(a => firstName(a.name) === n) : []
+    if (byFirst.length === 1) { byMember[m.id] = byFirst[0].id; continue }
+    unlinked.push({
+      member: m,
+      reason: byFirst.length > 1 ? 'ambiguous' : 'no match',
+      candidates: byFirst.map(a => a.name),
+    })
+  }
+  return { byMember, unlinked }
+}
+
+export function weekBounds(today = todayStart()) {
+  const mon = new Date(today)
+  mon.setDate(today.getDate() - ((today.getDay() + 6) % 7))
+  const sun = new Date(mon)
+  sun.setDate(mon.getDate() + 6)
+  return { start: toDayStr(mon), end: toDayStr(sun) }
+}
+
+// Task stats for one person. Only explicit 'missed' marks count as missed;
+// an unchecked past day is "unchecked", since boards get reset and history is cleared.
+export function taskStats(tasks) {
+  const today = toDayStr(todayStart())
+  const { start, end } = weekBounds()
+  const dated = d => /^\d{4}-\d{2}-\d{2}$/.test(d)
+  let weekTotal = 0, weekDone = 0, weekMissed = 0, missed30 = 0
+  const dueToday = []
+  for (const t of tasks) {
+    for (const d of (t.days || []).filter(dated)) {
+      const status = t.completions?.[d]
+      if (d >= start && d <= end) {
+        weekTotal++
+        if (status === 'done') weekDone++
+        if (status === 'missed') weekMissed++
+      }
+      if (status === 'missed' && daysSince(d) <= 30 && daysSince(d) >= 0) missed30++
+      if (d === today) dueToday.push({ task: t, done: status === 'done' })
+    }
+  }
+  return { weekTotal, weekDone, weekMissed, missed30, dueToday, total: tasks.length }
+}

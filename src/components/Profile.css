@@ -222,3 +222,5 @@
   .profile-print td { padding: 3px 6px; border-bottom: 1px solid #ddd; vertical-align: top; }
   .profile-print .print-block { margin-bottom: 8px; page-break-inside: avoid; }
 }
+
+.profile-inc-header.neutral { background: var(--surface-2); color: var(--gray-500); }

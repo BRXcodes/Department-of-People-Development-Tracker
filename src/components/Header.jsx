@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import './Header.css'
 import './Modal.css'
 
+const TRUCK_TEAM_NAME = 'Truck Maintenance'
+
 export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -12,6 +14,76 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const [newTeamName, setNewTeamName] = useState('')
   const [renamingTeamId, setRenamingTeamId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
+
+  // ---------- Sections: 5 groups instead of 11 flat tabs ----------
+  const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
+  const taskTeams = teams.filter(t => t.id !== truckTeam?.id)
+  const [lastTaskTeamId, setLastTaskTeamId] = useState(null)
+
+  const section =
+    ['hq', 'attendance', 'safety'].includes(view) ? 'people'
+    : view === 'shop' ? 'fleet'
+    : view === 'loco' ? 'commercial'
+    : ['scenarios', 'slc'].includes(view) ? 'planning'
+    : view === 'engine' ? 'engine'
+    : isTruckTeam ? 'fleet'
+    : 'tasks'
+
+  // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
+  const onBoard = ['dashboard', 'daily', 'gauntlet'].includes(view) && (section === 'tasks' || section === 'fleet')
+
+  const sections = [
+    { key: 'people', label: isManager ? 'HQ' : 'People' },
+    { key: 'tasks', label: 'Tasks' },
+    { key: 'fleet', label: 'Fleet' },
+    { key: 'commercial', label: 'Commercial' },
+    { key: 'planning', label: 'Planning' },
+    ...(isEngine ? [{ key: 'engine', label: 'The SLC Engine' }] : []),
+  ]
+
+  function selectTaskTeam(id) {
+    setLastTaskTeamId(id)
+    onSelectTeam(id)
+    const team = teams.find(t => t.id === id)
+    if (view === 'gauntlet' && !team?.name.toLowerCase().includes('operation')) setView('dashboard')
+    else if (!['dashboard', 'daily', 'gauntlet'].includes(view)) setView('dashboard')
+  }
+
+  function goSection(key) {
+    if (key === 'people') setView(isManager ? 'hq' : 'attendance')
+    if (key === 'tasks') {
+      const keep = taskTeams.find(t => t.id === activeTeamId)
+      const target = keep?.id ?? taskTeams.find(t => t.id === lastTaskTeamId)?.id ?? taskTeams[0]?.id
+      if (target) onSelectTeam(target)
+      setView('dashboard')
+    }
+    if (key === 'fleet') {
+      if (truckTeam) { onSelectTeam(truckTeam.id); setView('dashboard') } else setView('shop')
+    }
+    if (key === 'commercial') setView('loco')
+    if (key === 'planning') setView('scenarios')
+    if (key === 'engine') setView('engine')
+  }
+
+  const subTabs =
+    section === 'people' ? [
+      ...(isManager ? [{ key: 'hq', label: 'Overview', active: view === 'hq', go: () => setView('hq') }] : []),
+      { key: 'attendance', label: 'Attendance', active: view === 'attendance', go: () => setView('attendance') },
+      { key: 'safety', label: 'Fleet & Safety', active: view === 'safety', go: () => setView('safety') },
+    ]
+    : section === 'tasks' ? taskTeams.map(t => ({
+      key: t.id, teamId: t.id, label: t.name, renamable: true,
+      active: t.id === activeTeamId, go: () => selectTaskTeam(t.id),
+    }))
+    : section === 'fleet' ? [
+      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && view !== 'shop', go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
+    ]
+    : section === 'planning' ? [
+      { key: 'scenarios', label: 'Scenarios', active: view === 'scenarios', go: () => setView('scenarios') },
+      { key: 'slc', label: 'SLC Calendar', active: view === 'slc', go: () => setView('slc') },
+    ]
+    : []
 
   function handleAddTeam(e) {
     e.preventDefault()
@@ -69,7 +141,24 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           </div>
 
           <div className="header-actions">
-            {isTruckTeam ? (
+            {!onBoard ? (
+              isManager ? (
+                <button className="btn btn-ghost btn-icon" onClick={onLogout} title="Lock manager">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                </button>
+              ) : (
+                <button className="btn btn-ghost btn-icon" onClick={() => setLoginModal(true)} title="Manager login">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span>Manager</span>
+                </button>
+              )
+            ) : isTruckTeam ? (
               <>
                 {isManager && (
                   <>
@@ -180,7 +269,13 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
         {menuOpen && (
           <div className="mobile-menu">
-            {isTruckTeam ? (
+            {!onBoard ? (
+              isManager ? (
+                <button className="btn btn-ghost" onClick={() => { onLogout(); setMenuOpen(false) }}>Lock Manager</button>
+              ) : (
+                <button className="btn btn-ghost" onClick={() => { setLoginModal(true); setMenuOpen(false) }}>Manager Login</button>
+              )
+            ) : isTruckTeam ? (
               <>
                 {isManager && (
                   <button className="btn btn-ghost" onClick={() => { onOpenMembers(); setMenuOpen(false) }}>Trucks</button>
@@ -205,94 +300,49 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           </div>
         )}
 
-        <div className="team-tabs">          {teams.map(team => (
-            <div key={team.id} className={`team-tab ${team.id === activeTeamId && ['dashboard', 'daily', 'gauntlet'].includes(view) ? 'active' : ''}`}>
-              {renamingTeamId === team.id ? (
-                <form onSubmit={handleRename} className="team-rename-form">
-                  <input
-                    className="team-rename-input"
-                    value={renameValue}
-                    onChange={e => setRenameValue(e.target.value)}
-                    autoFocus
-                    onBlur={handleRename}
-                  />
-                </form>
-              ) : (
-                <>
-                  <button className="team-tab-btn" onClick={() => { 
-                    onSelectTeam(team.id); 
-                    if (view === 'attendance' || view === 'scenarios' || view === 'slc' || view === 'shop' || view === 'loco' || view === 'safety' || view === 'hq' || view === 'engine') setView('dashboard')
-                    if (view === 'gauntlet' && !team.name.toLowerCase().includes('operation')) setView('dashboard')
-                  }}>
-                    {team.name}
-                  </button>
-                  {isManager && team.id === activeTeamId && ['dashboard', 'daily', 'gauntlet'].includes(view) && (
-                    <button className="team-tab-rename" onClick={() => startRename(team)} title="Rename team">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                      </svg>
-                    </button>
-                  )}
-                </>
-              )}
+        <nav className="team-tabs section-tabs" aria-label="Sections">
+          {sections.map(sec => (
+            <div key={sec.key} className={`team-tab ${section === sec.key ? 'active' : ''}`}>
+              <button className="team-tab-btn" onClick={() => goSection(sec.key)}>{sec.label}</button>
             </div>
           ))}
-          <div className={`team-tab ${view === 'attendance' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('attendance')}>
-              Attendance
-            </button>
-          </div>
-          {isManager && (
-            <div className={`team-tab ${view === 'hq' ? 'active' : ''}`}>
-              <button className="team-tab-btn" onClick={() => setView('hq')}>
-                Team HQ
-              </button>
-            </div>
-          )}
-          <div className={`team-tab ${view === 'scenarios' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('scenarios')}>
-              Scenarios
-            </button>
-          </div>
-          <div className={`team-tab ${view === 'slc' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('slc')}>
-              SLC Calendar
-            </button>
-          </div>
-          <div className={`team-tab ${view === 'shop' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('shop')}>
-              Shop Management
-            </button>
-          </div>
-          <div className={`team-tab ${view === 'loco' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('loco')}>
-              LOCO
-            </button>
-          </div>
-          <div className={`team-tab ${view === 'safety' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('safety')}>
-              Fleet &amp; Safety
-            </button>
-          </div>
-          {isEngine && (
-            <div className={`team-tab ${view === 'engine' ? 'active' : ''}`}>
-              <button className="team-tab-btn" onClick={() => setView('engine')}>
-                The SLC Engine
-              </button>
-            </div>
-          )}
-          {isManager && (
-            <button className="team-tab-add" onClick={() => setAddTeamModal(true)} title="Add team">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              New Team
-            </button>
-          )}
-        </div>
+        </nav>
 
-        {isManager && !isTruckTeam && view !== 'attendance' && view !== 'scenarios' && view !== 'slc' && view !== 'shop' && view !== 'loco' && view !== 'safety' && view !== 'hq' && view !== 'engine' && (
+        {subTabs.length > 0 && (
+          <div className="sub-tabs" role="tablist">
+            {subTabs.map(t => (
+              <div key={t.key} className={`sub-tab ${t.active ? 'active' : ''}`}>
+                {renamingTeamId && renamingTeamId === t.teamId ? (
+                  <form onSubmit={handleRename} className="team-rename-form">
+                    <input className="team-rename-input" value={renameValue} onChange={e => setRenameValue(e.target.value)} autoFocus onBlur={handleRename} />
+                  </form>
+                ) : (
+                  <>
+                    <button className="sub-tab-btn" role="tab" aria-selected={t.active} onClick={t.go}>{t.label}</button>
+                    {t.renamable && isManager && t.active && (
+                      <button className="team-tab-rename" onClick={() => startRename(teams.find(x => x.id === t.teamId))} title="Rename team">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                        </svg>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ))}
+            {section === 'tasks' && isManager && (
+              <button className="team-tab-add" onClick={() => setAddTeamModal(true)} title="Add team">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                New Team
+              </button>
+            )}
+          </div>
+        )}
+
+        {isManager && section === 'tasks' && (
         <div className="view-toggle">
           <button className={`toggle-btn ${view === 'dashboard' ? 'active' : ''}`} onClick={() => setView('dashboard')}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -324,7 +374,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
         </div>
         )}
 
-        {!isManager && !isTruckTeam && view !== 'attendance' && view !== 'scenarios' && view !== 'slc' && view !== 'shop' && view !== 'loco' && view !== 'safety' && view !== 'hq' && view !== 'engine' && (() => {
+        {!isManager && section === 'tasks' && (() => {
           const activeTeam = teams.find(t => t.id === activeTeamId)
           if (!activeTeam || !activeTeam.name.toLowerCase().includes('operation')) return null
           return (

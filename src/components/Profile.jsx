@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
+import { linkTaskMembers, taskStats } from '../hqLogic'
 import './Profile.css'
 
 const ATT_TYPES = {
@@ -37,7 +38,7 @@ function daysSince(dateStr) {
   return Math.floor((Date.now() - new Date(dateStr + 'T12:00:00')) / 86400000)
 }
 
-export default function Profile({ employeeId, isManager, onBack }) {
+export default function Profile({ employeeId, isManager, onBack, board }) {
   const [attMember, setAttMember] = useState(null)
   const [attIncidents, setAttIncidents] = useState([])
   const [safetyMember, setSafetyMember] = useState(null)
@@ -119,6 +120,22 @@ export default function Profile({ employeeId, isManager, onBack }) {
     return Math.max(0, ...Object.values(counts))
   }, [safetyIncidents])
 
+  // Tasks from the task boards, linked by name (same rule as HQ)
+  const myBoard = useMemo(() => {
+    if (!attMember || !board) return { tasks: [], teams: [] }
+    const truckId = board.teams.find(t => t.name === board.truckTeamName)?.id
+    const boardMembers = board.members.filter(m => m.team_id !== truckId)
+    const { byMember } = linkTaskMembers(boardMembers, [attMember])
+    const mine = boardMembers.filter(m => byMember[m.id] === attMember.id)
+    const ids = new Set(mine.map(m => m.id))
+    const teamName = Object.fromEntries(board.teams.map(t => [t.id, t.name]))
+    return {
+      tasks: board.tasks.filter(t => ids.has(t.memberId)),
+      teams: [...new Set(mine.map(m => teamName[m.team_id]))],
+    }
+  }, [attMember, board])
+  const tStats = useMemo(() => taskStats(myBoard.tasks), [myBoard])
+
   // Build unified timeline
   const timeline = useMemo(() => {
     const items = [
@@ -183,7 +200,7 @@ export default function Profile({ employeeId, isManager, onBack }) {
   }
 
   if (loading) return (
-    <div className="profile-loading">
+    <div className="profile-loading" data-loading>
       <div className="loading-spinner" />
       <p>Loading profile...</p>
     </div>
@@ -281,13 +298,14 @@ export default function Profile({ employeeId, isManager, onBack }) {
 
       {/* ── Tabs ── */}
       <div className="profile-tabs">
-        {['overview', 'attendance', 'safety', 'coaching', 'wins'].map(t => (
+        {['overview', 'tasks', 'attendance', 'safety', 'coaching', 'wins'].map(t => (
           <button key={t} className={`profile-tab ${activeTab === t ? 'active' : ''}`} onClick={() => setActiveTab(t)}>
             {t === 'overview' && 'Overview'}
             {t === 'attendance' && `Attendance (${attIncidents.length})`}
             {t === 'safety' && `Safety (${safetyIncidents.length})`}
             {t === 'coaching' && `Coaching (${coachingLogs.length})`}
             {t === 'wins' && `Wins (${wins.length})`}
+            {t === 'tasks' && `Tasks (${myBoard.tasks.length})`}
           </button>
         ))}
       </div>
@@ -439,6 +457,35 @@ export default function Profile({ employeeId, isManager, onBack }) {
         )}
 
         {/* ── Wins tab ── */}
+        {activeTab === 'tasks' && (
+          <div className="profile-incidents">
+            <div className={`profile-inc-header ${myBoard.teams.length ? 'green' : 'neutral'}`}>
+              <span>{myBoard.teams.length ? myBoard.teams.join(' · ') : 'Not on a task board'}</span>
+              <span>This week: {tStats.weekDone}/{tStats.weekTotal} done{tStats.weekMissed ? `, ${tStats.weekMissed} missed` : ''}</span>
+            </div>
+            {myBoard.tasks.length === 0 ? (
+              <p className="profile-empty">No tasks assigned on the task boards.</p>
+            ) : myBoard.tasks.map(t => {
+              const days = (t.days || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
+              const done = days.filter(d => t.completions?.[d] === 'done').length
+              const missed = days.filter(d => t.completions?.[d] === 'missed').length
+              return (
+                <div key={t.id} className="profile-inc-item">
+                  <div className="profile-inc-info">
+                    <span className="profile-inc-type">{t.name}</span>
+                    <span className="profile-inc-date">
+                      {days.length ? `${formatDate(days[0])}${days.length > 1 ? ` to ${formatDate(days[days.length - 1])}` : ''}` : 'Unscheduled'}
+                      {t.priority ? ` · ${t.priority}` : ''}
+                    </span>
+                    {t.description && <span className="profile-inc-note">{t.description}</span>}
+                  </div>
+                  <span className="profile-inc-pts">{done}/{days.length}{missed ? ` · ${missed} missed` : ''}</span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         {activeTab === 'wins' && (
           <div className="profile-wins">
             {isManager && (

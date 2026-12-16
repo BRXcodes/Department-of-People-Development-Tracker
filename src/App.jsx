@@ -369,11 +369,13 @@ export default function App() {
             <Profile
               employeeId={profileId}
               isManager={isManager}
+              board={{ teams, members, tasks, truckTeamName: TRUCK_TEAM_NAME }}
               onBack={() => setProfileId(null)}
             />
           ) : (
             <HQ
               isManager={isManager}
+              board={{ teams, members, tasks, truckTeamName: TRUCK_TEAM_NAME }}
               onViewProfile={id => setProfileId(id)}
             />
           )

@@ -8,6 +8,7 @@ import {
   ATT_TYPES, CLIP_TYPES, attPoints, clipCounts, clipMax, attColor, clipColor, worstColor,
   riskScore, streakDays, nextMilestone, riskNotes, detectPatterns, monthlyBuckets,
   matchSafetyMember, daysSince, daysUntil, toDayStr, todayStart, CLIP_LIMIT, initials,
+  linkTaskMembers, taskStats,
 } from '../hqLogic'
 import './HQ.css'
 
@@ -25,7 +26,7 @@ function dueLabel(days) {
   return `Due in ${days}d`
 }
 
-export default function HQ({ isManager, onViewProfile }) {
+export default function HQ({ isManager, onViewProfile, board }) {
   const [attMembers, setAttMembers] = useState([])
   const [attIncidents, setAttIncidents] = useState([])
   const [safetyMembers, setSafetyMembers] = useState([])
@@ -85,6 +86,23 @@ export default function HQ({ isManager, onViewProfile }) {
     setLoading(false)
   }
 
+  // Task boards (Operations, People Development...) list people by first name. Link them to Attendance.
+  const taskLink = useMemo(() => {
+    const truckId = board?.teams.find(t => t.name === board.truckTeamName)?.id
+    const boardMembers = (board?.members || []).filter(m => m.team_id !== truckId)
+    const teamName = Object.fromEntries((board?.teams || []).map(t => [t.id, t.name]))
+    const { byMember, unlinked } = linkTaskMembers(boardMembers, attMembers)
+    const byAtt = {} // attId -> { tasks: [], teams: Set }
+    for (const m of boardMembers) {
+      const attId = byMember[m.id]
+      if (!attId) continue
+      byAtt[attId] ||= { tasks: [], teams: new Set() }
+      byAtt[attId].teams.add(teamName[m.team_id])
+      byAtt[attId].tasks.push(...(board.tasks || []).filter(t => t.memberId === m.id))
+    }
+    return { byAtt, unlinked }
+  }, [board, attMembers])
+
   const employees = useMemo(() => {
     return attMembers.map(am => {
       const myAtt = attIncidents.filter(i => i.employee_id === am.id)
@@ -115,9 +133,11 @@ export default function HQ({ isManager, onViewProfile }) {
         openCoaching: myCoaching.filter(c => !c.completed_at),
         lastCoaching: myCoaching.map(c => c.created_at?.slice(0, 10)).filter(Boolean).sort().pop() ?? null,
         myWins: wins.filter(w => w.employee_id === am.id),
+        boardTeams: [...(taskLink.byAtt[am.id]?.teams || [])],
+        tasks: taskStats(taskLink.byAtt[am.id]?.tasks || []),
       }
     })
-  }, [attMembers, attIncidents, safetyMembers, safetyIncidents, coachingLogs, wins])
+  }, [attMembers, attIncidents, safetyMembers, safetyIncidents, coachingLogs, wins, taskLink])
 
   const byId = useMemo(() => Object.fromEntries(employees.map(e => [e.id, e])), [employees])
 
@@ -151,7 +171,15 @@ export default function HQ({ isManager, onViewProfile }) {
       .filter(e => e.streak !== Infinity && e.streak >= 30 && !e.myWins.some(w => daysSince(w.date) <= 30))
       .sort((a, b) => b.streak - a.streak)
 
-    return { followUps, nearLimit, stale, recognize }
+    const missedTasks = employees
+      .filter(e => e.tasks.missed30 > 0)
+      .sort((a, b) => b.tasks.missed30 - a.tasks.missed30)
+
+    const dueToday = employees
+      .filter(e => e.tasks.dueToday.some(d => !d.done))
+      .map(e => ({ emp: e, open: e.tasks.dueToday.filter(d => !d.done) }))
+
+    return { followUps, nearLimit, stale, recognize, missedTasks, dueToday }
   }, [employees, coachingLogs, byId])
 
   const filtered = useMemo(() => {
@@ -285,7 +313,7 @@ export default function HQ({ isManager, onViewProfile }) {
     )
   }
 
-  const briefEmpty = !brief.followUps.length && !brief.nearLimit.length && !brief.stale.length && !brief.recognize.length
+  const briefEmpty = !brief.followUps.length && !brief.nearLimit.length && !brief.stale.length && !brief.recognize.length && !brief.missedTasks.length && !brief.dueToday.length
 
   return (
     <div className="hq">
@@ -354,6 +382,24 @@ export default function HQ({ isManager, onViewProfile }) {
                 onOpen={() => onViewProfile(e.id)}
               />
             )} />
+            <BriefCard title="Missed tasks, last 30 days" tone="red" items={brief.missedTasks} render={e => (
+              <BriefRow
+                key={e.id}
+                name={e.name}
+                detail={`${e.tasks.missed30} marked missed · ${e.boardTeams.join(', ')}`}
+                urgent
+                actions={isManager && <button className="hq-mini" onClick={() => openCoach(e, `Missed tasks with ${e.name}`)}>1-on-1</button>}
+                onOpen={() => onViewProfile(e.id)}
+              />
+            )} />
+            <BriefCard title="Tasks due today" tone="blue" items={brief.dueToday} render={x => (
+              <BriefRow
+                key={x.emp.id}
+                name={x.emp.name}
+                detail={x.open.map(d => d.task.name).join(', ')}
+                onOpen={() => onViewProfile(x.emp.id)}
+              />
+            )} />
             <BriefCard title="No recent 1-on-1" tone="yellow" items={brief.stale} render={x => (
               <BriefRow
                 key={x.emp.id}
@@ -375,6 +421,13 @@ export default function HQ({ isManager, onViewProfile }) {
           </div>
         )}
       </div>
+
+      {isManager && taskLink.unlinked.length > 0 && (
+        <div className="hq-note">
+          Not linked to anyone on Attendance (their tasks don't show in HQ):{' '}
+          {taskLink.unlinked.map(u => `${u.member.name}${u.reason === 'ambiguous' ? ` (could be ${u.candidates.join(' or ')})` : ''}`).join(', ')}
+        </div>
+      )}
 
       {/* ---------- Roster ---------- */}
       <div className="hq-toolbar">
@@ -410,7 +463,13 @@ export default function HQ({ isManager, onViewProfile }) {
                 <div className="hq-card-info">
                   <span className="hq-card-name">{emp.name}</span>
                   <div className="hq-card-tags">
+                    {emp.boardTeams.map(t => <span key={t} className="hq-tag team">{t}</span>)}
                     <span className={`hq-tag ${emp.attColor}`}>Att {emp.attPts}</span>
+                    {emp.tasks.weekTotal > 0 && (
+                      <span className={`hq-tag ${emp.tasks.weekMissed ? 'red' : 'blue'}`}>
+                        Tasks {emp.tasks.weekDone}/{emp.tasks.weekTotal} this wk
+                      </span>
+                    )}
                     {CLIP_TYPES.map(t => emp.counts[t.value] > 0 && (
                       <span key={t.value} className={`hq-tag ${clipColor(emp.counts[t.value])}`}>
                         {t.short} {emp.counts[t.value]}/{CLIP_LIMIT}
