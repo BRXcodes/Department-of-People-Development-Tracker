@@ -28,12 +28,14 @@ import './App.css'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
+const MANAGER_PASSWORD = 'BOLT' // case-sensitive
+
 export default function App() {
   const [teams, setTeams] = useState([])
   const [activeTeamId, setActiveTeamId] = useState(null)
   const [members, setMembers] = useState([])
   const [tasks, setTasks] = useState([])
-  const [view, setView] = useState(() => (sessionStorage.getItem('mgr') === '1' ? 'hq' : 'eod'))
+  const [view, setView] = useState(() => (sessionStorage.getItem('mgr') === '1' ? 'hq' : sessionStorage.getItem('mgr') === 'fleet' ? 'dashboard' : 'eod'))
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [profileId, setProfileId] = useState(null) // when set, Profile view is shown
   const [selectedDay, setSelectedDay] = useState(() => {
@@ -46,7 +48,9 @@ export default function App() {
   const [notifyModal, setNotifyModal] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [isManager, setIsManager] = useState(() => sessionStorage.getItem('mgr') === '1')
+  const [isManager, setIsManager] = useState(() => ['1', 'fleet'].includes(sessionStorage.getItem('mgr')))
+  // Fleet login: manager rights, but only the Fleet section is shown.
+  const [fleetOnly, setFleetOnly] = useState(() => sessionStorage.getItem('mgr') === 'fleet')
   const [isEngine, setIsEngine] = useState(false) // not persisted — re-prompts each session
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('theme')
@@ -66,14 +70,14 @@ export default function App() {
 
   useEffect(() => {
     function onKey(e) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && isManager) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && isManager && !fleetOnly) {
         e.preventDefault()
         setPaletteOpen(o => !o)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [isManager])
+  }, [isManager, fleetOnly])
 
   // A #truck=17 link (saved on a phone or printed in the cab) opens the Fleet board on that truck.
   useEffect(() => {
@@ -90,10 +94,21 @@ export default function App() {
   }, [])
 
   function loginManager(password) {
-    if (password === import.meta.env.VITE_MANAGER_PASSWORD) {
+    // Passwords live in the code (the browser checks them), like 'fleet' and 'engine' below.
+    if (password === MANAGER_PASSWORD) {
       sessionStorage.setItem('mgr', '1')
       setIsManager(true)
+      setFleetOnly(false)
       setView('hq')
+      return true
+    }
+    if (password.trim().toLowerCase() === 'fleet') {
+      sessionStorage.setItem('mgr', 'fleet')
+      setIsManager(true)
+      setFleetOnly(true)
+      const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
+      if (truckTeam) setActiveTeamId(truckTeam.id)
+      setView(truckTeam ? 'dashboard' : 'shop')
       return true
     }
     // The same login box unlocks the hidden SLC Engine tab (top-3 leadership).
@@ -109,6 +124,7 @@ export default function App() {
   function logoutManager() {
     sessionStorage.removeItem('mgr')
     setIsManager(false)
+    setFleetOnly(false)
     setIsEngine(false)
     setProfileId(null)
     setView('eod') // locked again: back to the End of Day page
@@ -350,6 +366,12 @@ export default function App() {
   const activeTasks = tasks.filter(t => activeMemberIds.has(t.memberId))
   const activeTeam = teams.find(t => t.id === activeTeamId)
   const isTruckTeam = activeTeam?.name === TRUCK_TEAM_NAME
+  // Fleet login can only be on a Fleet page; anything else shows the truck board.
+  const fleetPage = ['eod', 'shop', 'safety'].includes(view) || (['dashboard', 'daily'].includes(view) && isTruckTeam)
+  if (fleetOnly && !fleetPage && truckTeamId) {
+    if (activeTeamId !== truckTeamId) setActiveTeamId(truckTeamId)
+    if (view !== 'dashboard') setView('dashboard')
+  }
 
   return (
     <div className="app">
@@ -377,6 +399,7 @@ export default function App() {
         isEngine={isEngine}
         onOpenPalette={() => setPaletteOpen(true)}
         locked={locked}
+        fleetOnly={fleetOnly}
       />
       <main className="main">
         {locked ? (
