@@ -183,3 +183,15 @@ html, body { overflow-x: hidden; }
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
   select, textarea { font-size: 16px !important; }
 }
+
+/* Tab strip: fade the side where more tabs are hidden */
+.sub-tabs.fade-right { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.sub-tabs.fade-left { -webkit-mask-image: linear-gradient(to left, #000 82%, transparent); mask-image: linear-gradient(to left, #000 82%, transparent); }
+.sub-tabs.fade-left.fade-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); }
+
+/* Phones: comfortable tap targets for the small row buttons */
+@media (max-width: 900px) {
+  .btn-log, .hq-mini { min-height: 40px; padding: 8px 14px; }
+  .pd-day { min-width: 34px; min-height: 34px; }
+  .pd-days-edit, .fl-link { min-height: 36px; display: inline-flex; align-items: center; }
+}

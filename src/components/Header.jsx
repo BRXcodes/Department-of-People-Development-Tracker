@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import './Header.css'
 import './Modal.css'
 import { exportAll, downloadJson } from '../backupData'
@@ -16,6 +16,22 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const [renamingTeamId, setRenamingTeamId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
   const [backup, setBackup] = useState(null) // progress text while downloading a backup
+  // Tab strip: fade the edge when more tabs are hidden off to the side (phones).
+  const tabsRef = useRef(null)
+  const [tabFade, setTabFade] = useState({ left: false, right: false })
+  useEffect(() => {
+    const el = tabsRef.current
+    if (!el) return
+    const check = () => setTabFade({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 })
+    check()
+    el.addEventListener('scroll', check, { passive: true })
+    window.addEventListener('resize', check)
+    return () => { el.removeEventListener('scroll', check); window.removeEventListener('resize', check) }
+  })
+  // Keep the selected tab in view when switching pages.
+  useEffect(() => {
+    tabsRef.current?.querySelector('.sub-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [view, activeTeamId])
 
   // ---------- Sections: 5 groups instead of 11 flat tabs ----------
   const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
@@ -247,7 +263,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
         </button>
         <span className={`tb-title ${subTabs.length ? '' : 'solo'}`}>{pageTitle}</span>
 
-        <div className="sub-tabs" role="tablist">
+        <div ref={tabsRef} className={`sub-tabs ${tabFade.right ? 'fade-right' : ''} ${tabFade.left ? 'fade-left' : ''}`} role="tablist">
           {subTabs.map(t => (
             <div key={t.key} className={`sub-tab ${t.active ? 'active' : ''}`}>
               {renamingTeamId && renamingTeamId === t.teamId ? (
