@@ -123,3 +123,4 @@
 .lb-pp-key i { width: 10px; height: 10px; border-radius: 3px; }
 .lb-target { line-height: 1.45; }
 .lb-target b { color: var(--gray-700); font-weight: 700; }
+.lb-pp-discs { display: flex; flex-direction: column; gap: 6px; }

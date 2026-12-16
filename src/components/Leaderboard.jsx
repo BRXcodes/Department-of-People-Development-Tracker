@@ -261,7 +261,7 @@ function PriceChart({ r, routes }) {
     )
   }
   const jobs = pricesForRow(routes.index, r)
-  const prices = jobs.map(j => j.paid) // what the customer was charged, after discounts
+  const prices = jobs.map(j => j.crewPrice) // price after the crew's own (negotiated) discounts; promos don't count against them
   const disc = discountSummary(jobs)
   if (prices.length === 0) {
     return <div className="lb-pp">{head}<p className="lb-detail-note">No completed residential jobs found on routes for this period.</p></div>
@@ -294,19 +294,27 @@ function PriceChart({ r, routes }) {
         ))}
       </div>
       {disc.known ? (
-        disc.count > 0 ? (
-          <p className="lb-pp-disc">
-            <b>Discounted {disc.count} of {jobs.length} jobs · {fmtMoney(disc.total)} off</b>
-            <span>Biggest: {disc.biggest.map(j => `${fmtMoney(j.list)} → ${fmtMoney(j.paid)}`).join(', ')}</span>
-          </p>
-        ) : <p className="lb-pp-disc none">No discounted jobs this period.</p>
+        <div className="lb-pp-discs">
+          {disc.crew.count > 0 ? (
+            <p className="lb-pp-disc">
+              <b>Crew discounts: {disc.crew.count} of {jobs.length} jobs · {fmtMoney(disc.crew.total)} off</b>
+              <span>Biggest: {disc.crew.biggest.map(j => `${fmtMoney(j.list)} → ${fmtMoney(j.crewPrice)}`).join(', ')}</span>
+            </p>
+          ) : <p className="lb-pp-disc none">No crew discounts this period.</p>}
+          {disc.promo.count > 0 && (
+            <p className="lb-pp-disc none">
+              <b>Promos & coupons: {disc.promo.count} jobs · {fmtMoney(disc.promo.total)} off</b>
+              <span>Not counted against the crew.</span>
+            </p>
+          )}
+        </div>
       ) : (
         <p className="lb-detail-note">Discounts show after the next sync from ops (Team Manager Sync 1.4). Until then the bars use the clipboard price.</p>
       )}
       <div className="lb-pp-key">
         {PRICE_BANDS.map(x => <span key={x.key}><i className={`pb-${x.key}`} />{x.label}</span>)}
       </div>
-      <p className="lb-pp-note">{disc.known ? 'Price charged after discounts.' : 'Clipboard price before discounts.'} Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $823 is Full, $824 and up is TP (Truck Plus).</p>
+      <p className="lb-pp-note">{disc.known ? 'Price after crew discounts (promos and coupons are left out).' : 'Clipboard price before discounts.'} Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $823 is Full, $824 and up is TP (Truck Plus).</p>
     </div>
   )
 }
