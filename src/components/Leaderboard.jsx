@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries } from '../hqLogic'
+import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -280,9 +280,14 @@ function PriceChart({ r, routes }) {
       </div>
       <div className="lb-pp-chart" role="img" aria-label={dist.map(b => `${b.price}: ${b.count}`).join(', ')}>
         {dist.map(b => (
-          <div key={b.label} className={`lb-pp-col ${b.count === 0 ? 'zero' : ''} ${b.min === 0 ? 'under' : ''}`} title={`${b.price} (${b.label}): ${b.count} job${b.count === 1 ? '' : 's'}`}>
+          <div key={b.label} className={`lb-pp-col ${b.count === 0 ? 'zero' : ''}`}
+            title={`${b.price} (${b.label}): ${b.count} job${b.count === 1 ? '' : 's'}${PRICE_BANDS.filter(x => b.bands[x.key]).length > 1 ? ` (${PRICE_BANDS.filter(x => b.bands[x.key]).map(x => `${b.bands[x.key]} ${x.label}`).join(', ')})` : ''}`}>
             <span className="lb-pp-count">{b.count || ''}</span>
-            <span className="lb-pp-bar"><i style={{ height: `${max ? (b.count / max) * 100 : 0}%` }} /></span>
+            <span className="lb-pp-bar">
+              <span className="lb-pp-stack" style={{ height: `${max ? (b.count / max) * 100 : 0}%` }}>
+                {PRICE_BANDS.filter(x => b.bands[x.key]).map(x => <i key={x.key} className={`pb-${x.key}`} style={{ flexGrow: b.bands[x.key] }} />)}
+              </span>
+            </span>
             <span className="lb-pp-label">{b.label}</span>
             <span className="lb-pp-price">{b.min === 0 ? '<$158' : b.price}</span>
           </div>
@@ -298,7 +303,10 @@ function PriceChart({ r, routes }) {
       ) : (
         <p className="lb-detail-note">Discounts show after the next sync from ops (Team Manager Sync 1.4). Until then the bars use the clipboard price.</p>
       )}
-      <p className="lb-pp-note">{disc.known ? 'Price charged after discounts.' : 'Clipboard price before discounts.'} Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $822 is Full, $823 and up is TP (Truck Plus).</p>
+      <div className="lb-pp-key">
+        {PRICE_BANDS.map(x => <span key={x.key}><i className={`pb-${x.key}`} />{x.label}</span>)}
+      </div>
+      <p className="lb-pp-note">{disc.known ? 'Price charged after discounts.' : 'Clipboard price before discounts.'} Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $823 is Full, $824 and up is TP (Truck Plus).</p>
     </div>
   )
 }
