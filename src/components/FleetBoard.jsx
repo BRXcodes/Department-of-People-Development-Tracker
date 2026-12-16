@@ -103,7 +103,9 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
 
   function copyLink(truck) {
     const url = `${window.location.origin}${window.location.pathname}#truck=${truckNumber(truck.name)}`
-    navigator.clipboard?.writeText(url).then(
+    // Phones block the clipboard on plain-http addresses (like a local test server): show the link instead.
+    if (!navigator.clipboard) { window.prompt('Copy this link:', url); return }
+    navigator.clipboard.writeText(url).then(
       () => showToast({ text: `Link copied. Save it on a phone to report ${truck.name} in two taps.` }),
       () => window.prompt('Copy this link:', url),
     )
