@@ -97,8 +97,6 @@
 .lb-pp-col { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
 .lb-pp-count { font-size: 12px; font-weight: 700; color: var(--gray-900); font-variant-numeric: tabular-nums; min-height: 15px; }
 .lb-pp-bar { display: flex; align-items: flex-end; width: 100%; height: 120px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
-.lb-pp-bar i { display: block; width: 100%; min-height: 0; background: #3B82F6; border-radius: 6px 6px 0 0; }
-.lb-pp-col.under .lb-pp-bar i { background: #F43F5E; }
 .lb-pp-label { font-size: 11.5px; font-weight: 700; color: var(--gray-700); white-space: nowrap; }
 .lb-pp-price { font-size: 10.5px; color: var(--gray-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lb-pp-col.zero .lb-pp-label { color: var(--gray-400); }
@@ -113,3 +111,13 @@
 .lb-pp-disc { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); font-size: 12.5px; }
 .lb-pp-disc span { opacity: 0.85; }
 .lb-pp-disc.none { background: var(--surface-2); color: var(--gray-500); }
+/* Price colors: red under $319, purple $319-$493, blue $494-$823, green $824+ */
+.lb-pp-stack { display: flex; flex-direction: column-reverse; width: 100%; border-radius: 6px 6px 0 0; overflow: hidden; }
+.lb-pp-stack i { display: block; min-height: 3px; flex-basis: 0; }
+.pb-red { background: #EF4444; }
+.pb-purple { background: #8B5CF6; }
+.pb-blue { background: #3B82F6; }
+.pb-green { background: #10B981; }
+.lb-pp-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--gray-500); }
+.lb-pp-key span { display: inline-flex; align-items: center; gap: 5px; }
+.lb-pp-key i { width: 10px; height: 10px; border-radius: 3px; }

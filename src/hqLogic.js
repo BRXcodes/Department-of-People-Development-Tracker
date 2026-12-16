@@ -355,7 +355,7 @@ export const PRICE_POINTS = [
   { min: 688, label: '5/6', price: '$688' },
   { min: 718, label: '7/8', price: '$718' },
   { min: 748, label: 'Full', price: '$748' },
-  { min: 823, label: 'TP', price: '$823+' }, // Truck Plus: more than a full truck
+  { min: 824, label: 'TP', price: '$824+' }, // Truck Plus: anything above $823
 ]
 export const UNDER_MIN = { min: 0, label: '<Min', price: 'Under $158' }
 
@@ -367,14 +367,26 @@ export function priceBucketIndex(price) {
   return i
 }
 
-// prices -> [{ ...bucket, count }] with "Under $158" first.
+// Color bands for job prices (by the actual price, not the price point).
+export const PRICE_BANDS = [
+  { key: 'red', below: 319, label: 'Under $319' },
+  { key: 'purple', below: 494, label: '$319 to $493' },
+  { key: 'blue', below: 824, label: '$494 to $823' },
+  { key: 'green', below: Infinity, label: '$824+ (TP)' },
+]
+export const priceBand = p => PRICE_BANDS.find(b => p < b.below).key
+
+// prices -> [{ ...bucket, count, bands: { red, purple, blue, green } }] with "Under $158" first.
+// A price point can hold more than one color: 1/6 starts at $318 (red) but $319+ is purple.
 export function priceDistribution(prices) {
-  const counts = new Array(PRICE_POINTS.length + 1).fill(0)
+  const out = [UNDER_MIN, ...PRICE_POINTS].map(b => ({ ...b, count: 0, bands: { red: 0, purple: 0, blue: 0, green: 0 } }))
   for (const p of prices) {
     const i = priceBucketIndex(p)
-    if (i !== null) counts[i + 1]++
+    if (i === null) continue
+    out[i + 1].count++
+    out[i + 1].bands[priceBand(p)]++
   }
-  return [UNDER_MIN, ...PRICE_POINTS].map((b, i) => ({ ...b, count: counts[i] }))
+  return out
 }
 
 // ---------- per-person prices from synced routes (route_days rows) ----------
