@@ -119,3 +119,15 @@ export function timeLabel(iso, now = Date.now()) {
   if (y.toDateString() === d.toDateString()) return `yesterday ${t}`
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ` ${t}`
 }
+
+// Trucks marked "Can't drive" on the Fleet board: truckId -> open can't-drive issues.
+// tasks are Fleet board issues ({ memberId, down, resolved_at, name }).
+export function downByTruck(tasks) {
+  const out = {}
+  for (const t of tasks || []) {
+    if (!t.down || t.resolved_at) continue
+    ;(out[t.memberId] ||= []).push(t)
+  }
+  return out
+}
+export const downText = issues => issues.map(i => i.name).filter(Boolean).join(', ')

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { latestByTruck, reportFlags, isFresh, statusLabel, gasLabel, PHOTO_SLOTS, timeLabel, PHOTO_DAYS } from '../eodLogic'
+import { latestByTruck, reportFlags, isFresh, statusLabel, gasLabel, PHOTO_SLOTS, timeLabel, PHOTO_DAYS, downByTruck, downText } from '../eodLogic'
 import { fetchRecentReports, photoUrl, cleanupOldPhotos } from '../eodData'
 import { truckNumber } from '../fleetLogic'
 import EodForm from './EodForm'
@@ -9,6 +9,7 @@ import './Eod.css'
 
 const FILTERS = [
   { key: 'all', label: 'All' },
+  { key: 'down', label: "Can't drive" },
   { key: 'mt', label: 'MT' },
   { key: 'partial', label: 'Partial' },
   { key: 'republic', label: 'Republic' },
@@ -18,8 +19,10 @@ const FILTERS = [
 ]
 const SLOT_LABEL = Object.fromEntries(PHOTO_SLOTS.map(s => [s.key, s.label]))
 
-function matches(filter, r, fresh) {
+function matches(filter, r, fresh, down) {
   if (filter === 'all') return true
+  if (filter === 'down') return !!down
+  if (down) return false // can't-drive trucks only show under All and Can't drive
   if (filter === 'none') return !fresh
   if (!fresh) return false
   if (filter === 'mt') return r.load === 'mt'
@@ -33,7 +36,7 @@ function GasMeter({ gas }) {
   return <span className={`eod-gauge sm ${gas === '1/4' || gas === '1/2' ? 'low' : ''}`} data-level={gas} title={gasLabel(gas)} aria-label={gasLabel(gas)}><i /><i /><i /><i /></span>
 }
 
-export default function EodYard({ trucks }) {
+export default function EodYard({ trucks, tasks = [] }) {
   const [state, setState] = useState({ loading: true, reports: [] })
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState(null)
@@ -65,19 +68,22 @@ export default function EodYard({ trucks }) {
   }, [lightbox, form])
 
   const latest = useMemo(() => latestByTruck(state.reports), [state.reports])
-  // Checked-in trucks first (by number), then the ones with no EOD.
+  const downs = useMemo(() => downByTruck(tasks), [tasks])
+  // Can't-drive trucks first (don't send them out), then checked-in trucks by number, then no EOD.
   const rows = useMemo(() => trucks
     .map(t => {
       const r = latest[t.id]
       const fresh = isFresh(r)
-      return { truck: t, r, fresh, flags: reportFlags(r) }
+      return { truck: t, r, fresh, flags: reportFlags(r), down: downs[t.id] || null }
     })
-    .sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest])
+    .sort((a, b) => (b.down ? 1 : 0) - (a.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, downs])
 
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, rows.filter(x => matches(f.key, x.r, x.fresh)).length])), [rows])
-  const shown = rows.filter(x => matches(filter, x.r, x.fresh))
-  const submitted = rows.filter(x => x.fresh).length
-  const needsLook = rows.filter(x => x.fresh && x.flags.some(f => f.level !== 'muted')).length
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, rows.filter(x => matches(f.key, x.r, x.fresh, x.down)).length])), [rows])
+  const shown = rows.filter(x => matches(filter, x.r, x.fresh, x.down))
+  const downCount = rows.filter(x => x.down).length
+  const running = rows.filter(x => !x.down)
+  const submitted = running.filter(x => x.fresh).length
+  const needsLook = running.filter(x => x.fresh && x.flags.some(f => f.level !== 'muted')).length
   const open = rows.find(x => x.truck.id === openId)
   const history = open ? state.reports.filter(r => r.truck_id === open.truck.id) : []
 
@@ -91,7 +97,8 @@ export default function EodYard({ trucks }) {
         <div>
           <h2 className="page-title">End of Day</h2>
           <p className="page-sub">
-            {state.loading ? 'Loading...' : `${submitted} of ${rows.length} trucks checked in${needsLook ? ` · ${needsLook} to look at` : ''}`}
+            {state.loading ? 'Loading...' : `${submitted} of ${running.length} trucks checked in${needsLook ? ` · ${needsLook} to look at` : ''}`}
+            {!state.loading && downCount > 0 && <span className="eod-down-count"> · {downCount} can't drive</span>}
           </p>
         </div>
         <button className="btn btn-primary eod-cta" onClick={() => setForm({ truckId: null })}>
@@ -117,7 +124,16 @@ export default function EodYard({ trucks }) {
             <div className="hq-loading"><div className="loading-spinner" /></div>
           ) : (
             <div className="eod-list">
-              {shown.map(({ truck, r, fresh, flags }) => (
+              {shown.map(({ truck, r, fresh, flags, down }) => down ? (
+                <button key={truck.id} className="eod-row s-down" onClick={() => setOpenId(truck.id)}>
+                  <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
+                  <span className="eod-row-main">
+                    <span className="eod-row-status"><FIcon name="stop" size={17} stroke={2.6} /> Can't drive</span>
+                    <span className="eod-row-meta"><b>Don't send this truck out.</b> {downText(down)}</span>
+                  </span>
+                  <span className="fl-chev" aria-hidden="true">›</span>
+                </button>
+              ) : (
                 <button key={truck.id} className={`eod-row s-${fresh ? statusClass(r) : 'none'}`} onClick={() => setOpenId(truck.id)}>
                   <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
                   <span className="eod-row-main">
@@ -155,11 +171,20 @@ export default function EodYard({ trucks }) {
             <header className="fl-panel-head">
               <div>
                 <h2 className="fl-panel-title">{open.truck.name}</h2>
-                <span className={`eod-badge s-${open.fresh ? statusClass(open.r) : 'none'}`}>{open.fresh ? statusLabel(open.r) : 'No EOD'}</span>
+                {open.down
+                  ? <span className="eod-badge s-down">Can't drive</span>
+                  : <span className={`eod-badge s-${open.fresh ? statusClass(open.r) : 'none'}`}>{open.fresh ? statusLabel(open.r) : 'No EOD'}</span>}
               </div>
               <button className="fl-icon-btn" onClick={() => setOpenId(null)} aria-label="Close"><FIcon name="x" size={18} /></button>
             </header>
             <div className="fl-panel-body">
+              {open.down && (
+                <div className="eod-down-box">
+                  <strong>Marked "Can't drive" on the Fleet board. Don't send this truck out.</strong>
+                  <ul>{open.down.map(i => <li key={i.id}>{i.name}{i.reported_at ? <span> · reported {timeLabel(i.reported_at)}</span> : null}</li>)}</ul>
+                  <span>It clears here when the issue is marked fixed in Fleet.</span>
+                </div>
+              )}
               {open.r ? (
                 <>
                   <div className="eod-detail-meta">
@@ -205,7 +230,7 @@ export default function EodYard({ trucks }) {
       )}
 
       {form && (
-        <EodForm trucks={trucks} presetTruckId={form.truckId} onClose={() => setForm(null)} onSubmitted={onSubmitted} />
+        <EodForm trucks={trucks} downs={downs} presetTruckId={form.truckId} onClose={() => setForm(null)} onSubmitted={onSubmitted} />
       )}
     </div>
   )

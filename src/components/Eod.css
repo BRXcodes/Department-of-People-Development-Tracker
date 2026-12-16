@@ -138,3 +138,16 @@
   .eod-photos { grid-template-columns: repeat(3, 1fr); }
   .eod-submit { bottom: -18px; padding-bottom: env(safe-area-inset-bottom); }
 }
+/* Can't drive (from the Fleet board) */
+.s-down { --st: var(--bad); --st-fg: var(--bad-fg); --st-bg: var(--bad-bg); }
+.eod-row.s-down { background: var(--bad-bg); border-color: var(--bad); }
+.eod-row.s-down .eod-row-status { display: inline-flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: 0.02em; }
+.eod-row.s-down .eod-row-meta { color: var(--bad-fg); }
+.eod-down-count { color: var(--bad-fg); font-weight: 700; }
+.eod-f-down.active, .eod-f-down { color: var(--bad-fg); }
+.eod-down-box { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 12px; border-radius: 10px; background: var(--bad-bg); border: 1px solid var(--bad); color: var(--bad-fg); font-size: 13px; }
+.eod-down-box ul { margin: 0; padding-left: 18px; }
+.eod-down-box li span, .eod-down-box > span { opacity: 0.8; font-size: 12px; }
+.eod-down-box.small { display: block; margin: 0 0 12px; }
+.fr-truck.down { border-color: var(--bad); background: var(--bad-bg); }
+.fr-truck.down .fr-truck-sub { color: var(--bad-fg); font-weight: 800; }
