@@ -206,7 +206,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
         )}
 
         <div className="team-tabs">          {teams.map(team => (
-            <div key={team.id} className={`team-tab ${team.id === activeTeamId && view !== 'attendance' ? 'active' : ''}`}>
+            <div key={team.id} className={`team-tab ${team.id === activeTeamId && ['dashboard', 'daily', 'gauntlet'].includes(view) ? 'active' : ''}`}>
               {renamingTeamId === team.id ? (
                 <form onSubmit={handleRename} className="team-rename-form">
                   <input
@@ -226,7 +226,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
                   }}>
                     {team.name}
                   </button>
-                  {isManager && team.id === activeTeamId && view !== 'attendance' && (
+                  {isManager && team.id === activeTeamId && ['dashboard', 'daily', 'gauntlet'].includes(view) && (
                     <button className="team-tab-rename" onClick={() => startRename(team)} title="Rename team">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>

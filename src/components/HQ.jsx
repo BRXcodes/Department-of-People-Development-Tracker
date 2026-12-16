@@ -3,10 +3,11 @@ import { supabase } from '../supabase'
 import { uid } from '../store'
 import Spark from './Spark'
 import Insights from './Insights'
+import HQHero, { CountUp } from './HQHero'
 import {
   ATT_TYPES, CLIP_TYPES, attPoints, clipCounts, clipMax, attColor, clipColor, worstColor,
   riskScore, streakDays, nextMilestone, riskNotes, detectPatterns, monthlyBuckets,
-  matchSafetyMember, daysSince, daysUntil, toDayStr, todayStart, CLIP_LIMIT,
+  matchSafetyMember, daysSince, daysUntil, toDayStr, todayStart, CLIP_LIMIT, initials,
 } from '../hqLogic'
 import './HQ.css'
 
@@ -288,17 +289,17 @@ export default function HQ({ isManager, onViewProfile }) {
 
   return (
     <div className="hq">
-      <div className="hq-header">
-        <div>
-          <h2 className="hq-title">Team HQ</h2>
-          <p className="hq-subtitle">
-            {stats.total} people · {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-          </p>
-        </div>
-        <button className={`hq-toggle-btn ${showInsights ? 'active' : ''}`} onClick={() => setShowInsights(s => !s)}>
-          {showInsights ? 'Hide insights' : 'Show insights'}
-        </button>
-      </div>
+      <HQHero
+        stats={stats}
+        actionCount={new Set([
+          ...brief.nearLimit.map(e => e.id),
+          ...brief.stale.map(x => x.emp.id),
+          ...brief.followUps.map(x => x.emp.id),
+        ]).size}
+        followUpsDue={brief.followUps.filter(x => x.days <= 0).length}
+        showInsights={showInsights}
+        onToggleInsights={() => setShowInsights(v => !v)}
+      />
 
       {loadError && <div className="hq-banner">{loadError}</div>}
 
@@ -312,7 +313,7 @@ export default function HQ({ isManager, onViewProfile }) {
             className={`hq-stat ${key} ${filter === key ? 'selected' : ''}`}
             onClick={() => toggleFilter(key)}
           >
-            <span className="hq-stat-num">{stats[key]}</span>
+            <span className="hq-stat-num"><CountUp value={stats[key]} /></span>
             <span className="hq-stat-label">{label}</span>
           </button>
         ))}
@@ -405,7 +406,7 @@ export default function HQ({ isManager, onViewProfile }) {
           return (
             <div key={emp.id} className={`hq-card ${emp.color}`}>
               <div className="hq-card-main" onClick={() => setExpandedId(isExpanded ? null : emp.id)}>
-                <div className={`hq-card-dot ${emp.color}`} />
+                <div className={`hq-avatar ${emp.color}`} aria-hidden="true">{initials(emp.name)}</div>
                 <div className="hq-card-info">
                   <span className="hq-card-name">{emp.name}</span>
                   <div className="hq-card-tags">
@@ -600,13 +601,25 @@ export default function HQ({ isManager, onViewProfile }) {
   )
 }
 
+const BRIEF_ICONS = {
+  blue: <path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />,
+  red: <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01" />,
+  yellow: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  green: <path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />,
+}
+
 function BriefCard({ title, tone, items, render }) {
   if (!items.length) return null
   const shown = items.slice(0, 4)
   return (
     <div className={`hq-brief-card ${tone}`}>
       <div className="hq-brief-head">
-        <span>{title}</span>
+        <span className="hq-brief-title">
+          <span className={`hq-brief-icon ${tone}`}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">{BRIEF_ICONS[tone]}</svg>
+          </span>
+          {title}
+        </span>
         <span className="hq-brief-count">{items.length}</span>
       </div>
       {shown.map(render)}

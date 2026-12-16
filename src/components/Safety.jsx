@@ -164,17 +164,17 @@ export default function Safety({ isManager }) {
         <div className="saf-stat green" onClick={() => setFilterStatus(f => f === 'green' ? 'all' : 'green')}>
           <span className="saf-stat-num">{stats.green}</span>
           <span className="saf-stat-label">Good Standing</span>
-          <span className="saf-stat-range">0-1 pts</span>
+          <span className="saf-stat-range">0-1 of any type</span>
         </div>
         <div className="saf-stat yellow" onClick={() => setFilterStatus(f => f === 'yellow' ? 'all' : 'yellow')}>
           <span className="saf-stat-num">{stats.yellow}</span>
           <span className="saf-stat-label">Final Warning</span>
-          <span className="saf-stat-range">2 pts</span>
+          <span className="saf-stat-range">2 of one type</span>
         </div>
         <div className="saf-stat red" onClick={() => setFilterStatus(f => f === 'red' ? 'all' : 'red')}>
           <span className="saf-stat-num">{stats.red}</span>
           <span className="saf-stat-label">Termination</span>
-          <span className="saf-stat-range">3+ pts</span>
+          <span className="saf-stat-range">3 of one type</span>
         </div>
       </div>
 

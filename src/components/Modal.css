@@ -235,8 +235,8 @@
 }
 
 .remove-btn:hover {
-  color: #DC2626;
-  background: #FEE2E2;
+  color: var(--bad-fg);
+  background: var(--bad-bg);
 }
 
 .add-member-btn {
@@ -285,13 +285,13 @@
 }
 
 .input-error {
-  border-color: #DC2626 !important;
+  border-color: var(--bad-fg) !important;
   box-shadow: 0 0 0 3px rgba(220,38,38,0.1) !important;
 }
 
 .error-msg {
   font-size: 12.5px;
-  color: #DC2626;
+  color: var(--bad-fg);
   margin-top: -6px;
 }
 
@@ -611,11 +611,11 @@
 }
 
 .template-form-delete {
-  color: #DC2626;
+  color: var(--bad-fg);
 }
 
 .template-form-delete:hover {
-  background: #FEE2E2;
+  background: var(--bad-bg);
 }
 
 .template-form-reset {
