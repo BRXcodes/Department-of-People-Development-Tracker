@@ -285,7 +285,7 @@ function PriceChart({ r, routes }) {
           </div>
         ))}
       </div>
-      <p className="lb-pp-note">Clipboard price before discounts. Each job counts in the price point at or below it ($728 counts as 7/8). Jobs over $748 count as Full.</p>
+      <p className="lb-pp-note">Clipboard price before discounts. Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $822 is Full, $823 and up is TP (Truck Plus).</p>
     </div>
   )
 }

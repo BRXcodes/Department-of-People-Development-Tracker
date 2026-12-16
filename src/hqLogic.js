@@ -354,6 +354,7 @@ export const PRICE_POINTS = [
   { min: 688, label: '5/6', price: '$688' },
   { min: 718, label: '7/8', price: '$718' },
   { min: 748, label: 'Full', price: '$748' },
+  { min: 823, label: 'TP', price: '$823+' }, // Truck Plus: more than a full truck
 ]
 export const UNDER_MIN = { min: 0, label: '<Min', price: 'Under $158' }
 
