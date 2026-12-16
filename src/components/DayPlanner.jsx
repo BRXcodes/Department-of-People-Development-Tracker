@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   pickSlcWeek, workingPeople, offCount, makeMatcher, dayDuties, lastSameWeekday, copyRoutes, fillTrucks, fillGaps,
-  pairCounts, placePerson, benchPerson, swapPeople, replaceSeat, routeOf, planWarnings, shareText, emptyRoute, placedKeys, crewsOfDay, mondayOf,
+  pairCounts, placePerson, benchPerson, swapPeople, replaceSeat, removeOneRoute, routeOf, planWarnings, shareText, emptyRoute, placedKeys, crewsOfDay, mondayOf,
   addDays, dayStr, weekdayName, shortDay, firstName, titleCase, ROLE_LABEL,
 } from '../dayPlanLogic'
 import { loadDay, boardNameResolver, savePlan } from '../dayPlanData'
@@ -112,10 +112,7 @@ export default function DayPlanner({ teams, members, tasks }) {
   }
   const setCount = n => {
     if (n > target) update({ ...plan, routes: [...plan.routes, ...Array.from({ length: n - target }, emptyRoute)] })
-    else {
-      const lastRoute = plan.routes[plan.routes.length - 1]
-      if (lastRoute && lastRoute.crew.length === 0) update({ ...plan, routes: plan.routes.slice(0, -1) })
-    }
+    else update(removeOneRoute(plan))
   }
   const setTruck = (routeId, truckId) => update({ ...plan, routes: plan.routes.map(r => (r.id === routeId ? { ...r, truck: truckId || null } : r)) })
   const removeRoute = routeId => update({ ...plan, routes: plan.routes.filter(r => r.id !== routeId) })
@@ -198,7 +195,7 @@ export default function DayPlanner({ teams, members, tasks }) {
             <>
               <div className="dp-toolbar">
                 <div className="dp-stepper" aria-label="Number of routes">
-                  <button onClick={() => setCount(target - 1)} disabled={!plan.routes.length || plan.routes[plan.routes.length - 1].crew.length > 0} aria-label="One fewer route">−</button>
+                  <button onClick={() => setCount(target - 1)} disabled={target <= 1} aria-label="One fewer route">−</button>
                   <span><b>{target}</b> routes</span>
                   <button onClick={() => setCount(target + 1)} aria-label="One more route">+</button>
                 </div>

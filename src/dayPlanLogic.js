@@ -233,6 +233,15 @@ export function replaceSeat(plan, old, key) {
     routes: plan.routes.map(r => ({ ...r, crew: r.crew.filter(k => k !== key).map(k => (k === old ? key : k)) })),
   }
 }
+// One fewer route: drop an empty route if there is one, otherwise the last route.
+// Its people go back to the bench. Never goes below one route.
+export function removeOneRoute(plan) {
+  if (plan.routes.length <= 1) return plan
+  let i = -1
+  for (let j = plan.routes.length - 1; j >= 0; j--) if (plan.routes[j].crew.length === 0) { i = j; break }
+  if (i < 0) i = plan.routes.length - 1
+  return { ...plan, routes: plan.routes.filter((_, j) => j !== i) }
+}
 export const routeOf = (plan, key) => plan.routes.find(r => r.crew.includes(key)) || null
 
 // ---------- warnings ----------
