@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { buildFleet, summarize, inferCategory, CATEGORY, PRIORITY_LABEL, daysOpen, ageLabel, STALE_DAYS, truckNumber } from '../fleetLogic'
 import { updateIssue, deleteIssue, hasFleetColumns, getMyName, setMyName } from '../fleetData'
 import FleetReport from './FleetReport'
+import { fetchRecentReports } from '../eodData'
+import { latestByTruck, isFresh, statusLabel } from '../eodLogic'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 
@@ -29,6 +31,8 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
   const toastTimer = useRef(null)
 
   useEffect(() => { hasFleetColumns().then(setColsReady) }, [])
+  const [eod, setEod] = useState({})
+  useEffect(() => { fetchRecentReports(2).then(r => setEod(latestByTruck(r.reports))) }, [])
   useEffect(() => {
     const sync = () => setName(getMyName())
     window.addEventListener('tm-fleet-name', sync)
@@ -185,6 +189,9 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
                       {r.open.length > 2 && <span className="fl-more">+{r.open.length - 2} more</span>}
                     </span>
                   </>
+                )}
+                {isFresh(eod[r.truck.id]) && (
+                  <span className="fl-tile-eod">EOD: {statusLabel(eod[r.truck.id])} · {eod[r.truck.id].gas === 'full' ? 'full gas' : `${eod[r.truck.id].gas} gas`}</span>
                 )}
                 <span className="fl-chev" aria-hidden="true">›</span>
               </button>

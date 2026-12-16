@@ -10,6 +10,7 @@ const TABS = [
   { view: 'leaderboard', label: 'Leaderboard' },
   { view: 'scenarios', label: 'Scenarios' },
   { view: 'slc', label: 'SLC Calendar' },
+  { view: 'eod', label: 'End of Day' },
   { view: 'shop', label: 'Shop Management' },
   { view: 'loco', label: 'LOCO' },
 ]

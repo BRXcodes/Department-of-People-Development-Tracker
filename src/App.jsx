@@ -16,6 +16,7 @@ import Palette from './components/Palette'
 import Leaderboard from './components/Leaderboard'
 import FleetBoard from './components/FleetBoard'
 import FleetReport from './components/FleetReport'
+import EodYard from './components/EodYard'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -75,7 +76,9 @@ export default function App() {
 
   // A #truck=17 link (saved on a phone or printed in the cab) opens the Fleet board on that truck.
   useEffect(() => {
-    if (!/truck=\d+/.test(window.location.hash)) return
+    const hash = window.location.hash
+    if (/eod=\d+/.test(hash)) { setView('eod'); return } // #eod=17: crew phone link to the EOD form
+    if (!/truck=\d+/.test(hash)) return
     const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
     if (truckTeam) { setActiveTeamId(truckTeam.id); setView('dashboard') }
   }, [teams])
@@ -397,6 +400,8 @@ export default function App() {
           <ShopManagement isManager={isManager} />
         ) : view === 'loco' ? (
           <Loco isManager={isManager} />
+        ) : view === 'eod' ? (
+          <EodYard trucks={members.filter(m => m.team_id === teams.find(t => t.name === TRUCK_TEAM_NAME)?.id)} />
         ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'safety' ? (

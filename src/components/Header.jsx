@@ -22,7 +22,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   const section =
     ['hq', 'attendance', 'safety', 'leaderboard'].includes(view) ? 'people'
-    : view === 'shop' ? 'fleet'
+    : view === 'shop' || view === 'eod' ? 'fleet'
     : view === 'loco' ? 'commercial'
     : ['scenarios', 'slc'].includes(view) ? 'planning'
     : view === 'engine' ? 'engine'
@@ -77,7 +77,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       active: t.id === activeTeamId, go: () => selectTaskTeam(t.id),
     }))
     : section === 'fleet' ? [
-      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && view !== 'shop', go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && view !== 'shop' && view !== 'eod', go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      { key: 'eod', label: 'End of Day', active: view === 'eod', go: () => setView('eod') },
       { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
     ]
     : section === 'planning' ? [

@@ -1,0 +1,212 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { latestByTruck, reportFlags, isFresh, statusLabel, gasLabel, PHOTO_SLOTS, timeLabel, PHOTO_DAYS } from '../eodLogic'
+import { fetchRecentReports, photoUrl, cleanupOldPhotos } from '../eodData'
+import { truckNumber } from '../fleetLogic'
+import EodForm from './EodForm'
+import FIcon from './FleetIcons'
+import './Fleet.css'
+import './Eod.css'
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'mt', label: 'MT' },
+  { key: 'partial', label: 'Partial' },
+  { key: 'republic', label: 'Republic' },
+  { key: 'metal', label: 'Metal' },
+  { key: 'transfer', label: 'Transfer' },
+  { key: 'none', label: 'No EOD' },
+]
+const SLOT_LABEL = Object.fromEntries(PHOTO_SLOTS.map(s => [s.key, s.label]))
+
+function matches(filter, r, fresh) {
+  if (filter === 'all') return true
+  if (filter === 'none') return !fresh
+  if (!fresh) return false
+  if (filter === 'mt') return r.load === 'mt'
+  if (filter === 'partial') return r.load === 'partial'
+  return r.load === 'full' && r.dump === filter
+}
+const statusClass = r => (!r ? 'none' : r.load === 'mt' ? 'mt' : r.load === 'partial' ? 'partial' : r.dump)
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+function GasMeter({ gas }) {
+  return <span className={`eod-gauge sm ${gas === '1/4' || gas === '1/2' ? 'low' : ''}`} data-level={gas} title={gasLabel(gas)} aria-label={gasLabel(gas)}><i /><i /><i /><i /></span>
+}
+
+export default function EodYard({ trucks }) {
+  const [state, setState] = useState({ loading: true, reports: [] })
+  const [filter, setFilter] = useState('all')
+  const [openId, setOpenId] = useState(null)
+  const [form, setForm] = useState(null)       // { truckId } | null
+  const [lightbox, setLightbox] = useState(null)
+
+  const load = useCallback(() => fetchRecentReports(PHOTO_DAYS + 1).then(r => setState({ loading: false, ...r })), [])
+
+  useEffect(() => {
+    load()
+    cleanupOldPhotos(today()).catch(() => {})
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [load])
+
+  // #eod=17 opens the form for Truck 17 (link saved on crew phones).
+  useEffect(() => {
+    const m = window.location.hash.match(/eod=(\d+)/)
+    if (!m) return
+    const t = trucks.find(x => truckNumber(x.name) === Number(m[1]))
+    if (t) setForm({ truckId: t.id })
+  }, [trucks])
+
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') { if (lightbox) setLightbox(null); else if (!form) setOpenId(null) } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [lightbox, form])
+
+  const latest = useMemo(() => latestByTruck(state.reports), [state.reports])
+  // Checked-in trucks first (by number), then the ones with no EOD.
+  const rows = useMemo(() => trucks
+    .map(t => {
+      const r = latest[t.id]
+      const fresh = isFresh(r)
+      return { truck: t, r, fresh, flags: reportFlags(r) }
+    })
+    .sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest])
+
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, rows.filter(x => matches(f.key, x.r, x.fresh)).length])), [rows])
+  const shown = rows.filter(x => matches(filter, x.r, x.fresh))
+  const submitted = rows.filter(x => x.fresh).length
+  const needsLook = rows.filter(x => x.fresh && x.flags.some(f => f.level !== 'muted')).length
+  const open = rows.find(x => x.truck.id === openId)
+  const history = open ? state.reports.filter(r => r.truck_id === open.truck.id) : []
+
+  function onSubmitted(saved) {
+    setState(s => ({ ...s, reports: [saved, ...s.reports] }))
+  }
+
+  return (
+    <div className="eod">
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">End of Day</h2>
+          <p className="page-sub">
+            {state.loading ? 'Loading...' : `${submitted} of ${rows.length} trucks checked in${needsLook ? ` · ${needsLook} to look at` : ''}`}
+          </p>
+        </div>
+        <button className="btn btn-primary eod-cta" onClick={() => setForm({ truckId: null })}>
+          <FIcon name="plus" size={16} stroke={2.6} /> Submit End of Day
+        </button>
+      </div>
+
+      {state.missingTable ? (
+        <div className="hq-empty"><strong>End of Day isn't set up yet.</strong><span>Run supabase/eod_tables.sql in the Supabase SQL editor.</span></div>
+      ) : state.error ? (
+        <div className="hq-empty">Couldn't load check-ins: {state.error.message} <button className="fl-link" onClick={load}>Try again</button></div>
+      ) : (
+        <>
+          <div className="fl-filters">
+            {FILTERS.map(f => (counts[f.key] > 0 || f.key === 'all') && (
+              <button key={f.key} className={`fl-filter ${filter === f.key ? 'active' : ''} eod-f-${f.key}`} onClick={() => setFilter(f.key)}>
+                {f.label}<span className="fl-filter-n">{counts[f.key]}</span>
+              </button>
+            ))}
+          </div>
+
+          {state.loading ? (
+            <div className="hq-loading"><div className="loading-spinner" /></div>
+          ) : (
+            <div className="eod-list">
+              {shown.map(({ truck, r, fresh, flags }) => (
+                <button key={truck.id} className={`eod-row s-${fresh ? statusClass(r) : 'none'}`} onClick={() => setOpenId(truck.id)}>
+                  <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
+                  <span className="eod-row-main">
+                    <span className="eod-row-status">{fresh ? statusLabel(r) : 'No EOD'}</span>
+                    <span className="eod-row-meta">
+                      {fresh ? <>{r.submitted_by} · {timeLabel(r.submitted_at)}</> : r ? `Last: ${statusLabel(r)}, ${timeLabel(r.submitted_at)}` : 'Nothing in the last week'}
+                    </span>
+                    {fresh && flags.length > 0 && (
+                      <span className="eod-flags">{flags.map(f => <em key={f.key} className={`eod-flag ${f.level}`}>{f.text}</em>)}</span>
+                    )}
+                  </span>
+                  {fresh && <span className="eod-row-gas"><GasMeter gas={r.gas} /><small>{r.gas === 'full' ? 'Full' : r.gas}</small></span>}
+                  {fresh && (
+                    <span className="eod-thumbs" aria-hidden="true">
+                      {r.photos.map(p => <img key={p.slot} src={photoUrl(p.path)} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />)}
+                    </span>
+                  )}
+                  <span className="fl-chev" aria-hidden="true">›</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="lb-foot">Photos are kept {PHOTO_DAYS} days. Statuses are kept for good.</p>
+        </>
+      )}
+
+      <button className="fl-fab eod-fab" onClick={() => setForm({ truckId: null })} aria-label="Submit End of Day">
+        <FIcon name="plus" size={22} stroke={2.6} /> EOD
+      </button>
+
+      {open && (
+        <div className="fl-panel-overlay" onClick={() => setOpenId(null)}>
+          <aside className="fl-panel eod-panel" role="dialog" aria-modal="true" aria-label={open.truck.name} onClick={e => e.stopPropagation()}>
+            <div className="fr-grab" aria-hidden="true" />
+            <header className="fl-panel-head">
+              <div>
+                <h2 className="fl-panel-title">{open.truck.name}</h2>
+                <span className={`eod-badge s-${open.fresh ? statusClass(open.r) : 'none'}`}>{open.fresh ? statusLabel(open.r) : 'No EOD'}</span>
+              </div>
+              <button className="fl-icon-btn" onClick={() => setOpenId(null)} aria-label="Close"><FIcon name="x" size={18} /></button>
+            </header>
+            <div className="fl-panel-body">
+              {open.r ? (
+                <>
+                  <div className="eod-detail-meta">
+                    <span><GasMeter gas={open.r.gas} /> {gasLabel(open.r.gas)}</span>
+                    <span>{open.r.submitted_by} · {timeLabel(open.r.submitted_at)}</span>
+                  </div>
+                  {open.r.gas_note && <p className="eod-note"><b>Not gassed:</b> {open.r.gas_note}</p>}
+                  {reportFlags(open.r).filter(f => f.key !== 'gas').map(f => <p key={f.key} className={`eod-flag block ${f.level}`}>{f.text}</p>)}
+                  <div className="eod-gallery">
+                    {open.r.photos.map(p => (
+                      <button key={p.slot} className="eod-shot" onClick={() => setLightbox({ src: photoUrl(p.path), label: SLOT_LABEL[p.slot] })}>
+                        <img src={photoUrl(p.path)} alt={SLOT_LABEL[p.slot]} loading="lazy"
+                          onError={e => { e.currentTarget.replaceWith(Object.assign(document.createElement('span'), { className: 'eod-expired', textContent: 'Photo expired' })) }} />
+                        <span>{SLOT_LABEL[p.slot]}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {history.length > 1 && (
+                    <div className="eod-history">
+                      <h4>Last {PHOTO_DAYS} days</h4>
+                      <ul>{history.map(h => <li key={h.id}><b>{statusLabel(h)}</b><span>{gasLabel(h.gas)} · {h.submitted_by} · {timeLabel(h.submitted_at)}</span></li>)}</ul>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="fl-allclear">No End of Day for {open.truck.name} in the last week.</div>
+              )}
+            </div>
+            <footer className="fl-panel-foot">
+              <button className="btn-confirm fr-big" onClick={() => setForm({ truckId: open.truck.id })}>
+                <FIcon name="plus" size={18} stroke={2.6} /> Submit EOD for {open.truck.name}
+              </button>
+            </footer>
+          </aside>
+        </div>
+      )}
+
+      {lightbox && (
+        <div className="eod-lightbox" onClick={() => setLightbox(null)} role="dialog" aria-label={lightbox.label}>
+          <img src={lightbox.src} alt={lightbox.label} />
+          <span>{lightbox.label} · tap to close</span>
+        </div>
+      )}
+
+      {form && (
+        <EodForm trucks={trucks} presetTruckId={form.truckId} onClose={() => setForm(null)} onSubmitted={onSubmitted} />
+      )}
+    </div>
+  )
+}
