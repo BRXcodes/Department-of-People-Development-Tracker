@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS } from '../hqLogic'
+import { leaderRow, RES_AJS_STANDARD, jobsToStandard, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -162,7 +162,7 @@ export default function Leaderboard() {
                     <td className="num lb-rev">{fmtMoney(r.revenue)}</td>
                     <td className="num">
                       <span className={`lb-ajs ${r.resJobs === 0 ? '' : r.aboveStandard ? 'ok' : 'bad'}`}>{fmtMoney(r.resAjs)}</span>
-                      {ajsGapText(r) && <span className="lb-split">{ajsGapText(r)}</span>}
+                      <ToStandard r={r} />
                     </td>
                     <td className="num">{fmtPct(r.truckPlus)}</td>
                     <td className="num">{fmtPct(r.oneSixth)}</td>
@@ -308,5 +308,16 @@ function PriceChart({ r, routes }) {
       </div>
       <p className="lb-pp-note">{disc.known ? 'Price charged after discounts.' : 'Clipboard price before discounts.'} Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $823 is Full, $824 and up is TP (Truck Plus).</p>
     </div>
+  )
+}
+
+// Two ways to reach the res AJS standard: one big job, or 5 solid ones.
+function ToStandard({ r }) {
+  const one = jobsToStandard(r, 1), five = jobsToStandard(r, 5)
+  if (!one) return null
+  return (
+    <span className="lb-split lb-target" title={`To reach $${RES_AJS_STANDARD} res AJS`}>
+      1 job: <b>${one.each.toLocaleString()}</b><br />5 jobs: <b>${five.each.toLocaleString()}</b> each
+    </span>
   )
 }
