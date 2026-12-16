@@ -96,3 +96,33 @@ export async function approvePlan({ scenarios, meetings }, { pdTeamId, boardIdFo
   if (tErr) throw new Error(`Scheduled, but the PD board tasks didn't save: ${tErr.message}`)
   return { newMembers, newTasks: tasks, newSchedule: rows }
 }
+
+// Day Planner rows for a week (for "Discard week"). Missing table = none.
+export async function loadWeekDayPlans(from, to) {
+  const { data, error } = await supabase.from('day_plans').select('day, plan, version').gte('day', from).lte('day', to)
+  return error ? [] : data || []
+}
+
+// Removes a week's plan everywhere: scenario schedule rows, their People Development board tasks
+// (with check-offs), and Day Planner teams (emptied, since plans can't be deleted).
+// items = weekPlanItems(...). Returns what was removed.
+export async function discardWeek(items) {
+  const taskIds = items.tasks.map(t => t.id)
+  if (taskIds.length) {
+    const { error: cErr } = await supabase.from('completions').delete().in('task_id', taskIds)
+    if (cErr) throw cErr
+    const { error: tErr } = await supabase.from('tasks').delete().in('id', taskIds)
+    if (tErr) throw tErr
+  }
+  const schedIds = items.schedule.map(s => s.id)
+  if (schedIds.length) {
+    const { error } = await supabase.from('scenario_schedule').delete().in('id', schedIds)
+    if (error) throw new Error(`Removed the board tasks, but not the schedule: ${error.message}`)
+  }
+  for (const p of items.dayPlans) {
+    // Bumping the version makes anyone with the old plan open get "someone else changed this".
+    const { error } = await supabase.from('day_plans').update({ plan: { v: 2, routes: [] }, version: (p.version || 0) + 1, updated_at: new Date().toISOString() }).eq('day', p.day)
+    if (error) throw new Error(`Removed the scenarios, but not the Day Planner teams: ${error.message}`)
+  }
+  return { schedule: schedIds.length, tasks: taskIds.length, dayPlans: items.dayPlans.length }
+}

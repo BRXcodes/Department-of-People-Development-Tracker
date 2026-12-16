@@ -285,3 +285,20 @@ export function planWeek({ roster, candidates, works, dates, existing = [], toda
 
   return { scenarios, meetings, short, skipped }
 }
+
+// ---------- discard a week ----------
+// Tasks the planner or the Scenarios tab put on the People Development board.
+export const PD_TASK_NAME = /^(Scenario\s|BTL\b|Raffle BTL|Morning Meeting)/
+// What "Discard week" removes for the week dates[0]..dates[6]:
+// scenario_schedule rows (scenarios + morning meetings), their tasks on the PD board
+// (only tasks whose days all fall in that week), and Day Planner days that have teams.
+export function weekPlanItems({ schedule, tasks, dayPlans, boardIds, dates }) {
+  const from = dates[0], to = dates[6]
+  const inWeek = d => d >= from && d <= to
+  const board = new Set(boardIds)
+  return {
+    schedule: (schedule || []).filter(s => inWeek(s.date)),
+    tasks: (tasks || []).filter(t => board.has(t.memberId) && PD_TASK_NAME.test(t.name || '') && (t.days || []).length > 0 && t.days.every(inWeek)),
+    dayPlans: (dayPlans || []).filter(p => inWeek(String(p.day).slice(0, 10)) && (p.plan?.routes || []).length > 0),
+  }
+}

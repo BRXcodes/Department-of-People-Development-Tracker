@@ -313,8 +313,13 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           </div>
           <div className="modal-body">
             <p style={{ fontSize: 14, color: 'var(--gray-600)', lineHeight: 1.6 }}>
-              This will clear all completion records for the current week. Tasks and team members won't be affected.
+              This clears this board's tasks and check-offs. Team members stay.
             </p>
+            {activeTeam?.name === 'People Development' && (
+              <p style={{ fontSize: 13, color: 'var(--gray-500)', lineHeight: 1.5, marginTop: 8 }}>
+                To also remove the week's scenarios and morning meetings from People Dev, the Scenarios tab and the Day Planner, use <b>Discard week</b> on People Dev › Planner.
+              </p>
+            )}
           </div>
           <div className="modal-footer">
             <button className="btn-cancel" onClick={() => setConfirmReset(false)}>Cancel</button>
