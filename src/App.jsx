@@ -12,6 +12,7 @@ import Loco from './components/Loco'
 import Safety from './components/Safety'
 import HQ from './components/HQ'
 import Profile from './components/Profile'
+import Palette from './components/Palette'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -27,7 +28,8 @@ export default function App() {
   const [activeTeamId, setActiveTeamId] = useState(null)
   const [members, setMembers] = useState([])
   const [tasks, setTasks] = useState([])
-  const [view, setView] = useState('dashboard')
+  const [view, setView] = useState(() => (sessionStorage.getItem('mgr') === '1' ? 'hq' : 'dashboard'))
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [profileId, setProfileId] = useState(null) // when set, Profile view is shown
   const [selectedDay, setSelectedDay] = useState(() => {
     const now = new Date()
@@ -57,6 +59,17 @@ export default function App() {
     setTheme(t => t === 'dark' ? 'light' : 'dark')
   }
 
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && isManager) {
+        e.preventDefault()
+        setPaletteOpen(o => !o)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isManager])
+
   // Load all data on mount
   useEffect(() => {
     loadAll()
@@ -66,6 +79,7 @@ export default function App() {
     if (password === import.meta.env.VITE_MANAGER_PASSWORD) {
       sessionStorage.setItem('mgr', '1')
       setIsManager(true)
+      setView('hq')
       return true
     }
     // The same login box unlocks the hidden SLC Engine tab (top-3 leadership).
@@ -82,7 +96,8 @@ export default function App() {
     sessionStorage.removeItem('mgr')
     setIsManager(false)
     setIsEngine(false)
-    if (view === 'engine') setView('dashboard')
+    setProfileId(null)
+    if (view === 'engine' || view === 'hq') setView('dashboard')
   }
 
   async function loadAll() {
@@ -344,12 +359,13 @@ export default function App() {
         theme={theme}
         onToggleTheme={toggleTheme}
         isEngine={isEngine}
+        onOpenPalette={() => setPaletteOpen(true)}
       />
       <main className="main">
         {view === 'attendance' ? (
           <Attendance isManager={isManager} />
         ) : view === 'hq' ? (
-          profileId ? (
+          !isManager ? null : profileId ? (
             <Profile
               employeeId={profileId}
               isManager={isManager}
@@ -410,6 +426,12 @@ export default function App() {
           />
         )
       )}
+      <Palette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onGoTab={v => { setProfileId(null); setView(v) }}
+        onGoPerson={id => { setView('hq'); setProfileId(id) }}
+      />
       {membersModal && (
         <MembersModal
           members={activeMembers}

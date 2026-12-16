@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import './Header.css'
 import './Modal.css'
 
-export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine }) {
+export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [loginModal, setLoginModal] = useState(false)
@@ -145,6 +145,13 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
             )}
           </div>
 
+          {isManager && (
+            <button className="btn btn-ghost btn-icon" onClick={onOpenPalette} title="Search people and tabs (Ctrl/Cmd+K)" aria-label="Search">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+            </button>
+          )}
           <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -236,11 +243,13 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
               Attendance
             </button>
           </div>
-          <div className={`team-tab ${view === 'hq' ? 'active' : ''}`}>
-            <button className="team-tab-btn" onClick={() => setView('hq')}>
-              Team HQ
-            </button>
-          </div>
+          {isManager && (
+            <div className={`team-tab ${view === 'hq' ? 'active' : ''}`}>
+              <button className="team-tab-btn" onClick={() => setView('hq')}>
+                Team HQ
+              </button>
+            </div>
+          )}
           <div className={`team-tab ${view === 'scenarios' ? 'active' : ''}`}>
             <button className="team-tab-btn" onClick={() => setView('scenarios')}>
               Scenarios
@@ -283,7 +292,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           )}
         </div>
 
-        {isManager && !isTruckTeam && view !== 'attendance' && view !== 'scenarios' && view !== 'slc' && view !== 'shop' && view !== 'loco' && view !== 'safety' && view !== 'engine' && (
+        {isManager && !isTruckTeam && view !== 'attendance' && view !== 'scenarios' && view !== 'slc' && view !== 'shop' && view !== 'loco' && view !== 'safety' && view !== 'hq' && view !== 'engine' && (
         <div className="view-toggle">
           <button className={`toggle-btn ${view === 'dashboard' ? 'active' : ''}`} onClick={() => setView('dashboard')}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -315,7 +324,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
         </div>
         )}
 
-        {!isManager && !isTruckTeam && view !== 'attendance' && view !== 'scenarios' && view !== 'slc' && view !== 'shop' && view !== 'loco' && view !== 'safety' && view !== 'engine' && (() => {
+        {!isManager && !isTruckTeam && view !== 'attendance' && view !== 'scenarios' && view !== 'slc' && view !== 'shop' && view !== 'loco' && view !== 'safety' && view !== 'hq' && view !== 'engine' && (() => {
           const activeTeam = teams.find(t => t.id === activeTeamId)
           if (!activeTeam || !activeTeam.name.toLowerCase().includes('operation')) return null
           return (

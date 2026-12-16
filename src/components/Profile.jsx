@@ -73,21 +73,34 @@ export default function Profile({ employeeId, isManager, onBack }) {
     setLoading(true)
     const [
       { data: am }, { data: ai },
-      { data: sm }, { data: si },
       { data: prof }, { data: cl }, { data: ew },
     ] = await Promise.all([
-      supabase.from('attendance_members').select('*').eq('id', employeeId).single(),
+      supabase.from('attendance_members').select('*').eq('id', employeeId).maybeSingle(),
       supabase.from('attendance_incidents').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
-      supabase.from('safety_members').select('*').eq('id', employeeId).maybeSingle(),
-      supabase.from('safety_incidents').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
       supabase.from('employee_profiles').select('*').eq('id', employeeId).maybeSingle(),
       supabase.from('coaching_logs').select('*').eq('employee_id', employeeId).order('created_at', { ascending: false }),
       supabase.from('employee_wins').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
     ])
+
+    // The safety board may use a different id for the same person (added by hand instead of imported).
+    // Match by id first, then by exact name (case-insensitive), same as HQ does.
+    let sm = null
+    const { data: smById } = await supabase.from('safety_members').select('*').eq('id', employeeId).maybeSingle()
+    sm = smById
+    if (!sm && am) {
+      const { data: all } = await supabase.from('safety_members').select('*')
+      sm = (all || []).find(s => s.name.trim().toLowerCase() === am.name.trim().toLowerCase()) || null
+    }
+    let si = []
+    if (sm) {
+      const { data } = await supabase.from('safety_incidents').select('*').eq('employee_id', sm.id).order('date', { ascending: false })
+      si = data || []
+    }
+
     setAttMember(am)
     setAttIncidents(ai || [])
     setSafetyMember(sm)
-    setSafetyIncidents(si || [])
+    setSafetyIncidents(si)
     setProfile(prof)
     setCoachingLogs(cl || [])
     setWins(ew || [])
@@ -217,9 +230,53 @@ export default function Profile({ employeeId, isManager, onBack }) {
           <div className={`profile-score-pill ${sc}`}>Safety: {safetyMax}/3</div>
           <div className={`profile-score-pill win`}>🏆 {wins.length}</div>
         </div>
-        {isManager && (
-          <button className="profile-edit-btn" onClick={() => setEditMode(true)}>Edit Profile</button>
+        <div className="profile-hero-btns">
+          <button className="profile-edit-btn" onClick={() => window.print()}>Print report</button>
+          {isManager && (
+            <button className="profile-edit-btn" onClick={() => setEditMode(true)}>Edit Profile</button>
+          )}
+        </div>
+      </div>
+
+      {/* Print-only report: hidden on screen, the only thing shown when printing */}
+      <div className="profile-print">
+        <h1>{attMember.name}: Employee Record</h1>
+        <p>
+          {profile?.role ? `${profile.role} · ` : ''}
+          {profile?.hire_date ? `Hired ${formatDate(profile.hire_date)} · ` : ''}
+          Printed {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+        </p>
+        <h2>Summary</h2>
+        <p>Attendance points: {attPts} ({ac === 'red' ? 'Critical' : ac === 'yellow' ? 'Warning' : 'Good standing'})</p>
+        <p>
+          Unsafe driving clips:{' '}
+          {Object.entries(CLIP_LABELS).map(([v, l]) => `${l} ${safetyIncidents.filter(i => i.type === v).length}/3`).join(' · ')}
+        </p>
+        <h2>Attendance incidents ({attIncidents.length})</h2>
+        {attIncidents.length === 0 ? <p>None.</p> : (
+          <table><tbody>
+            {attIncidents.map(i => (
+              <tr key={i.id}><td>{formatDate(i.date)}</td><td>{ATT_TYPES[i.type]?.label || i.type}</td><td>+{ATT_TYPES[i.type]?.points ?? i.points}</td><td>{i.note || ''}</td></tr>
+            ))}
+          </tbody></table>
         )}
+        <h2>Unsafe driving clips ({safetyIncidents.length})</h2>
+        {safetyIncidents.length === 0 ? <p>None.</p> : (
+          <table><tbody>
+            {safetyIncidents.map(i => (
+              <tr key={i.id}><td>{formatDate(i.date)}</td><td>{CLIP_LABELS[i.type] || i.type}</td><td>{i.note || ''}</td></tr>
+            ))}
+          </tbody></table>
+        )}
+        <h2>Coaching conversations ({coachingLogs.length})</h2>
+        {coachingLogs.length === 0 ? <p>None.</p> : coachingLogs.map(c => (
+          <div key={c.id} className="print-block">
+            <strong>{c.title}</strong> ({formatDate(c.created_at?.slice(0, 10))}){c.completed_at ? ', resolved' : ', open'}
+            {c.outcome && <p>Discussed: {c.outcome}</p>}
+            {c.action_required && <p>Agreed action: {c.action_required}</p>}
+            {c.follow_up_date && <p>Follow-up: {formatDate(c.follow_up_date)}</p>}
+          </div>
+        ))}
       </div>
 
       {/* ── Tabs ── */}
