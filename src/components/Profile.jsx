@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD } from '../hqLogic'
+import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries } from '../hqLogic'
 import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
 import './Profile.css'
 
@@ -141,9 +141,9 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   useEffect(() => { fetchLatestLeaderboard('this_month').then(r => setLeader(r.snapshot)) }, [])
   const perf = useMemo(() => {
     if (!leader || !attMember) return null
-    const { byEntry } = linkLeaderboard(leader.entries, [attMember])
-    // Ops can list one person twice (regular + "ttm" row): use the row with the most jobs.
-    const e = leader.entries.filter(x => byEntry[x.serviceResourceId || `${x.firstName} ${x.lastName}`] === attMember.id)
+    const entries = mergeLeaderEntries(leader.entries) // one row per person
+    const { byEntry } = linkLeaderboard(entries, [attMember])
+    const e = entries.filter(x => byEntry[x.serviceResourceId || `${x.firstName} ${x.lastName}`] === attMember.id)
       .sort((a, b) => (b.jobCount || 0) - (a.jobCount || 0))[0]
     return e ? leaderRow(e) : null
   }, [leader, attMember])
