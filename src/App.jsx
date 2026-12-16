@@ -14,6 +14,8 @@ import HQ from './components/HQ'
 import Profile from './components/Profile'
 import Palette from './components/Palette'
 import Leaderboard from './components/Leaderboard'
+import FleetBoard from './components/FleetBoard'
+import FleetReport from './components/FleetReport'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -70,6 +72,13 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [isManager])
+
+  // A #truck=17 link (saved on a phone or printed in the cab) opens the Fleet board on that truck.
+  useEffect(() => {
+    if (!/truck=\d+/.test(window.location.hash)) return
+    const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
+    if (truckTeam) { setActiveTeamId(truckTeam.id); setView('dashboard') }
+  }, [teams])
 
   // Load all data on mount
   useEffect(() => {
@@ -396,7 +405,15 @@ export default function App() {
           isEngine ? <SlcEngine /> : null
         ) : view === 'gauntlet' ? (
           <Gauntlet />
-        ) : (!isManager && !isTruckTeam) ? (
+        ) : isTruckTeam ? (
+          <FleetBoard
+            trucks={activeMembers}
+            tasks={activeTasks}
+            isManager={isManager}
+            setTasks={setTasks}
+            onEdit={task => { setEditTask(task); setAssignModal(true) }}
+          />
+        ) : !isManager ? (
           <TodayTomorrow members={activeMembers} tasks={activeTasks} onToggle={toggleDone} />
         ) : (
           <Dashboard
@@ -415,13 +432,21 @@ export default function App() {
         )}
       </main>
       {assignModal && (
-        isTruckTeam ? (
+        isTruckTeam ? (!editTask ? (
+          <FleetReport
+            trucks={activeMembers}
+            tasks={activeTasks}
+            setTasks={setTasks}
+            onClose={() => setAssignModal(false)}
+          />
+        ) : (
           <TruckIssueModal
             members={activeMembers}
             task={editTask}
             onSave={editTask ? updateTask : addTask}
             onClose={() => setAssignModal(false)}
           />
+        )
         ) : (
           <AssignModal
             members={activeMembers}

@@ -245,7 +245,7 @@ h1, h2, h3,
 @keyframes cc-pop { from { opacity: 0; transform: translateY(10px) scale(0.97) } to { opacity: 1; transform: none } }
 @keyframes cc-rise { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
 
-.main > * { animation: cc-rise 0.35s ease both; }
+.main > * { animation: cc-rise 0.35s ease backwards; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

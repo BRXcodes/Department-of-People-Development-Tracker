@@ -147,7 +147,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const boardActions = !onBoard ? null : isTruckTeam ? (
     <>
       {isManager && <button className="btn btn-ghost" onClick={nav(onOpenMembers)}>Trucks</button>}
-      <button className="btn btn-primary" onClick={nav(onOpenAssign)}>+ Log Issue</button>
+      <button className="btn btn-primary" onClick={nav(onOpenAssign)}>+ Report problem</button>
     </>
   ) : isManager ? (
     <>

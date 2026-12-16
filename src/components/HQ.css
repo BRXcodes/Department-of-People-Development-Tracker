@@ -353,7 +353,7 @@ button.hq-stat { font: inherit; }
 .hq-stat.coaching .hq-stat-num { background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hq-stat.patterns .hq-stat-num { color: var(--hot-fg); }
 .hq-stat.selected { box-shadow: var(--glow) !important; }
-.hq-stats > *, .hq-brief > *, .hq-list > * { animation: cc-rise 0.4s ease both; }
+.hq-stats > *, .hq-brief > *, .hq-list > * { animation: cc-rise 0.4s ease backwards; }
 .hq-stats > :nth-child(2), .hq-brief > :nth-child(2) { animation-delay: 0.05s; }
 .hq-stats > :nth-child(3), .hq-brief > :nth-child(3) { animation-delay: 0.1s; }
 .hq-stats > :nth-child(4), .hq-brief > :nth-child(4) { animation-delay: 0.15s; }
