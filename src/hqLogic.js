@@ -255,6 +255,17 @@ export function linkLeaderboard(entries, attMembers) {
       const first = attMembers.filter(a => parts(a.name)[0] === f)
       if (first.length === 1) hit = first[0]
     }
+    if (!hit && rest.length) {
+      // Nickname + middle name: "Leo Rodriguez" -> "Leonardo Veloz Rodriguez".
+      // Same last word, and one first name starts with the other (3+ letters). Must be unique.
+      const lastWord = rest[rest.length - 1]
+      const nick = attMembers.filter(a => {
+        const ap = parts(a.name)
+        const af = ap[0]
+        return ap.length > 1 && ap[ap.length - 1] === lastWord && Math.min(af.length, f.length) >= 3 && (af.startsWith(f) || f.startsWith(af))
+      })
+      if (nick.length === 1) hit = nick[0]
+    }
     if (hit) byEntry[e.serviceResourceId || name] = hit.id
     else unlinked.push(name)
   }
