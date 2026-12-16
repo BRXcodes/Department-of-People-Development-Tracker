@@ -182,7 +182,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           </svg>
         </div>
         <div className="sb-brand-text">
-          <span className="sb-brand-title">People Development</span>
+          <span className="sb-brand-title">Salt Lake City</span>
           <span className="sb-brand-sub">1-800-GOT-JUNK</span>
         </div>
       </div>
