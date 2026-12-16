@@ -17,6 +17,7 @@ import Leaderboard from './components/Leaderboard'
 import FleetBoard from './components/FleetBoard'
 import FleetReport from './components/FleetReport'
 import EodYard from './components/EodYard'
+import DayPlanner from './components/DayPlanner'
 import PdPlanner from './components/PdPlanner'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
@@ -425,6 +426,8 @@ export default function App() {
           )
         ) : view === 'scenarios' ? (
           <ScenarioTracker isManager={true} teams={teams} allMembers={members} />
+        ) : view === 'dayplan' ? (
+          <DayPlanner teams={teams} members={members} tasks={tasks} />
         ) : view === 'slc' ? (
           <SlcCalendar isManager={isManager} />
         ) : view === 'shop' ? (
