@@ -38,7 +38,13 @@
     throw new Error(`${p.period}: ${why}`)
   }
 
+  // One time per install: also pull the 6 months before last month, so People Development
+  // can see multi-month trends right away. Months with no data are skipped.
+  const { backfilled } = await chrome.storage.local.get('backfilled')
+  const backfill = backfilled ? [] : TMSync.backfillPeriods()
   const results = await Promise.allSettled(TMSync.periods().map(fetchPeriod))
+  const history = backfill.length ? await Promise.allSettled(backfill.map(fetchPeriod)) : []
+  const historySnaps = history.filter(r => r.status === 'fulfilled' && r.value.entries.length).map(r => r.value)
   const snapshots = results.filter(r => r.status === 'fulfilled').map(r => r.value)
   const failures = results.filter(r => r.status === 'rejected').map(r => r.reason.message)
 
@@ -47,7 +53,10 @@
     return // nothing saved; tries again on the next ops page load
   }
 
-  const reply = await chrome.runtime.sendMessage({ type: 'save-snapshots', snapshots })
+  const reply = await chrome.runtime.sendMessage({ type: 'save-snapshots', snapshots: [...snapshots, ...historySnaps] })
+  if (reply?.ok && backfill.length && history.every(r => r.status === 'fulfilled')) {
+    await chrome.storage.local.set({ backfilled: new Date().toISOString(), backfilledMonths: historySnaps.length })
+  }
   const now = Date.now()
   if (!reply?.ok) {
     await chrome.storage.local.set({ lastError: `Save: ${reply?.error || 'unknown error'}`, lastErrorAt: new Date(now).toISOString() })

@@ -25,7 +25,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     ['hq', 'attendance', 'safety', 'leaderboard'].includes(view) ? 'people'
     : view === 'shop' || view === 'eod' ? 'fleet'
     : view === 'loco' ? 'commercial'
-    : ['scenarios', 'slc'].includes(view) ? 'planning'
+    : ['pd', 'scenarios'].includes(view) ? 'pd'
+    : view === 'slc' ? 'planning'
     : view === 'engine' ? 'engine'
     : isTruckTeam ? 'fleet'
     : 'tasks'
@@ -35,6 +36,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   const sections = locked ? [{ key: 'eod', label: 'End of Day' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
+    { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
     { key: 'fleet', label: 'Fleet' },
     { key: 'commercial', label: 'Commercial' },
@@ -63,7 +65,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       if (truckTeam) { onSelectTeam(truckTeam.id); setView('dashboard') } else setView('shop')
     }
     if (key === 'commercial') setView('loco')
-    if (key === 'planning') setView('scenarios')
+    if (key === 'planning') setView('slc')
+    if (key === 'pd') setView('pd')
     if (key === 'engine') setView('engine')
   }
 
@@ -83,8 +86,11 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       { key: 'eod', label: 'End of Day', active: view === 'eod', go: () => setView('eod') },
       { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
     ]
-    : section === 'planning' ? [
+    : section === 'pd' ? [
+      { key: 'pd', label: 'Planner', active: view === 'pd', go: () => setView('pd') },
       { key: 'scenarios', label: 'Scenarios', active: view === 'scenarios', go: () => setView('scenarios') },
+    ]
+    : section === 'planning' ? [
       { key: 'slc', label: 'SLC Calendar', active: view === 'slc', go: () => setView('slc') },
     ]
     : []
@@ -132,6 +138,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     commercial: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></>,
     planning: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
     engine: <><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></>,
+    pd: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></>,
     eod: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></>,
   }
   const Icon = ({ name, size = 18 }) => (

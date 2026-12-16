@@ -1,0 +1,311 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan } from '../pdData'
+import {
+  buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates, dayStr,
+  DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY,
+} from '../pdLogic'
+import { linkLeaderboard, RES_AJS_STANDARD } from '../hqLogic'
+import FIcon from './FleetIcons'
+import './Fleet.css'
+import './Pd.css'
+
+const PD_TEAM = 'People Development'
+const label = s => (['BTL 3.3', 'Raffle BTL', 'Morning Meeting'].includes(s) ? s : `Scenario ${s}`)
+const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+const monthName = k => new Date(k + '-15T12:00:00').toLocaleDateString('en-US', { month: 'short' })
+
+function Trend({ points }) {
+  const max = Math.max(RES_AJS_STANDARD * 1.6, ...points.map(p => p.ajs || 0))
+  return (
+    <span className="pd-trend" title={points.map(p => `${monthName(p.k)}${p.partial ? ' so far' : ''}: ${p.ajs == null ? 'no data' : '$' + Math.round(p.ajs)} (${p.jobs} res jobs)`).join('\n')}>
+      <span className="pd-trend-line" style={{ bottom: `${(RES_AJS_STANDARD / max) * 100}%` }} />
+      {points.map(p => (
+        <span key={p.k} className={`pd-trend-bar ${p.ajs == null ? 'empty' : p.ajs < RES_AJS_STANDARD ? 'low' : 'ok'} ${p.partial ? 'partial' : ''}`}
+          style={{ height: p.ajs == null ? '8%' : `${Math.max(8, (p.ajs / max) * 100)}%` }} />
+      ))}
+    </span>
+  )
+}
+
+export default function PdPlanner({ teams, members, tasks, setTasks, setMembers, isManager, onViewProfile }) {
+  const [data, setData] = useState(null)
+  const [monday, setMonday] = useState(() => defaultPlanWeek())
+  const [draft, setDraft] = useState(null)          // { scenarios, meetings, short, skipped }
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const [editingDays, setEditingDays] = useState(null)
+
+  useEffect(() => { loadPdData().then(setData) }, [])
+
+  const pdTeam = teams.find(t => t.name === PD_TEAM)
+  const boardMembers = useMemo(() => members.filter(m => m.team_id === pdTeam?.id), [members, pdTeam])
+  const dates = useMemo(() => weekDates(monday), [monday])
+  const todayStr = dayStr(new Date())
+  const thisMonday = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayStr(d) })()
+
+  const model = useMemo(() => {
+    if (!data) return null
+    const roster = data.roster.filter(r => r.active !== false)
+    const { boardIdFor, rosterIdFor } = rosterBoardLinks(roster, boardMembers)
+    const nameOf = id => data.attMembers.find(a => a.id === id)?.name
+    const hist = buildHistory(data.snapshots)
+    const bench = teamBenchmarks(hist)
+    const rawEntries = Object.values(hist.people).map(p => p.raw)
+    const { byEntry } = linkLeaderboard(rawEntries, data.attMembers)
+    const lastFor = attId => data.schedule
+      .filter(s => s.member_id === attId && s.scenario !== 'Morning Meeting' && s.date <= todayStr)
+      .sort((a, b) => b.date.localeCompare(a.date))[0] || null
+    const focus = rankFocus(Object.values(hist.people).map(p => {
+      const attId = byEntry[p.sid] || null
+      return { ...focusFor(p, hist, bench, attId ? lastFor(attId) : null), attId, name: (attId && nameOf(attId)) || p.name }
+    }).filter(f => f.attId))
+    const works = slcLookup(data.slc, data.attMembers)
+    const weekRows = data.schedule.filter(s => s.date >= dates[0] && s.date <= dates[6])
+    const existing = weekRows.map(s => ({ ...s, pdRosterId: rosterIdFor[s.assignee_id] || rosterIdFor[s.assignee2_id] || null }))
+    // Standards: what each PD member has this week, and what they've checked off on their board.
+    const done = (rosterId, date, prefix) => {
+      const bid = boardIdFor[rosterId]
+      return tasks.some(t => t.memberId === bid && (t.days || []).includes(date) && t.completions?.[date] === 'done' && t.name.startsWith(prefix))
+    }
+    const standards = roster.map(r => {
+      const mine = existing.filter(e => e.pdRosterId === r.id)
+      const sc = mine.filter(e => e.scenario !== 'Morning Meeting')
+      const mm = mine.filter(e => e.scenario === 'Morning Meeting')
+      return {
+        r, scheduled: sc.length, meetings: mm.length,
+        scDone: sc.filter(e => done(r.id, e.date, label(e.scenario))).length,
+        mmDone: mm.filter(e => done(r.id, e.date, 'Morning Meeting')).length,
+      }
+    })
+    return { roster, boardIdFor, nameOf, hist, focus, works, existing, standards }
+  }, [data, boardMembers, dates, tasks, todayStr])
+
+  function buildDraft() {
+    const plan = planWeek({ roster: model.roster, candidates: model.focus, works: model.works, dates, existing: model.existing, todayStr })
+    setDraft(plan)
+    setNotice(null)
+  }
+
+  // ---------- draft edits ----------
+  const used = new Set(draft?.scenarios.map(s => s.trainee.attId) || [])
+  function patchScenario(i, patch) { setDraft(d => ({ ...d, scenarios: d.scenarios.map((s, j) => (j === i ? { ...s, ...patch } : s)) })) }
+  function removeScenario(i) { setDraft(d => ({ ...d, scenarios: d.scenarios.filter((_, j) => j !== i) })) }
+  function removeMeeting(i) { setDraft(d => ({ ...d, meetings: d.meetings.filter((_, j) => j !== i) })) }
+
+  async function approve() {
+    if (!draft || saving) return
+    if (!pdTeam) { setNotice({ bad: true, text: `No "${PD_TEAM}" team found on the Tasks boards.` }); return }
+    setSaving(true); setNotice(null)
+    try {
+      const res = await approvePlan(draft, { pdTeamId: pdTeam.id, boardIdFor: model.boardIdFor, nameOf: model.nameOf })
+      if (res.newMembers.length) setMembers(prev => [...prev, ...res.newMembers])
+      setTasks(prev => [...prev, ...res.newTasks.map(t => ({ ...t, memberId: t.member_id, completions: {} }))])
+      setData(d => ({ ...d, schedule: [...d.schedule, ...res.newSchedule] }))
+      setNotice({ text: `Scheduled ${draft.scenarios.length} scenarios and ${draft.meetings.length} morning meetings for the week of ${fmtDay(dates[0])}. Each PD member has them as tasks on the People Development board.${res.newMembers.length ? ` Added ${res.newMembers.map(m => m.name).join(', ')} to that board.` : ''}` })
+      setDraft(null)
+    } catch (e) {
+      setNotice({ bad: true, text: `Couldn't schedule: ${e.message}` })
+    } finally { setSaving(false) }
+  }
+
+  async function toggleDayOff(r, idx) {
+    const next = r.daysOff.includes(idx) ? r.daysOff.filter(d => d !== idx) : [...r.daysOff, idx].sort()
+    setData(d => ({ ...d, roster: d.roster.map(x => (x.id === r.id ? { ...x, daysOff: next, days_off: next } : x)) }))
+    try { await saveDaysOff(r.id, next) } catch (e) { setNotice({ bad: true, text: `Couldn't save days off: ${e.message}` }) }
+  }
+
+  if (!data) return <div className="hq-loading"><div className="loading-spinner" /><p>Loading People Development...</p></div>
+  if (data.rosterMissing) {
+    return <div className="hq-empty"><strong>People Development isn't set up yet.</strong><span>Run supabase/pd_tables.sql in the Supabase SQL editor. It adds the PD roster with everyone's days off.</span></div>
+  }
+  if (data.error) return <div className="hq-empty">Couldn't load: {data.error.message}</div>
+
+  const { roster, focus, hist, standards } = model
+  const flagged = focus.filter(f => f.tier === 0)
+  const monthsOfHistory = hist.months.length
+  const weekLabel = dates[0] === thisMonday ? 'This week' : dates[0] > thisMonday ? 'Next week' : 'Past week'
+  const byDay = idx => ({
+    sc: (draft?.scenarios || []).map((s, i) => ({ s, i })).filter(x => x.s.dayIdx === idx),
+    mm: (draft?.meetings || []).map((m, i) => ({ m, i })).filter(x => x.m.dayIdx === idx),
+    ex: model.existing.filter(e => e.date === dates[idx]),
+  })
+  const pdOf = id => roster.find(r => r.id === id)
+
+  return (
+    <div className="pd">
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">People Development</h2>
+          <p className="page-sub">
+            {roster.length} PD members · standard: {SCENARIOS_PER_PD} scenarios + {MEETINGS_PER_PD} morning meeting each per week · max {MAX_SCENARIOS_PER_DAY} scenarios a day
+          </p>
+        </div>
+        <div className="pd-week">
+          <button className="fl-icon-btn" onClick={() => { const d = new Date(monday); d.setDate(d.getDate() - 7); setMonday(d); setDraft(null) }} aria-label="Previous week">‹</button>
+          <span className="pd-week-label"><b>{weekLabel}</b>{fmtDay(dates[0])} – {fmtDay(dates[6])}</span>
+          <button className="fl-icon-btn" onClick={() => { const d = new Date(monday); d.setDate(d.getDate() + 7); setMonday(d); setDraft(null) }} aria-label="Next week">›</button>
+        </div>
+      </div>
+
+      {notice && <div className={`pd-notice ${notice.bad ? 'bad' : ''}`}>{notice.text}</div>}
+      {monthsOfHistory < 3 && (
+        <div className="hq-banner">
+          Only {monthsOfHistory} month{monthsOfHistory === 1 ? '' : 's'} of leaderboard history so far, so "low several months in a row" can't show yet.
+          Reload the Team Manager Sync extension (version 1.1) and open ops once: it pulls the last 6 months automatically.
+        </div>
+      )}
+
+      {/* ---------- Standards ---------- */}
+      <section className="pd-section">
+        <h3 className="hq-section-title">Standards · {weekLabel.toLowerCase()}</h3>
+        <div className="pd-standards">
+          {standards.map(({ r, scheduled, meetings, scDone, mmDone }) => {
+            const ok = scheduled >= SCENARIOS_PER_PD && meetings >= MEETINGS_PER_PD
+            return (
+              <div key={r.id} className={`pd-std ${ok ? 'ok' : ''}`}>
+                <div className="pd-std-top">
+                  <span className="pd-std-name">{r.name.split(' ')[0]}</span>
+                  {r.priority === 'support' && <em className="pd-tag">Support</em>}
+                </div>
+                <div className="pd-std-row">
+                  <span>Scenarios</span>
+                  <span className="pd-pips">{Array.from({ length: SCENARIOS_PER_PD }, (_, i) => <i key={i} className={i < scDone ? 'done' : i < scheduled ? 'sched' : ''} />)}</span>
+                </div>
+                <div className="pd-std-row">
+                  <span>Morning mtg</span>
+                  <span className="pd-pips">{Array.from({ length: MEETINGS_PER_PD }, (_, i) => <i key={i} className={i < mmDone ? 'done' : i < meetings ? 'sched' : ''} />)}</span>
+                </div>
+                <div className="pd-days">
+                  {DAY_NAMES.map((d, i) => (
+                    <button key={d} disabled={!isManager || editingDays !== r.id} onClick={() => toggleDayOff(r, i)}
+                      className={`pd-day ${r.daysOff.includes(i) ? 'off' : ''}`} title={r.daysOff.includes(i) ? `${d}: off` : `${d}: works`}>{d[0]}</button>
+                  ))}
+                  {isManager && (
+                    <button className="fl-link pd-days-edit" onClick={() => setEditingDays(editingDays === r.id ? null : r.id)}>
+                      {editingDays === r.id ? 'Done' : 'Edit days off'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <p className="lb-foot">Filled dot = done on their board · outlined = scheduled · crossed-out day = day off.</p>
+      </section>
+
+      {/* ---------- Plan ---------- */}
+      <section className="pd-section">
+        <div className="pd-plan-head">
+          <h3 className="hq-section-title">Plan · week of {fmtDay(dates[0])}</h3>
+          {isManager && (
+            draft ? (
+              <div className="pd-plan-actions">
+                <button className="fr-secondary" onClick={() => setDraft(null)} disabled={saving}>Discard</button>
+                <button className="btn btn-primary" onClick={approve} disabled={saving || (!draft.scenarios.length && !draft.meetings.length)}>
+                  {saving ? 'Scheduling...' : `Approve & schedule (${draft.scenarios.length} + ${draft.meetings.length})`}
+                </button>
+              </div>
+            ) : (
+              <button className="btn btn-primary" onClick={buildDraft} disabled={dates[6] < todayStr}>
+                <FIcon name="plus" size={16} stroke={2.6} /> Build {weekLabel.toLowerCase()}'s plan
+              </button>
+            )
+          )}
+        </div>
+        {data.slc && <p className="lb-foot">Crew days come from the SLC schedule for the week of {fmtDay(data.slc.week_start)}. PD days off come from the cards above.</p>}
+
+        {draft && (draft.short.length > 0 || draft.skipped.length > 0) && (
+          <div className="pd-short">
+            {draft.short.map(x => (
+              <span key={x.pd.id}>{x.pd.name.split(' ')[0]} is short {[x.scenariosMissing && `${x.scenariosMissing} scenario${x.scenariosMissing > 1 ? 's' : ''}`, x.meetingsMissing && `${x.meetingsMissing} morning meeting`].filter(Boolean).join(' and ')}</span>
+            ))}
+            {draft.skipped.map(x => <span key={x.name}>{x.name}: {x.why}</span>)}
+          </div>
+        )}
+
+        <div className="pd-cal">
+          {DAY_NAMES.map((d, idx) => {
+            const { sc, mm, ex } = byDay(idx)
+            const past = dates[idx] < todayStr
+            if (past && !ex.length) return null // nothing to show for a day that's gone
+            const off = roster.filter(r => r.daysOff.includes(idx)).map(r => r.name.split(' ')[0])
+            return (
+              <div key={d} className={`pd-day-col ${past ? 'past' : ''} ${dates[idx] === todayStr ? 'today' : ''}`}>
+                <div className="pd-day-head">
+                  <b>{d}</b><span>{fmtDay(dates[idx]).split(', ')[1]}</span>
+                </div>
+                {ex.map(e => (
+                  <div key={e.id} className={`pd-slot existing ${e.scenario === 'Morning Meeting' ? 'mm' : ''}`}>
+                    <span className="pd-slot-kind">{label(e.scenario)}</span>
+                    <span className="pd-slot-who">{e.scenario === 'Morning Meeting' ? 'Led by ' : ''}{model.nameOf(e.member_id) || '—'}</span>
+                    {e.pdRosterId && e.scenario !== 'Morning Meeting' && <span className="pd-slot-pd">with {pdOf(e.pdRosterId)?.name.split(' ')[0]}</span>}
+                  </div>
+                ))}
+                {sc.map(({ s, i }) => {
+                  const availablePd = roster.filter(r => !r.daysOff.includes(idx))
+                  const swaps = focus.filter(f => !roster.some(r => r.attId === f.attId) && (!used.has(f.attId) || f.attId === s.trainee.attId) && model.works(f.attId, idx) !== false)
+                  return (
+                    <div key={i} className={`pd-slot draft ${s.trainee.tier === 0 ? 'flag' : ''}`}>
+                      <div className="pd-slot-top">
+                        <select className="pd-select scen" value={s.scenario} onChange={e => patchScenario(i, { scenario: e.target.value })} title={SCENARIO_INFO[s.scenario]}>
+                          {SCENARIO_LADDER.map(x => <option key={x} value={x}>{label(x)}</option>)}
+                        </select>
+                        <button className="pd-x" onClick={() => removeScenario(i)} aria-label="Remove"><FIcon name="x" size={13} /></button>
+                      </div>
+                      <select className="pd-select who" value={s.trainee.attId} onChange={e => { const t = focus.find(f => f.attId === e.target.value); patchScenario(i, { trainee: t, scenario: t.suggested }) }}>
+                        {swaps.map(f => <option key={f.attId} value={f.attId}>{f.tier === 0 ? '🚩 ' : ''}{f.name}</option>)}
+                      </select>
+                      <select className="pd-select pd" value={s.pd.id} onChange={e => patchScenario(i, { pd: roster.find(r => r.id === e.target.value) })}>
+                        {availablePd.map(r => <option key={r.id} value={r.id}>with {r.name.split(' ')[0]}</option>)}
+                      </select>
+                      <span className="pd-slot-why">{s.trainee.redFlags[0]?.text || s.trainee.issues[0]?.text || 'Keep sharp: full run'}</span>
+                      {model.works(s.trainee.attId, idx) === null && <span className="pd-slot-warn">Not on the SLC schedule: confirm they're in</span>}
+                    </div>
+                  )
+                })}
+                {mm.map(({ m, i }) => (
+                  <div key={'mm' + i} className="pd-slot draft mm">
+                    <div className="pd-slot-top">
+                      <span className="pd-slot-kind">Morning Meeting</span>
+                      <button className="pd-x" onClick={() => removeMeeting(i)} aria-label="Remove"><FIcon name="x" size={13} /></button>
+                    </div>
+                    <span className="pd-slot-who">Led by {m.pd.name.split(' ')[0]}</span>
+                  </div>
+                ))}
+                {!past && off.length > 0 && <span className="pd-off">Off: {off.join(', ')}</span>}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* ---------- Focus list ---------- */}
+      <section className="pd-section">
+        <h3 className="hq-section-title">Who needs it most {flagged.length > 0 && <em className="pd-flag-count">{flagged.length} red flag{flagged.length === 1 ? '' : 's'}</em>}</h3>
+        <p className="lb-foot pd-focus-key">Red flags first (low several months running, or a steep drop at the same job count), then Crew Leaders and Wingmen. Bars are monthly res AJS; the line is ${RES_AJS_STANDARD}.</p>
+        {focus.length === 0 ? (
+          <div className="hq-empty">No leaderboard data linked to the roster yet. It fills in once the Team Manager Sync extension has run.</div>
+        ) : (
+          <ol className="pd-focus">
+            {focus.map((f, n) => (
+              <li key={f.attId} className={`pd-focus-row ${f.tier === 0 ? 'flag' : ''} ${roster.some(r => r.attId === f.attId) ? 'is-pd' : ''}`}>
+                <span className="pd-rank">{n + 1}</span>
+                <div className="pd-focus-main">
+                  <button className="pd-focus-name" onClick={() => onViewProfile?.(f.attId)}>{f.name}</button>
+                  <span className="pd-focus-title">{roster.some(r => r.attId === f.attId) && <em className="pd-tag">Runs scenarios</em>} {f.title || 'No title'}{f.lastScenario ? ` · last scenario ${f.daysSince === 0 ? 'today' : `${f.daysSince}d ago`} (${label(f.lastScenario.scenario)})` : ' · no scenario on record'}</span>
+                  <div className="pd-chips">
+                    {f.redFlags.map(r => <em key={r.key} className="pd-chip red">🚩 {r.text}</em>)}
+                    {f.issues.map(i => <em key={i.key} className="pd-chip">{i.text}</em>)}
+                    {!f.redFlags.length && !f.issues.length && <em className="pd-chip ok">On track</em>}
+                  </div>
+                </div>
+                <Trend points={f.trend} />
+                <span className="pd-suggest" title={SCENARIO_INFO[f.suggested]}>{label(f.suggested)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </div>
+  )
+}

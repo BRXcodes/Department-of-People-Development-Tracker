@@ -17,6 +17,7 @@ import Leaderboard from './components/Leaderboard'
 import FleetBoard from './components/FleetBoard'
 import FleetReport from './components/FleetReport'
 import EodYard from './components/EodYard'
+import PdPlanner from './components/PdPlanner'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
 import AssignModal from './components/AssignModal'
@@ -405,6 +406,16 @@ export default function App() {
           <ShopManagement isManager={isManager} />
         ) : view === 'loco' ? (
           <Loco isManager={isManager} />
+        ) : view === 'pd' ? (
+          <PdPlanner
+            teams={teams}
+            members={members}
+            tasks={tasks}
+            setTasks={setTasks}
+            setMembers={setMembers}
+            isManager={isManager}
+            onViewProfile={id => { setView('hq'); setProfileId(id) }}
+          />
         ) : view === 'eod' ? (
           <EodYard trucks={members.filter(m => m.team_id === teams.find(t => t.name === TRUCK_TEAM_NAME)?.id)} />
         ) : view === 'leaderboard' ? (

@@ -21,6 +21,17 @@ var TMSync = (function () {
     ]
   }
 
+  // Month-end dates for the completed months before last month: e.g. on Dec 15 with n=6,
+  // Oct 31, Sep 30, Aug 31, Jul 31, Jun 30, May 31. Saved as 'last_month' rows, one per month.
+  function backfillPeriods(now = new Date(), n = 6) {
+    const out = []
+    for (let k = 2; k < 2 + n; k++) {
+      const end = new Date(now.getFullYear(), now.getMonth() - k + 1, 0)
+      out.push({ period: 'last_month', date: dayStr(end) })
+    }
+    return out
+  }
+
   function strip(entries) {
     if (!Array.isArray(entries)) return []
     return entries.map(e => {
@@ -38,7 +49,7 @@ var TMSync = (function () {
     return isNaN(t) || now - t >= MIN_INTERVAL_MIN * 60000
   }
 
-  return { periods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP }
+  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP }
 })()
 
 if (typeof module !== 'undefined') module.exports = TMSync
