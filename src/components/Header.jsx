@@ -4,7 +4,7 @@ import './Modal.css'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
-export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette }) {
+export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette, locked = false }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [loginModal, setLoginModal] = useState(false)
@@ -20,7 +20,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const taskTeams = teams.filter(t => t.id !== truckTeam?.id)
   const [lastTaskTeamId, setLastTaskTeamId] = useState(null)
 
-  const section =
+  // locked: no manager login yet, so the only page is End of Day.
+  const section = locked ? 'eod' :
     ['hq', 'attendance', 'safety', 'leaderboard'].includes(view) ? 'people'
     : view === 'shop' || view === 'eod' ? 'fleet'
     : view === 'loco' ? 'commercial'
@@ -32,7 +33,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
   const onBoard = ['dashboard', 'daily', 'gauntlet'].includes(view) && (section === 'tasks' || section === 'fleet')
 
-  const sections = [
+  const sections = locked ? [{ key: 'eod', label: 'End of Day' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
     { key: 'tasks', label: 'Tasks' },
     { key: 'fleet', label: 'Fleet' },
@@ -50,6 +51,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   }
 
   function goSection(key) {
+    if (key === 'eod') { setView('eod'); return }
     if (key === 'people') setView(isManager ? 'hq' : 'attendance')
     if (key === 'tasks') {
       const keep = taskTeams.find(t => t.id === activeTeamId)
@@ -65,7 +67,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     if (key === 'engine') setView('engine')
   }
 
-  const subTabs =
+  const subTabs = locked ? [] :
     section === 'people' ? [
       ...(isManager ? [{ key: 'hq', label: 'Overview', active: view === 'hq', go: () => setView('hq') }] : []),
       { key: 'attendance', label: 'Attendance', active: view === 'attendance', go: () => setView('attendance') },
@@ -130,6 +132,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     commercial: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></>,
     planning: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
     engine: <><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></>,
+    eod: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></>,
   }
   const Icon = ({ name, size = 18 }) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
@@ -247,10 +250,15 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
         </div>
 
         <div className="tb-actions">
+          {locked && (
+            <button className="btn btn-ghost" onClick={() => setLoginModal(true)}>
+              <LockIcon /> Manager login
+            </button>
+          )}
           {boardActions && <div className="tb-board desktop-only">{boardActions}</div>}
-          <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders" aria-label="Reminders">
+          {!locked && <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders" aria-label="Reminders">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          </button>
+          </button>}
         </div>
       </div>
 

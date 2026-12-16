@@ -32,7 +32,7 @@ export default function App() {
   const [activeTeamId, setActiveTeamId] = useState(null)
   const [members, setMembers] = useState([])
   const [tasks, setTasks] = useState([])
-  const [view, setView] = useState(() => (sessionStorage.getItem('mgr') === '1' ? 'hq' : 'dashboard'))
+  const [view, setView] = useState(() => (sessionStorage.getItem('mgr') === '1' ? 'hq' : 'eod'))
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [profileId, setProfileId] = useState(null) // when set, Profile view is shown
   const [selectedDay, setSelectedDay] = useState(() => {
@@ -110,7 +110,7 @@ export default function App() {
     setIsManager(false)
     setIsEngine(false)
     setProfileId(null)
-    if (view === 'engine' || view === 'hq') setView('dashboard')
+    setView('eod') // locked again: back to the End of Day page
   }
 
   async function loadAll() {
@@ -342,6 +342,8 @@ export default function App() {
     )
   }
 
+  const locked = !isManager && !isEngine
+  const truckTeamId = teams.find(t => t.name === TRUCK_TEAM_NAME)?.id
   const activeMembers = members.filter(m => m.team_id === activeTeamId)
   const activeMemberIds = new Set(activeMembers.map(m => m.id))
   const activeTasks = tasks.filter(t => activeMemberIds.has(t.memberId))
@@ -373,9 +375,12 @@ export default function App() {
         onToggleTheme={toggleTheme}
         isEngine={isEngine}
         onOpenPalette={() => setPaletteOpen(true)}
+        locked={locked}
       />
       <main className="main">
-        {view === 'attendance' ? (
+        {locked ? (
+          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} />
+        ) : view === 'attendance' ? (
           <Attendance isManager={isManager} />
         ) : view === 'hq' ? (
           !isManager ? null : profileId ? (
