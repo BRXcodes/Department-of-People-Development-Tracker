@@ -28,6 +28,8 @@ import './App.css'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
+const MANAGER_PASSWORD = 'BOLT' // case-sensitive
+
 export default function App() {
   const [teams, setTeams] = useState([])
   const [activeTeamId, setActiveTeamId] = useState(null)
@@ -92,7 +94,8 @@ export default function App() {
   }, [])
 
   function loginManager(password) {
-    if (password === import.meta.env.VITE_MANAGER_PASSWORD) {
+    // Passwords live in the code (the browser checks them), like 'fleet' and 'engine' below.
+    if (password === MANAGER_PASSWORD) {
       sessionStorage.setItem('mgr', '1')
       setIsManager(true)
       setFleetOnly(false)
