@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import './Header.css'
 import './Modal.css'
+import { exportAll, downloadJson } from '../backupData'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
@@ -14,6 +15,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const [newTeamName, setNewTeamName] = useState('')
   const [renamingTeamId, setRenamingTeamId] = useState(null)
   const [renameValue, setRenameValue] = useState('')
+  const [backup, setBackup] = useState(null) // progress text while downloading a backup
 
   // ---------- Sections: 5 groups instead of 11 flat tabs ----------
   const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
@@ -217,6 +219,18 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           )}
           <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
         </button>
+        {isManager && !fleetOnly && (
+          <button className="sb-foot-btn" disabled={!!backup} onClick={async () => {
+            try {
+              const data = await exportAll(t => setBackup(t))
+              downloadJson(data, `team-manager-backup-${new Date().toLocaleDateString('en-CA')}.json`)
+            } catch (e) { window.alert(`Backup failed: ${e.message}`) }
+            setBackup(null)
+          }} title="Download every table as one file">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>{backup ? `Backing up ${backup}` : 'Download backup'}</span>
+          </button>
+        )}
         {isManager ? (
           <button className="sb-foot-btn" onClick={nav(onLogout)}><LockIcon /><span>Lock manager</span></button>
         ) : (

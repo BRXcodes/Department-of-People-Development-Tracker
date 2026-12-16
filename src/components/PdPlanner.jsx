@@ -6,6 +6,7 @@ import {
 } from '../pdLogic'
 import { linkLeaderboard, RES_AJS_STANDARD } from '../hqLogic'
 import FIcon from './FleetIcons'
+import { archiveOrAsk, completionsFor } from '../backupData'
 import './Fleet.css'
 import './Pd.css'
 
@@ -129,6 +130,12 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     const { items } = discard
     setDiscard({ items, busy: true })
     try {
+      // Save a copy first so a mistake can be undone.
+      const completions = await completionsFor(items.tasks.map(t => t.id)).catch(() => [])
+      const okToDelete = await archiveOrAsk('discard_week', `Week of ${dates[0]}`, {
+        schedule: items.schedule, tasks: items.tasks.map(({ completions: c, ...t }) => t), completions, dayPlans: items.dayPlans,
+      })
+      if (!okToDelete) { setDiscard({ items }); return }
       const n = await discardWeek(items)
       const gone = new Set(items.tasks.map(t => t.id)), goneSched = new Set(items.schedule.map(s => s.id))
       setTasks(prev => prev.filter(t => !gone.has(t.id)))

@@ -18,6 +18,7 @@ import FleetBoard from './components/FleetBoard'
 import FleetReport from './components/FleetReport'
 import EodYard from './components/EodYard'
 import DayPlanner from './components/DayPlanner'
+import { archiveOrAsk, completionsFor } from './backupData'
 import PdPlanner from './components/PdPlanner'
 import TodayTomorrow from './components/TodayTomorrow'
 import Gauntlet from './components/Gauntlet'
@@ -324,7 +325,16 @@ export default function App() {
       .map(t => t.id)
 
     if (teamTaskIds.length === 0) return
-
+    // Save a copy first so a mistake can be undone.
+    let saved = []
+    try { saved = await completionsFor(teamTaskIds) } catch (e) { console.error(e) }
+    const team = teams.find(t => t.id === activeTeamId)
+    const okToDelete = await archiveOrAsk('new_week', `${team?.name || 'Task'} board`, {
+      team: team || null,
+      tasks: tasks.filter(t => teamTaskIds.includes(t.id)).map(({ completions, ...t }) => t),
+      completions: saved,
+    })
+    if (!okToDelete) return
     // Delete completions for these tasks
     const { error: cErr } = await supabase.from('completions').delete().in('task_id', teamTaskIds)
     if (cErr) { console.error(cErr); return }
