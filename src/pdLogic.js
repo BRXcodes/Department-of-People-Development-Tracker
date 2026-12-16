@@ -3,6 +3,7 @@ import { RES_AJS_STANDARD, cleanLeaderName } from './hqLogic.js'
 
 export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] // 0..6, same order as the SLC Calendar
 export const MAX_SCENARIOS_PER_DAY = 2
+export const NO_PLAN_DAYS = [6]      // no scenarios or morning meetings on Sunday
 export const SCENARIOS_PER_PD = 2
 export const MEETINGS_PER_PD = 1
 export const MIN_RES_JOBS = 5          // fewer residential jobs than this and the month's AJS is noise
@@ -226,8 +227,9 @@ export function weekDates(monday) {
 export function planWeek({ roster, candidates, works, dates, existing = [], todayStr = null }) {
   const active = roster.filter(r => r.active !== false)
   const pdAtt = new Set(active.map(r => r.attId))
-  const isOpen = idx => !todayStr || dates[idx] >= todayStr
+  const isOpen = idx => !NO_PLAN_DAYS.includes(idx) && (!todayStr || dates[idx] >= todayStr)
   const pdWorks = (r, idx) => !r.daysOff.includes(idx) && isOpen(idx)
+  // (isOpen also covers the morning meetings below, since they use pdWorks)
 
   const perDay = dates.map(d => existing.filter(e => e.date === d && e.scenario !== 'Morning Meeting').length)
   const meetingDay = dates.map(d => existing.some(e => e.date === d && e.scenario === 'Morning Meeting'))

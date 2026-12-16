@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan } from '../pdData'
 import {
   buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates, dayStr,
-  DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY,
+  DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY, NO_PLAN_DAYS,
 } from '../pdLogic'
 import { linkLeaderboard, RES_AJS_STANDARD } from '../hqLogic'
 import FIcon from './FleetIcons'
@@ -233,7 +233,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
           {DAY_NAMES.map((d, idx) => {
             const { sc, mm, ex } = byDay(idx)
             const past = dates[idx] < todayStr
-            if (past && !ex.length) return null // nothing to show for a day that's gone
+            if ((past || NO_PLAN_DAYS.includes(idx)) && !ex.length) return null // gone, or a day we don't plan (Sunday)
             const off = roster.filter(r => r.daysOff.includes(idx)).map(r => r.name.split(' ')[0])
             return (
               <div key={d} className={`pd-day-col ${past ? 'past' : ''} ${dates[idx] === todayStr ? 'today' : ''}`}>
