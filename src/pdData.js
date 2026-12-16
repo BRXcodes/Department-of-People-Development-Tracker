@@ -82,11 +82,11 @@ export async function approvePlan({ scenarios, meetings }, { pdTeamId, boardIdFo
   const tasks = [
     ...scenarios.map(s => ({
       id: uid(), name: `${label(s.scenario)} — ${nameOf(s.trainee.attId) || s.trainee.name}`,
-      description: [`Run ${label(s.scenario)} with ${nameOf(s.trainee.attId) || s.trainee.name}.`, ...(s.trainee.redFlags || []).map(f => f.text), ...(s.trainee.issues || []).slice(0, 2).map(i => i.text)].join('\n'),
+      description: [...(s.trainee.redFlags || []).map(f => f.text), ...(s.trainee.issues || []).slice(0, 2).map(i => i.text)].join('\n'),
       member_id: boardFor[s.pd.id], days: [s.date], priority: null, due_date: null, reminder_time: null,
     })),
     ...meetings.map(m => ({
-      id: uid(), name: 'Morning Meeting Training', description: `Lead the Morning Meeting Training.`,
+      id: uid(), name: 'Morning Meeting Training', description: '',
       member_id: boardFor[m.pd.id], days: [m.date], priority: null, due_date: null, reminder_time: null,
     })),
   ]

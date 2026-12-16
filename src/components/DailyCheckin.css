@@ -242,3 +242,5 @@
   font-size: 13px;
   color: var(--gray-400);
 }
+.daily-task-desc.one-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.daily-task-info { min-width: 0; }

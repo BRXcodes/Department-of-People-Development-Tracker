@@ -22,8 +22,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   // locked: no manager login yet, so the only page is End of Day.
   const section = locked ? 'eod' :
-    ['hq', 'attendance', 'safety', 'leaderboard'].includes(view) ? 'people'
-    : view === 'shop' || view === 'eod' ? 'fleet'
+    ['hq', 'attendance', 'leaderboard'].includes(view) ? 'people'
+    : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
     : view === 'loco' ? 'commercial'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
     : view === 'slc' ? 'planning'
@@ -74,7 +74,6 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     section === 'people' ? [
       ...(isManager ? [{ key: 'hq', label: 'Overview', active: view === 'hq', go: () => setView('hq') }] : []),
       { key: 'attendance', label: 'Attendance', active: view === 'attendance', go: () => setView('attendance') },
-      { key: 'safety', label: 'Fleet & Safety', active: view === 'safety', go: () => setView('safety') },
       { key: 'leaderboard', label: 'Leaderboard', active: view === 'leaderboard', go: () => setView('leaderboard') },
     ]
     : section === 'tasks' ? taskTeams.map(t => ({
@@ -82,9 +81,10 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       active: t.id === activeTeamId, go: () => selectTaskTeam(t.id),
     }))
     : section === 'fleet' ? [
-      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && view !== 'shop' && view !== 'eod', go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && !['shop', 'eod', 'safety'].includes(view), go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
       { key: 'eod', label: 'End of Day', active: view === 'eod', go: () => setView('eod') },
       { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
+      { key: 'safety', label: 'Safety', active: view === 'safety', go: () => setView('safety') },
     ]
     : section === 'pd' ? [
       { key: 'pd', label: 'Planner', active: view === 'pd', go: () => setView('pd') },

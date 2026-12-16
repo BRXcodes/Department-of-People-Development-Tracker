@@ -6,7 +6,7 @@ const TABS = [
   { view: 'hq', label: 'Team HQ' },
   { view: 'dashboard', label: 'Weekly Overview' },
   { view: 'attendance', label: 'Attendance' },
-  { view: 'safety', label: 'Fleet & Safety' },
+  { view: 'safety', label: 'Safety (Fleet)' },
   { view: 'leaderboard', label: 'Leaderboard' },
   { view: 'pd', label: 'People Dev Planner' },
   { view: 'scenarios', label: 'Scenarios' },
