@@ -171,3 +171,15 @@
   .mobile-only { display: flex !important; }
   .main { padding: 18px 14px 48px; }
 }
+
+/* ---------- Phones: no sideways page sliding ----------
+   Backstop: clip anything that pokes past the screen edge (iOS pans the page otherwise).
+   Tables, tab strips and calendars keep their own sideways scroll. */
+html, body { overflow-x: hidden; }
+@supports (overflow: clip) { html, body { overflow-x: clip; } }
+@media (max-width: 900px) {
+  /* iOS zooms in when you tap a field with text under 16px, and the zoomed page then slides
+     left and right. 16px stops the zoom. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
+  select, textarea { font-size: 16px !important; }
+}
