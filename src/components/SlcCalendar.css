@@ -162,6 +162,7 @@
 /* Day filters */
 .slc-day-filters {
   display: flex;
+  flex-wrap: wrap; /* wraps on phones instead of pushing the page sideways */
   gap: 4px;
   margin-bottom: 12px;
 }
@@ -423,4 +424,9 @@
   .slc-shifts-badge {
     font-size: 9px;
   }
+}
+@media (max-width: 700px) {
+  .slc-toolbar { flex-wrap: wrap; }
+  .slc-search { flex: 1 1 100%; min-width: 0; }
+  .slc-filter-select { flex: 1 1 0; min-width: 0; }
 }
