@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary } from '../hqLogic'
+import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -42,7 +42,8 @@ export default function Leaderboard() {
     return () => { alive = false }
   }, [period])
 
-  const rows = useMemo(() => (state.snapshot?.entries || []).map(leaderRow), [state.snapshot])
+  // One row per person: ops' duplicate rows ("Silva1" + "Silva2") are combined.
+  const rows = useMemo(() => mergeLeaderEntries(state.snapshot?.entries || []).map(leaderRow), [state.snapshot])
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()

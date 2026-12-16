@@ -9,7 +9,7 @@ import {
   ATT_TYPES, CLIP_TYPES, attPoints, clipCounts, clipMax, attColor, clipColor, worstColor,
   riskScore, streakDays, nextMilestone, riskNotes, detectPatterns, monthlyBuckets,
   matchSafetyMember, daysSince, daysUntil, toDayStr, todayStart, CLIP_LIMIT, initials,
-  linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, ajsGapText,
+  linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, ajsGapText, mergeLeaderEntries,
 } from '../hqLogic'
 import './HQ.css'
 
@@ -66,11 +66,12 @@ export default function HQ({ isManager, onViewProfile, board }) {
   useEffect(() => { fetchLatestLeaderboard('this_month').then(r => setLeader(r.snapshot)) }, [])
   const perfById = useMemo(() => {
     if (!leader) return {}
-    const { byEntry } = linkLeaderboard(leader.entries, attMembers)
+    const entries = mergeLeaderEntries(leader.entries) // one row per person
+    const { byEntry } = linkLeaderboard(entries, attMembers)
     const out = {}
-    for (const e of leader.entries) {
+    for (const e of entries) {
       const id = byEntry[e.serviceResourceId || `${e.firstName} ${e.lastName}`]
-      // Ops can list one person twice (regular + "ttm" row): keep the row with the most jobs.
+      // Two rows that clean to different names can still link to one person: keep the bigger one.
       if (id && (!out[id] || (e.jobCount || 0) > out[id].jobs)) out[id] = leaderRow(e)
     }
     return out

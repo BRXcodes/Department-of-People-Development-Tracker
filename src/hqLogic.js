@@ -230,7 +230,8 @@ export const RES_AJS_STANDARD = 494
 
 // Ops appends role tags to last names: "Heimulittm", "FuentesTTM2". Remove them.
 export function cleanLeaderName(first = '', last = '') {
-  const l = String(last).replace(/ttm\d*$/i, '').trim()
+  // Ops adds "ttm", "TTM2" or a plain number when someone has a second row: "Silva1", "Case2".
+  const l = String(last).replace(/(ttm)?\d*$/i, '').trim()
   return `${String(first).trim()} ${l}`.trim()
 }
 
@@ -452,4 +453,90 @@ export function daysInPeriod(days, periodDate) {
   if (!periodDate) return []
   const month = periodDate.slice(0, 7)
   return (days || []).filter(d => d.day?.slice(0, 7) === month && d.day <= periodDate)
+}
+
+// ---------- one row per person ----------
+// Ops can list one person more than once ("Stormy Silva1" and "Stormy Silva2", or a "ttm" row).
+// Combine rows with the same cleaned name into one entry with summed counts, then rank again.
+const COUNT_METRICS = {
+  // metric -> denominator to use when ops' percentage is 0 (so the base can't be worked out)
+  truckPlus: e => e.residentialJobCount || 0,
+  oneSixthOrLess: e => e.residentialJobCount || 0,
+  googleReviews: e => e.residentialJobCount || 0,
+  npsReturnRate: e => e.residentialJobCount || 0,
+  onsiteCancellations: e => (e.jobCount || 0) + (e.onsiteCancellations?.count || 0),
+}
+const RANKED = ['resAjs', 'nps', 'truckPlus', 'googleReviews', 'npsReturnRate', 'oneSixthOrLess', 'onsiteCancellations']
+const metricValue = (e, m) => (m === 'resAjs' || m === 'nps' ? (typeof e[m] === 'number' ? e[m] : null) : (typeof e[m]?.percentage === 'number' ? e[m].percentage : null))
+
+function combine(rows) {
+  if (rows.length === 1) return rows[0]
+  const main = [...rows].sort((a, b) => (b.jobCount || 0) - (a.jobCount || 0))[0]
+  const sum = f => rows.reduce((t, e) => t + (f(e) || 0), 0)
+  const has = k => rows.some(e => typeof e[k] === 'number')
+  const out = { ...main, mergedFrom: rows.map(e => `${e.firstName} ${e.lastName}`.trim()) }
+  out.jobCount = sum(e => e.jobCount)
+  out.residentialJobCount = sum(e => e.residentialJobCount)
+  for (const k of ['revenue', 'residentialRevenue']) out[k] = has(k) ? sum(e => e[k]) : undefined
+  const wavg = (val, weight) => {
+    const w = rows.reduce((t, e) => t + (val(e) != null ? weight(e) || 0 : 0), 0)
+    return w ? rows.reduce((t, e) => t + (val(e) != null ? val(e) * (weight(e) || 0) : 0), 0) / w : null
+  }
+  out.resAjs = typeof out.residentialRevenue === 'number' && out.residentialJobCount
+    ? out.residentialRevenue / out.residentialJobCount
+    : wavg(e => (typeof e.resAjs === 'number' ? e.resAjs : null), e => e.residentialJobCount)
+  for (const [m, fallback] of Object.entries(COUNT_METRICS)) {
+    let count = 0, base = 0
+    for (const e of rows) {
+      const c = e[m]?.count || 0, pc = e[m]?.percentage
+      count += c
+      base += pc > 0 ? Math.round(c / pc) : fallback(e)
+    }
+    out[m] = { count, percentage: base ? count / base : 0 }
+  }
+  out.npsResponseCount = sum(e => e.npsResponseCount)
+  out.npsPromoterCount = has('npsPromoterCount') ? sum(e => e.npsPromoterCount) : main.npsPromoterCount
+  out.npsDetractorCount = has('npsDetractorCount') ? sum(e => e.npsDetractorCount) : main.npsDetractorCount
+  out.nps = wavg(e => (typeof e.nps === 'number' ? e.nps : null), e => e.npsResponseCount || 0) ?? (typeof main.nps === 'number' ? main.nps : null)
+  out.revenuePerHour = wavg(e => (typeof e.revenuePerHour === 'number' ? e.revenuePerHour : null), e => e.jobCount)
+  return out
+}
+
+// Ranks the same way ops does: each metric's direction (higher or lower is better) is read from
+// ops' own ranks on the original rows, so this follows ops even if its rules change.
+function directions(entries) {
+  const dir = {}
+  for (const m of RANKED) {
+    const pts = entries.map(e => [metricValue(e, m), e.metricRanks?.[m]]).filter(([v, r]) => v != null && r != null)
+    let best = null, worst = null
+    for (const pt of pts) { if (!best || pt[1] < best[1]) best = pt; if (!worst || pt[1] > worst[1]) worst = pt }
+    dir[m] = best && worst && best[0] < worst[0] ? 1 : -1 // 1 = lower is better
+  }
+  return dir
+}
+function rankBy(list, value, dir) {
+  const vals = list.map(value)
+  return vals.map(v => (v == null ? null : 1 + vals.filter(o => o != null && (dir === 1 ? o < v : o > v)).length))
+}
+
+export function mergeLeaderEntries(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return []
+  const groups = new Map()
+  for (const e of entries) {
+    const k = cleanLeaderName(e.firstName, e.lastName).toLowerCase().replace(/\s+/g, ' ')
+    if (!groups.has(k)) groups.set(k, [])
+    groups.get(k).push(e)
+  }
+  if (groups.size === entries.length) return entries // nobody has two rows
+  const merged = [...groups.values()].map(combine)
+  const dir = directions(entries)
+  const ranks = Object.fromEntries(RANKED.map(m => [m, rankBy(merged, e => metricValue(e, m), dir[m])]))
+  // Overall rank: ops ranks by res AJS; people with no residential jobs go last.
+  const overall = rankBy(merged, e => (e.residentialJobCount ? metricValue(e, 'resAjs') : null), dir.resAjs)
+  const lastPlace = Math.max(0, ...overall.filter(Boolean)) + 1
+  return merged.map((e, i) => ({
+    ...e,
+    rank: overall[i] ?? lastPlace,
+    metricRanks: Object.fromEntries(RANKED.filter(m => ranks[m][i] != null).map(m => [m, ranks[m][i]])),
+  }))
 }
