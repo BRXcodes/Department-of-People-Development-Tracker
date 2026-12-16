@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution } from '../hqLogic'
+import { leaderRow, RES_AJS_STANDARD, ajsGapText, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -259,7 +259,9 @@ function PriceChart({ r, routes }) {
       </div>
     )
   }
-  const prices = pricesForRow(routes.index, r)
+  const jobs = pricesForRow(routes.index, r)
+  const prices = jobs.map(j => j.paid) // what the customer was charged, after discounts
+  const disc = discountSummary(jobs)
   if (prices.length === 0) {
     return <div className="lb-pp">{head}<p className="lb-detail-note">No completed residential jobs found on routes for this period.</p></div>
   }
@@ -285,7 +287,17 @@ function PriceChart({ r, routes }) {
           </div>
         ))}
       </div>
-      <p className="lb-pp-note">Clipboard price before discounts. Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $822 is Full, $823 and up is TP (Truck Plus).</p>
+      {disc.known ? (
+        disc.count > 0 ? (
+          <p className="lb-pp-disc">
+            <b>Discounted {disc.count} of {jobs.length} jobs · {fmtMoney(disc.total)} off</b>
+            <span>Biggest: {disc.biggest.map(j => `${fmtMoney(j.list)} → ${fmtMoney(j.paid)}`).join(', ')}</span>
+          </p>
+        ) : <p className="lb-pp-disc none">No discounted jobs this period.</p>
+      ) : (
+        <p className="lb-detail-note">Discounts show after the next sync from ops (Team Manager Sync 1.4). Until then the bars use the clipboard price.</p>
+      )}
+      <p className="lb-pp-note">{disc.known ? 'Price charged after discounts.' : 'Clipboard price before discounts.'} Each job counts in the price point at or below it ($728 counts as 7/8). $748 to $822 is Full, $823 and up is TP (Truck Plus).</p>
     </div>
   )
 }

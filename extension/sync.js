@@ -2,7 +2,7 @@
 // eslint-disable-next-line no-unused-vars
 var TMSync = (function () {
   // Bump when the fields change: the extension then re-pulls everything, history included.
-  const SYNC_VERSION = 3
+  const SYNC_VERSION = 4
   const FIELDS_TO_KEEP = [
     'serviceResourceId', 'firstName', 'lastName', 'title', 'roleCode', 'rank',
     'jobCount', 'residentialJobCount', 'revenue', 'residentialRevenue', 'revenuePerHour', 'resAjs', 'resAjsPercentage',
@@ -63,9 +63,27 @@ var TMSync = (function () {
     for (let d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d >= start; d.setDate(d.getDate() - 1)) out.push(dayStr(d))
     return out
   }
-  // One day of /api/routes -> [{ p, t, rt, s, c: [{ id, n }] }]. Only the clipboard price
-  // (productTotal, before discounts), job type, status and crew. No customer names, phones,
-  // addresses or notes leave the browser.
+  // One day of /api/routes -> [{ p, st, m, t, rt, s, c: [{ id, n }] }]. Only prices, job type,
+  // status and crew. No customer names, phones, addresses or notes leave the browser.
+  //   p  = productTotal (clipboard price before discounts)
+  //   st = subtotal
+  //   m  = other money numbers on the job (discounts, totals), keyed by their ops field name
+  const MONEY_KEY = /discount|total|amount|price|charge|paid|tax|adjust/i
+  const num = v => (v == null || v === '' || typeof v === 'boolean' ? NaN : Number(v))
+  function moneyFields(a) {
+    const out = {}
+    for (const [k, v] of Object.entries(a || {})) {
+      if (k === 'productTotal' || k === 'subtotal' || !MONEY_KEY.test(k)) continue
+      if (isFinite(num(v))) out[k] = num(v)
+      // e.g. discounts: [{ amount: 54 }] -> discounts_sum: 54
+      else if (Array.isArray(v) && /discount|adjust/i.test(k)) {
+        const sum = v.reduce((s, x) => s + (isFinite(num(x?.amount)) ? num(x.amount) : isFinite(num(x?.value)) ? num(x.value) : 0), 0)
+        out[`${k}_sum`] = sum
+        out[`${k}_count`] = v.length
+      }
+    }
+    return out
+  }
   function stripRoutes(json) {
     const routes = Array.isArray(json) ? json : Array.isArray(json?.routes) ? json.routes : Array.isArray(json?.data) ? json.data : []
     const jobs = []
@@ -76,7 +94,8 @@ var TMSync = (function () {
       for (const a of Array.isArray(r?.appointments) ? r.appointments : []) {
         const p = a?.productTotal == null || a.productTotal === '' ? NaN : Number(a.productTotal)
         if (!isFinite(p)) continue
-        jobs.push({ p, t: a.type ?? null, rt: a.rawType ?? null, s: a.status ?? null, c: crew })
+        const st = num(a.subtotal)
+        jobs.push({ p, st: isFinite(st) ? st : null, m: moneyFields(a), t: a.type ?? null, rt: a.rawType ?? null, s: a.status ?? null, c: crew })
       }
     }
     return jobs
