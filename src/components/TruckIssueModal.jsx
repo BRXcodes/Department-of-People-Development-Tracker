@@ -4,8 +4,8 @@ import './Modal.css'
 const PRIORITIES = [
   { value: 'low', label: 'Low', color: '#6B7280' },
   { value: 'medium', label: 'Medium', color: '#D97706' },
-  { value: 'high', label: 'High', color: '#DC2626' },
-  { value: 'urgent', label: 'Urgent', color: '#7C3AED' },
+  { value: 'high', label: 'High', color: '#EA580C' },
+  { value: 'urgent', label: 'Urgent', color: '#E11D48' },
 ]
 
 export default function TruckIssueModal({ members, task, onSave, onClose }) {

@@ -272,7 +272,7 @@
 }
 
 .btn-log:hover {
-  background: var(--blue-mid);
+  background: var(--accent-solid);
   color: white;
   border-color: var(--blue-mid);
 }

@@ -1,0 +1,155 @@
+/* =====================================================================
+   SHARED COMPONENT LOOK: one page header, one stat tile, one empty
+   state, one pill, across every tab. Loaded last.
+   ===================================================================== */
+:root { --accent-solid: #5B5BF7; }
+.dark { --accent-solid: #6366F1; }
+
+/* ---------- Page header (same on every screen) ---------- */
+.page-head,
+.attendance-header-row, .safety-header-row, .shop-header-row, .loco-header-row,
+.scenario-header-row, .slc-header-row, .daily-header, .gauntlet-header {
+  display: flex !important; align-items: flex-end; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; margin-bottom: 24px !important; padding: 0 !important;
+  background: none !important; border: none !important; box-shadow: none !important;
+}
+.page-title,
+.attendance-title, .safety-title, .shop-title, .loco-title, .scenario-title,
+.slc-title, .daily-title, .gauntlet-title, .tt-title {
+  font-family: var(--font-display) !important; font-size: 26px !important; font-weight: 700 !important;
+  letter-spacing: -0.03em !important; line-height: 1.15 !important; color: var(--gray-900) !important;
+  margin: 0 !important;
+}
+.page-sub,
+.attendance-subtitle, .safety-subtitle, .shop-subtitle, .loco-subtitle, .scenario-subtitle,
+.slc-subtitle, .gauntlet-subtitle, .tt-subtitle {
+  font-size: 13.5px !important; color: var(--gray-500) !important; margin-top: 4px !important; font-weight: 500;
+}
+.slc-stale { color: var(--warn-fg); font-weight: 600; }
+.daily-header::before { display: none !important; }
+
+/* ---------- Stat tiles: one style everywhere (left aligned, label under number) ---------- */
+.stats-row, .attendance-stats, .safety-stats, .hq-stats { gap: 14px !important; }
+.stat-card, .att-stat, .saf-stat, .hq-stat, .profile-stat-card {
+  text-align: left !important; align-items: flex-start !important;
+  padding: 18px 20px 16px !important; gap: 4px !important;
+  border-radius: var(--radius) !important; border: 1px solid var(--line) !important;
+  background: var(--surface) !important; box-shadow: var(--shadow-sm) !important;
+  position: relative; overflow: hidden;
+}
+.stat-card:hover, .att-stat:hover, .saf-stat:hover, .hq-stat:hover { transform: translateY(-2px); box-shadow: var(--shadow-md) !important; }
+.stat-value, .att-stat-num, .saf-stat-num, .hq-stat-num, .psc-num {
+  font-size: 30px !important; line-height: 1.05 !important; font-weight: 800 !important;
+}
+.stat-label, .att-stat-label, .saf-stat-label, .hq-stat-label, .psc-label {
+  font-size: 11px !important; font-weight: 700 !important; text-transform: uppercase !important;
+  letter-spacing: 0.08em !important; color: var(--gray-500) !important; margin-top: 2px;
+}
+.att-stat-range, .saf-stat-range, .psc-sub { font-size: 11.5px !important; color: var(--gray-400) !important; }
+.stat-icon { border-radius: 10px !important; margin-bottom: 6px !important; }
+.stat-card:nth-child(3) .stat-icon { background: var(--blue-pale) !important; color: var(--blue-accent) !important; }
+.stat-card::before { background: var(--accent-grad) !important; }
+.stat-card:nth-child(2)::before { background: var(--ok) !important; }
+.stat-card:nth-child(3)::before { background: linear-gradient(90deg, #7C3AED, #A78BFA) !important; }
+
+/* ---------- Empty states ---------- */
+.att-empty, .saf-empty, .hq-empty, .shop-empty, .loco-empty, .scenario-empty, .slc-empty,
+.tt-day-empty, .no-tasks, .profile-empty, .empty-state, .daily-empty {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; padding: 36px 20px !important; margin: 4px 0;
+  border: 1.5px dashed var(--gray-300) !important; border-radius: var(--radius) !important;
+  background: var(--surface-2) !important; color: var(--gray-500) !important;
+  font-size: 14px !important; font-style: normal !important; font-weight: 500;
+}
+.att-empty::before, .saf-empty::before, .hq-empty::before, .shop-empty::before, .loco-empty::before,
+.scenario-empty::before, .slc-empty::before, .tt-day-empty::before, .no-tasks::before, .profile-empty::before {
+  content: ''; width: 40px; height: 40px; border-radius: 12px; margin-bottom: 4px;
+  background: var(--blue-pale) center / 20px no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366F1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E");
+}
+.tt-day-empty, .no-tasks { padding: 22px 16px !important; font-size: 13px !important; }
+.tt-day-empty::before, .no-tasks::before { width: 32px; height: 32px; background-size: 16px; }
+
+/* ---------- Filter pills: one selected style ---------- */
+.shop-pill, .scenario-pill, .loco-pill, .gauntlet-level-btn, .gauntlet-franchise-btn, .slc-day-filter-btn {
+  border-radius: 999px !important; border: 1px solid var(--line) !important;
+  background: var(--surface) !important; color: var(--gray-600) !important;
+  font-weight: 600 !important; transition: all 0.15s ease;
+}
+.shop-pill:hover, .scenario-pill:hover, .loco-pill:hover, .gauntlet-level-btn:hover,
+.gauntlet-franchise-btn:hover, .slc-day-filter-btn:hover { border-color: var(--blue-accent) !important; color: var(--gray-900) !important; }
+.shop-pill.active, .scenario-pill.active, .loco-pill.active, .gauntlet-level-btn.active,
+.gauntlet-franchise-btn.active, .slc-day-filter-btn.active {
+  background: var(--accent-solid) !important; border-color: var(--accent-solid) !important; color: #fff !important;
+  box-shadow: 0 4px 14px -4px rgba(99,102,241,0.7);
+}
+.gauntlet-header-btns { gap: 10px !important; }
+.gauntlet-header-btns > * { height: 36px; }
+
+/* ---------- Cards: size to content, consistent avatars ---------- */
+.members-grid { align-items: start !important; gap: 14px !important; }
+.member-avatar, .tt-avatar, .daily-avatar, .profile-avatar {
+  border-radius: 12px !important;
+  background-image: linear-gradient(135deg, rgba(255,255,255,0.28), rgba(0,0,0,0.18)) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15);
+  font-family: var(--font-display); font-weight: 700;
+}
+.profile-avatar { background-color: var(--accent-solid); }
+
+/* Status label noise: only show it when it's not good standing */
+.att-card-status.green, .saf-card-status.green { display: none; }
+.saf-count-chip.clean { background: var(--surface-2); color: var(--gray-500); border-color: var(--line); }
+
+/* Profile hero: calmer, status shown by the rail not a loud fill */
+.profile-hero { background: var(--surface) !important; border: 1px solid var(--line) !important; box-shadow: var(--shadow-md) !important; position: relative; overflow: hidden; }
+.profile-hero::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--ok); }
+.profile-hero.yellow::before { background: var(--warn); }
+.profile-hero.red::before { background: var(--bad); }
+
+/* Icons inline with text */
+.ico-trophy { vertical-align: -2px; margin-right: 2px; }
+
+/* ---------- Dark-mode readability for pastel blocks ---------- */
+.dark .schedule-entry { background: var(--surface-2) !important; }
+.dark .schedule-entry-name { color: var(--gray-900) !important; }
+.dark .scenario-badge { background: rgba(255,255,255,0.07) !important; color: var(--gray-700) !important; border: 1px solid var(--line); }
+
+/* ---------- Mobile ---------- */
+@media (max-width: 700px) {
+  .hq-stats, .attendance-stats, .safety-stats { grid-template-columns: repeat(2, 1fr) !important; }
+  .hq-stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .page-title, .attendance-title, .safety-title, .shop-title, .loco-title, .scenario-title,
+  .slc-title, .daily-title, .gauntlet-title, .tt-title { font-size: 22px !important; }
+  .modal { max-height: calc(100vh - 32px); overflow-y: auto; }
+}
+
+/* ---------- Trucks: masonry so short cards don't leave holes ---------- */
+.members-grid.trucks-masonry { display: block !important; columns: 340px; column-gap: 14px; }
+.members-grid.trucks-masonry > * { break-inside: avoid; margin-bottom: 14px; display: block; width: 100%; }
+
+/* Priority: severity reads in order Low < Medium < High < Urgent */
+.priority-badge { border-radius: 6px !important; font-weight: 700 !important; letter-spacing: 0.02em; }
+.priority-badge.low    { background: var(--surface-2) !important; color: var(--gray-500) !important; border: 1px solid var(--line) !important; }
+.priority-badge.medium { background: var(--warn-bg) !important; color: var(--warn-fg) !important; border: 1px solid var(--warn-line) !important; }
+.priority-badge.high   { background: var(--hot-bg) !important; color: var(--hot-fg) !important; border: 1px solid var(--hot-line) !important; }
+.priority-badge.urgent { background: var(--bad) !important; color: #fff !important; border: 1px solid var(--bad) !important; box-shadow: 0 0 12px -2px rgba(244,63,94,0.55); }
+
+/* ---------- HQ roster: two columns on wide screens ---------- */
+@media (min-width: 1200px) {
+  .hq-list { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px !important; align-items: start; }
+  .hq-list > .hq-empty { grid-column: 1 / -1; }
+}
+.hq-note { border-style: solid !important; font-size: 12px !important; }
+
+/* LOCO: compact segmented filter instead of full-width blocks */
+.loco-filters { display: inline-flex !important; gap: 4px !important; padding: 3px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.loco-pill { flex: none !important; padding: 7px 18px !important; border: none !important; font-size: 13px !important; }
+.loco-appt.unset { color: var(--gray-400) !important; font-style: normal; font-weight: 500; }
+.loco-card-head { cursor: pointer; }
+.tb-title.solo { border-right: none; }
+
+@media (max-width: 700px) {
+  .hq-toolbar { flex-wrap: wrap; }
+  .hq-search { flex-basis: 100%; }
+}

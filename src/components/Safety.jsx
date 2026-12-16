@@ -220,7 +220,8 @@ export default function Safety({ isManager }) {
                   <span className={`saf-card-status ${color}`}>{getStatusLabel(emp.maxCount)}</span>
                 </div>
                 <div className="saf-card-counts">
-                  {CLIP_TYPES.map(t => {
+                  {emp.maxCount === 0 && <span className="saf-count-chip clean">No clips</span>}
+                  {CLIP_TYPES.filter(t => emp.counts[t.value] > 0).map(t => {
                     const c = emp.counts[t.value]
                     return (
                       <span key={t.value} className={`saf-count-chip ${getStatusColor(c)}`} title={t.label}>

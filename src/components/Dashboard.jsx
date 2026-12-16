@@ -4,7 +4,7 @@ import TruckCard from './TruckCard'
 import DailyCheckin from './DailyCheckin'
 import './Dashboard.css'
 
-export default function Dashboard({ members, tasks, view, selectedDay, onToggle, onEdit, onDelete, onResolve, isManager, isTruckTeam }) {
+export default function Dashboard({ members, tasks, view, selectedDay, onToggle, onEdit, onDelete, onResolve, isManager, isTruckTeam, teamName }) {
   if (!isTruckTeam && view === 'daily') {
     return (
       <DailyCheckin
@@ -27,12 +27,25 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
 
   return (
     <div className="dashboard">
+      <div className="page-head">
+        <div>
+          <h2 className="page-title">{teamName || (isTruckTeam ? 'Truck Maintenance' : 'Tasks')}</h2>
+          <p className="page-sub">
+            {isTruckTeam
+              ? `${tasks.filter(t => !t.resolved_at).length} open issues across ${members.length} trucks`
+              : `Weekly overview · ${members.length} people · ${overallPct}% complete`}
+          </p>
+        </div>
+      </div>
       <div className="stats-row">
         <div className="stat-card">
           <div className="stat-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              {isTruckTeam ? (
+                <><rect x="1" y="6" width="14" height="11" rx="1"/><path d="M15 9h4l3 4v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>
+              ) : (
+                <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>
+              )}
             </svg>
           </div>
           <span className="stat-value">{members.length}</span>
@@ -41,9 +54,11 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
         <div className="stat-card">
           <div className="stat-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
-              <polyline points="10 9 9 9 8 9"/>
+              {isTruckTeam ? (
+                <><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></>
+              ) : (
+                <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>
+              )}
             </svg>
           </div>
           <span className="stat-value">
@@ -54,7 +69,7 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
         <div className="stat-card">
           <div className="stat-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              {isTruckTeam ? <><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><path d="M22 4 12 14l-3-3"/></> : <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>}
             </svg>
           </div>
           <span className="stat-value">
@@ -76,7 +91,7 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
           <p>Click "{isTruckTeam ? 'Trucks' : 'Team'}" in the header to add your first {isTruckTeam ? 'truck' : 'member'}.</p>
         </div>
       ) : isTruckTeam ? (
-        <div className="members-grid">
+        <div className="members-grid trucks-masonry">
           {members.map(member => (
             <TruckCard
               key={member.id}

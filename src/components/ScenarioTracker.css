@@ -58,8 +58,8 @@
 }
 
 .scenario-pill.active {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 
@@ -255,7 +255,7 @@
 
 .scenario-select-btn.selected {
   border-color: var(--blue-mid);
-  background: var(--blue-mid);
+  background: var(--accent-solid);
   color: white;
 }
 
@@ -442,8 +442,8 @@
 }
 
 .schedule-day-btn.selected {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 

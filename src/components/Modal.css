@@ -134,8 +134,8 @@
 }
 
 .day-select-btn.selected {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: white;
 }
 
@@ -165,7 +165,7 @@
 }
 
 .btn-confirm {
-  background: var(--blue-mid);
+  background: var(--accent-solid);
   border: none;
   padding: 9px 22px;
   border-radius: var(--radius-sm);
@@ -252,7 +252,7 @@
 }
 
 .add-member-btn:hover {
-  background: var(--blue-mid);
+  background: var(--accent-solid);
   color: white;
   border-style: solid;
   border-color: var(--blue-mid);
@@ -439,7 +439,7 @@
 }
 
 .cal-day.selected {
-  background: var(--blue-mid);
+  background: var(--accent-solid);
   color: white;
   font-weight: 600;
 }

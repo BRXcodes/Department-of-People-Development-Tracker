@@ -161,7 +161,7 @@ export default function Loco({ isManager }) {
                 >
                   <div className="loco-card-head-main">
                     <span className="loco-account">{opp.account_name}</span>
-                    <span className="loco-appt">{formatAppt(opp.appointment_at)}</span>
+                    <span className={`loco-appt ${opp.appointment_at ? '' : 'unset'}`}>{formatAppt(opp.appointment_at)}</span>
                     {opp.op_id && <span className="loco-opid">OP {opp.op_id}</span>}
                   </div>
                   <span className={`loco-status-badge status-${opp.status}`}>{statusLabel(opp.status)}</span>

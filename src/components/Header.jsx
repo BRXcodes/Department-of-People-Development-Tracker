@@ -121,296 +121,167 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     }
   }
 
+  const ICONS = {
+    people: <><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></>,
+    tasks: <><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></>,
+    fleet: <><rect x="1" y="6" width="14" height="11" rx="1"/><path d="M15 9h4l3 4v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>,
+    commercial: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></>,
+    planning: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
+    engine: <><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></>,
+  }
+  const Icon = ({ name, size = 18 }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
+  )
+  const LockIcon = () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+    </svg>
+  )
+  const activeTeam = teams.find(t => t.id === activeTeamId)
+  const isOps = !!activeTeam?.name.toLowerCase().includes('operation')
+  const pageTitle = sections.find(x => x.key === section)?.label || ''
+  const nav = fn => () => { fn(); setMenuOpen(false) }
+
+  // Board actions shown in the top bar (desktop) and the drawer (mobile)
+  const boardActions = !onBoard ? null : isTruckTeam ? (
+    <>
+      {isManager && <button className="btn btn-ghost" onClick={nav(onOpenMembers)}>Trucks</button>}
+      <button className="btn btn-primary" onClick={nav(onOpenAssign)}>+ Log Issue</button>
+    </>
+  ) : isManager ? (
+    <>
+      <button className="btn btn-ghost" onClick={nav(onOpenMembers)}>Team</button>
+      <button className="btn btn-ghost" onClick={nav(handleResetClick)}>New Week</button>
+      <button className="btn btn-primary" onClick={nav(onOpenAssign)}>+ Assign Task</button>
+    </>
+  ) : null
+
   return (
   <>
-    <header className="header">
-      <div className="header-inner">
-        <div className="header-top">
-          <div className="header-brand">
-            <div className="brand-icon">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                <circle cx="9" cy="7" r="4"/>
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
-            </div>
-            <div className="brand-text">
-              <h1 className="brand-title">People Development</h1>
-            </div>
-          </div>
+    <aside className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
+      <div className="sb-brand">
+        <div className="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </div>
+        <div className="sb-brand-text">
+          <span className="sb-brand-title">People Development</span>
+          <span className="sb-brand-sub">1-800-GOT-JUNK</span>
+        </div>
+      </div>
 
-          <div className="header-actions">
-            {!onBoard ? (
-              isManager ? (
-                <button className="btn btn-ghost btn-icon" onClick={onLogout} title="Lock manager">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                  </svg>
-                </button>
-              ) : (
-                <button className="btn btn-ghost btn-icon" onClick={() => setLoginModal(true)} title="Manager login">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                  </svg>
-                  <span>Manager</span>
-                </button>
-              )
-            ) : isTruckTeam ? (
-              <>
-                {isManager && (
-                  <>
-                    <button className="btn btn-ghost" onClick={onOpenMembers}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                      </svg>
-                      Trucks
-                    </button>
-                  </>
-                )}
-                <button className="btn btn-primary" onClick={onOpenAssign}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                  </svg>
-                  Log Issue
-                </button>
-                {isManager ? (
-                  <button className="btn btn-ghost btn-icon" onClick={onLogout} title="Lock manager">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                    </svg>
-                  </button>
-                ) : (
-                  <button className="btn btn-ghost btn-icon" onClick={() => setLoginModal(true)} title="Manager login">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                    </svg>
-                    <span>Manager</span>
-                  </button>
-                )}
-              </>
-            ) : isManager ? (
-              <>
-                <button className="btn btn-ghost" onClick={onOpenMembers}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                  </svg>
-                  Team
-                </button>
-                <button className="btn btn-ghost" onClick={handleResetClick}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
-                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-                  </svg>
-                  New Week
-                </button>
-                <button className="btn btn-primary" onClick={onOpenAssign}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                  </svg>
-                  Assign Task
-                </button>
-                <button className="btn btn-ghost btn-icon" onClick={onLogout} title="Lock manager">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                  </svg>
-                </button>
-              </>
-            ) : (
-              <button className="btn btn-ghost btn-icon" onClick={() => setLoginModal(true)} title="Manager login">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                </svg>
-                <span>Manager</span>
-              </button>
-            )}
-          </div>
+      {isManager && (
+        <button className="sb-search" onClick={nav(onOpenPalette)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Search</span>
+          <kbd>⌘K</kbd>
+        </button>
+      )}
 
-          {isManager && (
-            <button className="btn btn-ghost btn-icon" onClick={onOpenPalette} title="Search people and tabs (Ctrl/Cmd+K)" aria-label="Search">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
+      <nav className="sb-nav section-tabs">
+        {sections.map(sec => (
+          <div key={sec.key} className={`team-tab sb-item ${section === sec.key ? 'active' : ''}`}>
+            <button className="team-tab-btn sb-item-btn" onClick={nav(() => goSection(sec.key))} aria-current={section === sec.key ? 'page' : undefined}>
+              <Icon name={sec.key} />
+              <span>{sec.label}</span>
             </button>
+          </div>
+        ))}
+      </nav>
+
+      {boardActions && <div className="sb-board mobile-only">{boardActions}</div>}
+
+      <div className="sb-footer">
+        <button className="sb-foot-btn" onClick={onToggleTheme} aria-label="Toggle dark mode">
+          {theme === 'dark' ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           )}
-          <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-            </svg>
-          </button>
-
-          <button className="btn btn-ghost btn-icon" onClick={onToggleTheme} title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-label="Toggle dark mode">
-            {theme === 'dark' ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-              </svg>
-            ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-              </svg>
-            )}
-          </button>
-
-          <button className="hamburger" onClick={() => setMenuOpen(m => !m)} aria-label="Menu">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
-            </svg>
-          </button>
-        </div>
-
-        {menuOpen && (
-          <div className="mobile-menu">
-            {!onBoard ? (
-              isManager ? (
-                <button className="btn btn-ghost" onClick={() => { onLogout(); setMenuOpen(false) }}>Lock Manager</button>
-              ) : (
-                <button className="btn btn-ghost" onClick={() => { setLoginModal(true); setMenuOpen(false) }}>Manager Login</button>
-              )
-            ) : isTruckTeam ? (
-              <>
-                {isManager && (
-                  <button className="btn btn-ghost" onClick={() => { onOpenMembers(); setMenuOpen(false) }}>Trucks</button>
-                )}
-                <button className="btn btn-primary" onClick={() => { onOpenAssign(); setMenuOpen(false) }}>+ Log Issue</button>
-                {isManager ? (
-                  <button className="btn btn-ghost" onClick={() => { onLogout(); setMenuOpen(false) }}>Lock Manager</button>
-                ) : (
-                  <button className="btn btn-ghost" onClick={() => { setLoginModal(true); setMenuOpen(false) }}>Manager Login</button>
-                )}
-              </>
-            ) : isManager ? (
-              <>
-                <button className="btn btn-ghost" onClick={() => { onOpenMembers(); setMenuOpen(false) }}>Team</button>
-                <button className="btn btn-ghost" onClick={handleResetClick}>New Week</button>
-                <button className="btn btn-primary" onClick={() => { onOpenAssign(); setMenuOpen(false) }}>+ Assign Task</button>
-                <button className="btn btn-ghost" onClick={() => { onLogout(); setMenuOpen(false) }}>Lock Manager</button>
-              </>
-            ) : (
-              <button className="btn btn-ghost" onClick={() => { setLoginModal(true); setMenuOpen(false) }}>Manager Login</button>
-            )}
-          </div>
-        )}
-
-        <nav className="team-tabs section-tabs" aria-label="Sections">
-          {sections.map(sec => (
-            <div key={sec.key} className={`team-tab ${section === sec.key ? 'active' : ''}`}>
-              <button className="team-tab-btn" onClick={() => goSection(sec.key)}>{sec.label}</button>
-            </div>
-          ))}
-        </nav>
-
-        {subTabs.length > 0 && (
-          <div className="sub-tabs" role="tablist">
-            {subTabs.map(t => (
-              <div key={t.key} className={`sub-tab ${t.active ? 'active' : ''}`}>
-                {renamingTeamId && renamingTeamId === t.teamId ? (
-                  <form onSubmit={handleRename} className="team-rename-form">
-                    <input className="team-rename-input" value={renameValue} onChange={e => setRenameValue(e.target.value)} autoFocus onBlur={handleRename} />
-                  </form>
-                ) : (
-                  <>
-                    <button className="sub-tab-btn" role="tab" aria-selected={t.active} onClick={t.go}>{t.label}</button>
-                    {t.renamable && isManager && t.active && (
-                      <button className="team-tab-rename" onClick={() => startRename(teams.find(x => x.id === t.teamId))} title="Rename team">
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                        </svg>
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            ))}
-            {section === 'tasks' && isManager && (
-              <button className="team-tab-add" onClick={() => setAddTeamModal(true)} title="Add team">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                </svg>
-                New Team
-              </button>
-            )}
-          </div>
-        )}
-
-        {isManager && section === 'tasks' && (
-        <div className="view-toggle">
-          <button className={`toggle-btn ${view === 'dashboard' ? 'active' : ''}`} onClick={() => setView('dashboard')}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
-              <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
-            </svg>
-            Weekly Overview
-          </button>
-          <button className={`toggle-btn ${view === 'daily' ? 'active' : ''}`} onClick={() => setView('daily')}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-            </svg>
-            Daily Check-in
-          </button>
-          {(() => {
-            const activeTeam = teams.find(t => t.id === activeTeamId)
-            if (activeTeam && activeTeam.name.toLowerCase().includes('operation')) {
-              return (
-                <button className={`toggle-btn ${view === 'gauntlet' ? 'active' : ''}`} onClick={() => setView('gauntlet')}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
-                  </svg>
-                  Gauntlet
-                </button>
-              )
-            }
-            return null
-          })()}
-        </div>
-        )}
-
-        {!isManager && section === 'tasks' && (() => {
-          const activeTeam = teams.find(t => t.id === activeTeamId)
-          if (!activeTeam || !activeTeam.name.toLowerCase().includes('operation')) return null
-          return (
-            <div className="view-toggle">
-              <button className={`toggle-btn ${view !== 'gauntlet' ? 'active' : ''}`} onClick={() => setView('dashboard')}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-                </svg>
-                Today &amp; Tomorrow
-              </button>
-              <button className={`toggle-btn ${view === 'gauntlet' ? 'active' : ''}`} onClick={() => setView('gauntlet')}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
-                </svg>
-                Gauntlet
-              </button>
-            </div>
-          )
-        })()}
-
-        {isManager && !isTruckTeam && view === 'daily' && (
-          <div className="day-picker">
-            {Array.from({ length: 7 }, (_, i) => {
-              const today = new Date()
-              const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)
-              const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-              const dayAbbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]
-              return (
-                <button key={dateStr} className={`day-btn ${selectedDay === dateStr ? 'active' : ''}`} onClick={() => setSelectedDay(dateStr)}>
-                  {dayAbbr} {d.getDate()}
-                </button>
-              )
-            })}
-          </div>
+          <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+        </button>
+        {isManager ? (
+          <button className="sb-foot-btn" onClick={nav(onLogout)}><LockIcon /><span>Lock manager</span></button>
+        ) : (
+          <button className="sb-foot-btn" onClick={nav(() => setLoginModal(true))}><LockIcon /><span>Manager login</span></button>
         )}
       </div>
+    </aside>
+    {menuOpen && <div className="sb-scrim" onClick={() => setMenuOpen(false)} />}
+
+    <header className="header topbar">
+      <div className="tb-row">
+        <button className="hamburger" onClick={() => setMenuOpen(m => !m)} aria-label="Open menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <span className={`tb-title ${subTabs.length ? '' : 'solo'}`}>{pageTitle}</span>
+
+        <div className="sub-tabs" role="tablist">
+          {subTabs.map(t => (
+            <div key={t.key} className={`sub-tab ${t.active ? 'active' : ''}`}>
+              {renamingTeamId && renamingTeamId === t.teamId ? (
+                <form onSubmit={handleRename} className="team-rename-form">
+                  <input className="team-rename-input" value={renameValue} onChange={e => setRenameValue(e.target.value)} autoFocus onBlur={handleRename} />
+                </form>
+              ) : (
+                <>
+                  <button className="sub-tab-btn" role="tab" aria-selected={t.active} onClick={t.go}>{t.label}</button>
+                  {t.renamable && isManager && t.active && (
+                    <button className="team-tab-rename" onClick={() => startRename(teams.find(x => x.id === t.teamId))} title="Rename team" aria-label="Rename team">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                      </svg>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ))}
+          {section === 'tasks' && isManager && (
+            <button className="team-tab-add" onClick={() => setAddTeamModal(true)} title="Add team">+ New Team</button>
+          )}
+        </div>
+
+        <div className="tb-actions">
+          {boardActions && <div className="tb-board desktop-only">{boardActions}</div>}
+          <button className="btn btn-ghost btn-icon" onClick={onOpenNotify} title="Reminders" aria-label="Reminders">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </button>
+        </div>
+      </div>
+
+      {section === 'tasks' && (isManager || isOps) && (
+        <div className="tb-row tb-row2">
+          <div className="view-toggle seg">
+            {isManager ? (
+              <>
+                <button className={`toggle-btn ${view === 'dashboard' ? 'active' : ''}`} onClick={() => setView('dashboard')}>Weekly Overview</button>
+                <button className={`toggle-btn ${view === 'daily' ? 'active' : ''}`} onClick={() => setView('daily')}>Daily Check-in</button>
+              </>
+            ) : (
+              <button className={`toggle-btn ${view !== 'gauntlet' ? 'active' : ''}`} onClick={() => setView('dashboard')}>Today &amp; Tomorrow</button>
+            )}
+            {isOps && <button className={`toggle-btn ${view === 'gauntlet' ? 'active' : ''}`} onClick={() => setView('gauntlet')}>Gauntlet</button>}
+          </div>
+          {isManager && view === 'daily' && (
+            <div className="day-picker">
+              {Array.from({ length: 7 }, (_, i) => {
+                const today = new Date()
+                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+                const dayAbbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]
+                return (
+                  <button key={dateStr} className={`day-btn ${selectedDay === dateStr ? 'active' : ''}`} onClick={() => setSelectedDay(dateStr)}>
+                    {dayAbbr} {d.getDate()}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </header>
 
     {confirmReset && (

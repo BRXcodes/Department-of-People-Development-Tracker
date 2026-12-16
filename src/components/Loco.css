@@ -64,8 +64,8 @@
 }
 
 .loco-pill.active {
-  background: var(--blue-mid);
-  border-color: var(--blue-mid);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: #fff;
 }
 
@@ -287,7 +287,7 @@
   touch-action: manipulation;
 }
 
-.loco-status-choice.selected.status-scheduled { background: var(--blue-mid); border-color: var(--blue-mid); color: #fff; }
+.loco-status-choice.selected.status-scheduled { background: var(--accent-solid); border-color: var(--blue-mid); color: #fff; }
 .loco-status-choice.selected.status-visited { background: var(--ok); border-color: var(--ok); color: #fff; }
 .loco-status-choice.selected.status-not_home { background: var(--warn); border-color: var(--warn); color: #fff; }
 .loco-status-choice.selected.status-rescheduled { background: #8B5CF6; border-color: #8B5CF6; color: #fff; }

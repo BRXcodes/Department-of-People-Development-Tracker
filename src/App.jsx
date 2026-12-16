@@ -407,6 +407,7 @@ export default function App() {
             onResolve={resolveIssue}
             isManager={isManager}
             isTruckTeam={isTruckTeam}
+            teamName={activeTeam?.name}
           />
         )}
       </main>

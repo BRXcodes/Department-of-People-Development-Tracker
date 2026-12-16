@@ -218,7 +218,7 @@ export default function Attendance({ isManager }) {
                   <span className={`att-card-status ${color}`}>{getStatusLabel(emp.points)}</span>
                 </div>
                 <div className="att-card-points">
-                  <span className={`att-points-badge ${color}`}>{emp.points} pts</span>
+                  <span className={`att-points-badge ${color}`}>{emp.points} {emp.points === 1 ? 'pt' : 'pts'}</span>
                 </div>
                 <div className="att-card-actions">
                   {isManager && (

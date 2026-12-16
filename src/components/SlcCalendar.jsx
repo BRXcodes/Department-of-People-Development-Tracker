@@ -126,7 +126,14 @@ export default function SlcCalendar({ isManager }) {
       <div className="slc-header-row">
         <div>
           <h2 className="slc-title">SLC Calendar</h2>
-          {weekStart && <p className="slc-subtitle">Week of {new Date(weekStart + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</p>}
+          {weekStart && (
+            <p className="slc-subtitle">
+              Week of {new Date(weekStart + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+              {(Date.now() - new Date(weekStart + 'T00:00:00')) / 86400000 >= 7 && (
+                <span className="slc-stale"> · Not this week's schedule. Import the latest.</span>
+              )}
+            </p>
+          )}
         </div>
         {isManager && (
         <button className="btn btn-primary" onClick={() => setImportModal(true)}>
@@ -148,14 +155,15 @@ export default function SlcCalendar({ isManager }) {
               const scenario = schedule.filter(s => s.shifts[dayIdx] === '6:30 Scenario').map(s => s.name)
               const today = new Date()
               const todayDay = today.getDay()
-              const isToday = (todayDay === 0 ? 6 : todayDay - 1) === dayIdx
-              // Calculate actual date for this day column
+              // Without a week date we can only match the weekday; with one, match the real date.
+              let isToday = !weekStart && (todayDay === 0 ? 6 : todayDay - 1) === dayIdx
               let dateLabel = day.slice(0, 3)
               if (weekStart) {
                 const ws = new Date(weekStart + 'T00:00:00')
                 const d = new Date(ws)
                 d.setDate(ws.getDate() + dayIdx)
                 dateLabel = `${day.slice(0, 3)} ${d.getDate()}`
+                isToday = d.toDateString() === today.toDateString()
               }
               return (
                 <div key={day} className={`slc-summary-day ${isToday ? 'today' : ''}`}>

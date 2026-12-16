@@ -245,7 +245,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
         <div className="profile-hero-scores">
           <div className={`profile-score-pill ${ac}`}>Att: {attPts}pts</div>
           <div className={`profile-score-pill ${sc}`}>Safety: {safetyMax}/3</div>
-          <div className={`profile-score-pill win`}>🏆 {wins.length}</div>
+          <div className={`profile-score-pill win`}><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> {wins.length}</div>
         </div>
         <div className="profile-hero-btns">
           <button className="profile-edit-btn" onClick={() => window.print()}>Print report</button>
@@ -489,13 +489,13 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
         {activeTab === 'wins' && (
           <div className="profile-wins">
             {isManager && (
-              <button className="profile-add-btn" onClick={() => setWinModal(true)}>🏆 Log Win</button>
+              <button className="profile-add-btn" onClick={() => setWinModal(true)}><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> Log Win</button>
             )}
             {wins.length === 0 ? (
               <p className="profile-empty">No wins logged yet. Be the first to recognize them.</p>
             ) : wins.map(w => (
               <div key={w.id} className="profile-win-item">
-                <span className="pwi-title">🏆 {w.title}</span>
+                <span className="pwi-title"><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> {w.title}</span>
                 <span className="pwi-date">{formatDate(w.date)}</span>
                 {w.note && <p className="pwi-note">{w.note}</p>}
               </div>
@@ -564,7 +564,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
         <div className="modal-overlay" onClick={() => setWinModal(false)}>
           <div className="modal" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>Log a Win 🏆</h2>
+              <h2>Log a Win</h2>
               <button className="modal-close" onClick={() => setWinModal(false)}>✕</button>
             </div>
             <form onSubmit={saveWin}>

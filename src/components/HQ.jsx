@@ -414,7 +414,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
                 key={e.id}
                 name={e.name}
                 detail={`${e.streak} days clean, no win logged in 30d`}
-                actions={isManager && <button className="hq-mini ok" onClick={() => openWin(e, `${e.streak} days incident-free`)}>🏆 Recognize</button>}
+                actions={isManager && <button className="hq-mini ok" onClick={() => openWin(e, `${e.streak} days incident-free`)}><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> Recognize</button>}
                 onOpen={() => onViewProfile(e.id)}
               />
             )} />
@@ -477,7 +477,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
                     ))}
                     {emp.patterns.length > 0 && <span className="hq-tag orange">Pattern</span>}
                     {emp.openCoaching.length > 0 && <span className="hq-tag blue">{emp.openCoaching.length} open</span>}
-                    {emp.myWins.length > 0 && <span className="hq-tag win">🏆 {emp.myWins.length}</span>}
+                    {emp.myWins.length > 0 && <span className="hq-tag win"><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> {emp.myWins.length}</span>}
                   </div>
                 </div>
                 <div className="hq-card-spark" title="Incidents per month, last 6 months">
@@ -504,7 +504,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
                         <button className="hq-mini" onClick={() => openQuick(emp, 'attendance')}>+ Attendance</button>
                         <button className="hq-mini" onClick={() => openQuick(emp, 'safety')}>+ Unsafe clip</button>
                         <button className="hq-mini" onClick={() => openCoach(emp)}>+ 1-on-1</button>
-                        <button className="hq-mini ok" onClick={() => openWin(emp)}>🏆 Win</button>
+                        <button className="hq-mini ok" onClick={() => openWin(emp)}><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> Win</button>
                       </>
                     )}
                     <button className="hq-mini primary" onClick={() => onViewProfile(emp.id)}>Full profile →</button>
@@ -543,7 +543,7 @@ export default function HQ({ isManager, onViewProfile, board }) {
                       <span className="hq-detail-label">Recent wins</span>
                       {emp.myWins.slice(0, 3).map(w => (
                         <div key={w.id} className="hq-win-item">
-                          <span className="hq-win-title">🏆 {w.title}</span>
+                          <span className="hq-win-title"><svg className="ico-trophy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg> {w.title}</span>
                           <span className="hq-win-date">{w.date}</span>
                         </div>
                       ))}
