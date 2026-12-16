@@ -42,9 +42,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const section = locked ? (view === 'leaderboard' ? 'leaderboard' : 'eod') :
     ['hq', 'attendance', 'leaderboard'].includes(view) ? 'people'
     : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
-    : view === 'loco' ? 'commercial'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
-    : view === 'slc' || view === 'dayplan' ? 'planning'
+    : ['slc', 'dayplan', 'loco'].includes(view) ? 'planning'
     : view === 'engine' ? 'engine'
     : isTruckTeam ? 'fleet'
     : 'tasks'
@@ -57,7 +56,6 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
     { key: 'fleet', label: 'Fleet' },
-    { key: 'commercial', label: 'Commercial' },
     { key: 'planning', label: 'Planning' },
     ...(isEngine ? [{ key: 'engine', label: 'The SLC Engine' }] : []),
   ]
@@ -83,7 +81,6 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     if (key === 'fleet') {
       if (truckTeam) { onSelectTeam(truckTeam.id); setView('dashboard') } else setView('shop')
     }
-    if (key === 'commercial') setView('loco')
     if (key === 'planning') setView('dayplan')
     if (key === 'pd') setView('pd')
     if (key === 'engine') setView('engine')
@@ -105,13 +102,11 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
       { key: 'safety', label: 'Safety', active: view === 'safety', go: () => setView('safety') },
     ]
-    : section === 'pd' ? [
-      { key: 'pd', label: 'Planner', active: view === 'pd', go: () => setView('pd') },
-      { key: 'scenarios', label: 'Scenarios', active: view === 'scenarios', go: () => setView('scenarios') },
-    ]
+    : section === 'pd' ? []
     : section === 'planning' ? [
       { key: 'dayplan', label: 'Day Planner', active: view === 'dayplan', go: () => setView('dayplan') },
       { key: 'slc', label: 'SLC Calendar', active: view === 'slc', go: () => setView('slc') },
+      { key: 'loco', label: 'Commercial', active: view === 'loco', go: () => setView('loco') },
     ]
     : []
 
@@ -155,7 +150,6 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     people: <><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></>,
     tasks: <><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></>,
     fleet: <><rect x="1" y="6" width="14" height="11" rx="1"/><path d="M15 9h4l3 4v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></>,
-    commercial: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></>,
     planning: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></>,
     engine: <><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></>,
     pd: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></>,

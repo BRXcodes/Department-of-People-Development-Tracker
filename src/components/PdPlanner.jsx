@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan, loadWeekDayPlans, discardWeek } from '../pdData'
+import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan, loadWeekDayPlans, discardWeek, removeScheduled } from '../pdData'
 import {
   buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates, dayStr,
   DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY, NO_PLAN_DAYS, weekPlanItems,
@@ -36,6 +36,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
   const [notice, setNotice] = useState(null)
   const [editingDays, setEditingDays] = useState(null)
   const [openFlags, setOpenFlags] = useState(() => new Set()) // rows showing every flag on phones
+  const [addFor, setAddFor] = useState(null)       // { idx, kind, traineeId, pdId } while adding one by hand
   const [discard, setDiscard] = useState(null)      // { items } while confirming, { busy } while removing
 
   // Load now, and again whenever this tab comes back into view (e.g. after the extension syncs from ops in another tab).
@@ -117,6 +118,42 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     } finally { setSaving(false) }
   }
 
+  // ---------- add or remove one scheduled item by hand ----------
+  const KINDS = [...SCENARIO_LADDER, 'BTL 3.3', 'Raffle BTL', 'Morning Meeting']
+  function openAdd(idx) {
+    const pd = data.roster.filter(r => r.active !== false && !(r.daysOff || []).includes(idx))[0]
+    setAddFor({ idx, kind: '2', traineeId: '', pdId: pd?.id || '' })
+  }
+  async function saveAdd() {
+    const { idx, kind, traineeId, pdId } = addFor
+    const pd = model.roster.find(r => r.id === pdId)
+    if (!pd || (kind !== 'Morning Meeting' && !traineeId)) return
+    if (!pdTeam) { setNotice({ bad: true, text: `No "${PD_TEAM}" team found on the Tasks boards.` }); return }
+    const date = dates[idx]
+    const trainee = model.focus.find(f => f.attId === traineeId) || { attId: traineeId, name: model.nameOf(traineeId) || '', redFlags: [], issues: [] }
+    const one = kind === 'Morning Meeting' ? { scenarios: [], meetings: [{ pd, date }] } : { scenarios: [{ trainee, pd, scenario: kind, date }], meetings: [] }
+    setSaving(true)
+    try {
+      const res = await approvePlan(one, { pdTeamId: pdTeam.id, boardIdFor: model.boardIdFor, nameOf: model.nameOf })
+      if (res.newMembers.length) setMembers(prev => [...prev, ...res.newMembers])
+      setTasks(prev => [...prev, ...res.newTasks.map(t => ({ ...t, memberId: t.member_id, completions: {} }))])
+      setData(d => ({ ...d, schedule: [...d.schedule, ...res.newSchedule] }))
+      setNotice({ text: `Added ${label(kind)}${kind === 'Morning Meeting' ? ` led by ${pd.name.split(' ')[0]}` : ` for ${trainee.name} with ${pd.name.split(' ')[0]}`} on ${fmtDay(date)}. It's on ${pd.name.split(' ')[0]}'s board.` })
+      setAddFor(null)
+    } catch (e) { setNotice({ bad: true, text: `Couldn't add it: ${e.message}` }) } finally { setSaving(false) }
+  }
+  async function removeOne(e) {
+    const who = model.nameOf(e.member_id) || 'them'
+    if (!window.confirm(`Remove ${label(e.scenario)} ${e.scenario === 'Morning Meeting' ? `led by ${who}` : `for ${who}`} on ${fmtDay(e.date)}?`)) return
+    // Its task on the PD board: same person's card, that day only, matching name.
+    const taskIds = tasks.filter(t => [e.assignee_id, e.assignee2_id].includes(t.memberId) && (t.days || []).length === 1 && t.days[0] === e.date
+      && (e.scenario === 'Morning Meeting' ? /^Morning Meeting/.test(t.name) : t.name.startsWith(label(e.scenario)) && t.name.includes(who))).map(t => t.id)
+    try {
+      await removeScheduled(e, taskIds)
+      setTasks(prev => prev.filter(t => !taskIds.includes(t.id)))
+      setData(d => ({ ...d, schedule: d.schedule.filter(s => s.id !== e.id) }))
+    } catch (err) { setNotice({ bad: true, text: `Couldn't remove it: ${err.message}` }) }
+  }
   // ---------- discard the week everywhere ----------
   async function askDiscard() {
     setNotice(null)
@@ -280,7 +317,10 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                 </div>
                 {ex.map(e => (
                   <div key={e.id} className={`pd-slot existing ${e.scenario === 'Morning Meeting' ? 'mm' : ''}`}>
-                    <span className="pd-slot-kind">{label(e.scenario)}</span>
+                    <div className="pd-slot-top">
+                      <span className="pd-slot-kind">{label(e.scenario)}</span>
+                      {isManager && <button className="pd-x" onClick={() => removeOne(e)} aria-label={`Remove ${label(e.scenario)}`}><FIcon name="x" size={13} /></button>}
+                    </div>
                     <span className="pd-slot-who">{e.scenario === 'Morning Meeting' ? 'Led by ' : ''}{model.nameOf(e.member_id) || '—'}</span>
                     {e.pdRosterId && e.scenario !== 'Morning Meeting' && <span className="pd-slot-pd">with {pdOf(e.pdRosterId)?.name.split(' ')[0]}</span>}
                   </div>
@@ -316,7 +356,9 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                     <span className="pd-slot-who">Led by {m.pd.name.split(' ')[0]}</span>
                   </div>
                 ))}
+                {idx === 4 && <div className="pd-slot raffle"><span className="pd-slot-kind">Raffle BTL</span><span className="pd-slot-who">Every Friday</span></div>}
                 {!past && off.length > 0 && <span className="pd-off">Off: {off.join(', ')}</span>}
+                {isManager && !past && <button className="pd-add" onClick={() => openAdd(idx)}>+ Add</button>}
               </div>
             )
           })}
@@ -353,6 +395,40 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
           </ol>
         )}
       </section>
+      {addFor && (
+        <div className="modal-overlay" onClick={() => !saving && setAddFor(null)}>
+          <div className="modal" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Add to {fmtDay(dates[addFor.idx])}</h2>
+              <button className="modal-close" onClick={() => setAddFor(null)}>✕</button>
+            </div>
+            <div className="modal-body pd-add-form">
+              <label className="field-label">What</label>
+              <select className="field-input" value={addFor.kind} onChange={e => setAddFor(a => ({ ...a, kind: e.target.value }))}>
+                {KINDS.map(k => <option key={k} value={k}>{label(k)}</option>)}
+              </select>
+              {addFor.kind !== 'Morning Meeting' && (
+                <>
+                  <label className="field-label">Who</label>
+                  <select className="field-input" value={addFor.traineeId} onChange={e => setAddFor(a => ({ ...a, traineeId: e.target.value }))}>
+                    <option value="">Pick someone</option>
+                    {focus.filter(f => !roster.some(r => r.attId === f.attId)).map(f => <option key={f.attId} value={f.attId}>{f.tier === 0 ? '🚩 ' : ''}{f.name}</option>)}
+                    {data.attMembers.filter(a => !focus.some(f => f.attId === a.id)).sort((a, b) => a.name.localeCompare(b.name)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                </>
+              )}
+              <label className="field-label">{addFor.kind === 'Morning Meeting' ? 'Led by' : 'Run by'}</label>
+              <select className="field-input" value={addFor.pdId} onChange={e => setAddFor(a => ({ ...a, pdId: e.target.value }))}>
+                {roster.map(r => <option key={r.id} value={r.id}>{r.name}{r.daysOff.includes(addFor.idx) ? ' (day off)' : ''}</option>)}
+              </select>
+            </div>
+            <div className="modal-footer">
+              <button className="btn-cancel" onClick={() => setAddFor(null)} disabled={saving}>Cancel</button>
+              <button className="btn-confirm" onClick={saveAdd} disabled={saving || !addFor.pdId || (addFor.kind !== 'Morning Meeting' && !addFor.traineeId)}>{saving ? 'Adding...' : 'Add'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {discard && (
         <div className="modal-overlay" onClick={() => !discard.busy && setDiscard(null)}>
           <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>

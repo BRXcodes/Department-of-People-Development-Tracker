@@ -103,3 +103,8 @@
   .pd-more { display: inline-block; }
   .pd-chip { font-size: 12px; }
 }
+.pd-add { margin-top: auto; align-self: stretch; min-height: 36px; border-radius: 9px; border: 1px dashed var(--gray-300); background: none; color: var(--blue-mid); font-weight: 700; font-size: 12.5px; }
+.pd-add:hover { border-color: var(--blue-accent); background: var(--blue-pale); }
+.pd-slot.raffle { background: rgba(249,115,22,0.10); border-color: rgba(249,115,22,0.35); }
+.pd-add-form { display: flex; flex-direction: column; gap: 6px; }
+.pd-add-form .field-label { margin-top: 6px; }
