@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   pickSlcWeek, workingPeople, offCount, makeMatcher, dayDuties, placedKeys, placePerson, benchPerson, swapPeople,
   replaceSeat, routeOf, planWarnings, shareText, teamNames, addTeam, removeTeam, setTeam, newTeam,
-  addDays, dayStr, weekdayName, shortDay, mondayOf, firstName, titleCase, ROLE_LABEL, ZONES,
+  addDays, dayStr, weekdayName, shortDay, mondayOf, firstName, titleCase, ROLE_LABEL, ZONES, seniorKeys,
 } from '../dayPlanLogic'
 import { loadDay, boardNameResolver, savePlan } from '../dayPlanData'
 import FIcon from './FleetIcons'
@@ -46,8 +46,10 @@ export default function DayPlanner({ teams, members }) {
   const model = useMemo(() => {
     if (!data) return null
     const slc = pickSlcWeek(data.slc ? [data.slc] : [], date)
-    const people = workingPeople(slc, date)
-    const match = makeMatcher(people)
+    const working = workingPeople(slc, date)
+    const match = makeMatcher(working)
+    const seniors = seniorKeys(match)
+    const people = working.map(p => ({ ...p, senior: seniors.has(p.key) }))
     const resolveAtt = id => data.attMembers.find(a => a.id === id)?.name || null
     const duties = dayDuties(data.schedule, { resolveAtt, resolveBoard: boardNameResolver(data.roster, pdBoard), match })
     return { slc, people, duties, byKey: Object.fromEntries(people.map(p => [p.key, p])), off: offCount(slc, date) }
@@ -269,6 +271,7 @@ function Person({ p, name, tags }) {
       <span className="dp-name">{name}</span>
       <span className="dp-tags">
         {(tags || []).map((t, i) => <em key={i} className={`dp-duty d-${t.kind}`}>{dutyText(t)}</em>)}
+        {p?.senior && <em className="dp-senior">Senior</em>}
         {p ? <em className={`dp-role r-${p.role}`}>{p.shift}</em> : <em className="dp-role r-off">Not on the SLC</em>}
       </span>
     </span>
