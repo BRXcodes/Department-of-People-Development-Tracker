@@ -247,7 +247,8 @@ export default function Attendance({ isManager }) {
                             <div className="att-incident-info">
                               <span className="att-incident-type">{type?.label || inc.type}</span>
                               <span className="att-incident-date">{inc.date}</span>
-                              {inc.note && <span className="att-incident-note">{inc.note}</span>}
+                              {/* Notes are for managers only; everyone else sees points, type and date. */}
+                              {inc.note && isManager && <span className="att-incident-note">{inc.note}</span>}
                             </div>
                             <span className="att-incident-pts">+{inc.points}</span>
                             {isManager && (
