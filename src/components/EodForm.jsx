@@ -150,7 +150,7 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
             {form.load && form.load !== 'mt' && (
               <section>
                 <h3 className="eod-q">Where does it dump?</h3>
-                <div className="eod-seg three">
+                <div className="eod-seg two">
                   {DUMPS.map(d => (
                     <button key={d.key} className={`eod-opt ${form.dump === d.key ? 'on' : ''}`} onClick={() => set({ dump: d.key })} aria-pressed={form.dump === d.key}>
                       <b>{d.label}</b><small>{d.hint}</small>

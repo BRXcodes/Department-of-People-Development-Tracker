@@ -11,6 +11,8 @@
 .s-none     { --st: var(--gray-300); --st-fg: var(--gray-500); --st-bg: var(--surface-2); }
 .dark .s-republic { --st-fg: #93C5FD; }
 .dark .s-metal { --st: #22D3EE; --st-fg: #67E8F9; }
+.s-ortiz    { --st: #64748B; --st-fg: #475569; --st-bg: rgba(100,116,139,0.14); }
+.dark .s-ortiz { --st: #94A3B8; --st-fg: #CBD5E1; }
 .dark .s-transfer { --st-fg: #C4B5FD; }
 
 /* Yard list */
@@ -165,3 +167,4 @@
 }
 .eod-none-toggle { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--gray-300); background: var(--surface); color: var(--gray-500); font-weight: 700; font-size: 13.5px; }
 .eod-none-toggle:hover { color: var(--blue-mid); border-color: var(--blue-accent); }
+.eod-seg.two { grid-template-columns: repeat(2, 1fr); }

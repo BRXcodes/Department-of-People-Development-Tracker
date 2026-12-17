@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS eod_reports (
   truck_id TEXT NOT NULL,
   truck_name TEXT NOT NULL,
   load TEXT NOT NULL CHECK (load IN ('mt', 'partial', 'full')),
-  dump TEXT CHECK (dump IN ('republic', 'metal', 'transfer')),
+  dump TEXT CHECK (dump IN ('republic', 'ortiz', 'metal', 'transfer')), -- metal = Nelson Metal (freon/fridges), ortiz = Ortiz Metal
   gas TEXT NOT NULL CHECK (gas IN ('1/4', '1/2', '3/4', 'full')),
   gas_note TEXT,
   submitted_by TEXT NOT NULL CHECK (length(trim(submitted_by)) > 0),
