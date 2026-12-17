@@ -83,13 +83,13 @@ export default function Leaderboard() {
           <h2 className="page-title">Leaderboard</h2>
           <p className="page-sub">
             {state.snapshot
-              ? <>From ops.1800gotjunk.com · synced {syncedAgo(state.snapshot.captured_at)}{stale && <span className="lb-stale"> · may be out of date</span>}</>
+              ? <>From ops.1800gotjunk.com · synced {syncedAgo(state.snapshot.captured_at)}{stale && <span className="lb-stale"> · ⚠ may be out of date</span>}</>
               : 'From ops.1800gotjunk.com'}
           </p>
         </div>
-        <div className="view-toggle seg lb-seg">
-          <button className={`toggle-btn ${period === 'this_month' ? 'active' : ''}`} onClick={() => setPeriod('this_month')}>This month</button>
-          <button className={`toggle-btn ${period === 'last_month' ? 'active' : ''}`} onClick={() => setPeriod('last_month')}>Last month</button>
+        <div className="view-toggle seg lb-seg" role="group" aria-label="Period">
+          <button className={`toggle-btn ${period === 'this_month' ? 'active' : ''}`} aria-pressed={period === 'this_month'} onClick={() => setPeriod('this_month')}>This month</button>
+          <button className={`toggle-btn ${period === 'last_month' ? 'active' : ''}`} aria-pressed={period === 'last_month'} onClick={() => setPeriod('last_month')}>Last month</button>
         </div>
       </div>
 
@@ -114,27 +114,28 @@ export default function Leaderboard() {
           <div className="lb-podium">
             {podium.map((r, i) => (
               <div key={r.key} className={`lb-podium-card place-${i + 1}`}>
-                <span className="lb-place">#{r.rank}</span>
+                <span className="lb-place"><span className="lb-medal" aria-hidden="true">{i + 1}</span><span className="lb-place-txt">#{r.rank}</span></span>
                 <span className="lb-podium-name">{r.name}</span>
                 <span className="lb-podium-stat">{fmtMoney(r.resAjs)} <small>res AJS</small></span>
                 <span className="lb-podium-sub">{r.jobs} jobs · {r.reviews} reviews</span>
               </div>
             ))}
             <div className="lb-podium-card team">
-              <span className="lb-place">Team</span>
+              <span className="lb-place"><span className="lb-place-txt">Team</span></span>
               <span className="lb-podium-name">{team.jobs} jobs{team.revenue != null ? ` · ${fmtMoney(team.revenue)}` : ''}</span>
               <span className="lb-podium-stat">{team.above}/{team.withRes} <small>above ${RES_AJS_STANDARD}</small></span>
+              {team.withRes > 0 && <span className="lb-meter" aria-hidden="true"><i style={{ width: `${(team.above / team.withRes) * 100}%` }} /></span>}
               <span className="lb-podium-sub">{team.reviews} Google reviews</span>
             </div>
           </div>
 
           <div className="hq-toolbar">
-            <input className="hq-search" placeholder="Find yourself..." value={search} onChange={e => setSearch(e.target.value)} />
+            <input className="hq-search lb-search" type="search" aria-label="Find yourself" placeholder="Find yourself..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>
 
           {/* Phones: one card per person instead of the wide table. */}
           <div className="lb-cards">
-            <label className="lb-sort">Sort by
+            <label className="lb-sort"><span>Sort by</span>
               <select value={`${sort.key}:${sort.dir}`} onChange={e => { const [key, dir] = e.target.value.split(':'); setSort({ key, dir: Number(dir) }) }}>
                 <option value="rank:1">Rank</option>
                 <option value="resAjs:-1">Res AJS (high first)</option>
@@ -149,20 +150,27 @@ export default function Leaderboard() {
             {shown.map(r => {
               const open = openKey === r.key
               return (
-                <div key={r.key} className={`lb-card ${open ? 'open' : ''}`}>
+                <div key={r.key} className={`lb-card ${open ? 'open' : ''} ${r.rank != null && r.rank <= 3 ? `top top-${r.rank}` : ''}`}>
                   <button className="lb-card-top" onClick={() => setOpenKey(open ? null : r.key)} aria-expanded={open}>
-                    <span className="lb-card-rank">{r.rank ?? '—'}</span>
+                    <span className="lb-card-rank"><small>Rank</small><b>{r.rank ?? '—'}</b></span>
                     <span className="lb-card-who">
                       <b>{r.name}</b>
                       <small>{r.jobs} jobs · {r.resJobs} res · {r.comJobs} com{r.revenue != null ? ` · ${fmtMoney(r.revenue)}` : ''}</small>
                     </span>
                     <span className="lb-card-ajs">
-                      <span className={`lb-ajs ${r.resJobs === 0 ? '' : r.aboveStandard ? 'ok' : 'bad'}`}>{fmtMoney(r.resAjs)}</span>
+                      <span className={`lb-ajs ${ajsClass(r)}`}>{fmtMoney(r.resAjs)}</span>
                       <small>res AJS</small>
                     </span>
+                    <span className={`lb-caret ${open ? 'open' : ''}`} aria-hidden="true">›</span>
                   </button>
+                  <AjsMeter r={r} />
                   <ToStandard r={r} />
-                  <span className="lb-card-stats">Truck+ {fmtPct(r.truckPlus)} · 1/6 or less {fmtPct(r.oneSixth)} · {r.reviews} reviews · NPS {r.nps == null ? '—' : Math.round(r.nps * 100)}</span>
+                  <dl className="lb-card-stats">
+                    <div><dt>Truck+</dt><dd>{fmtPct(r.truckPlus)}</dd></div>
+                    <div><dt>1/6 or less</dt><dd>{fmtPct(r.oneSixth)}</dd></div>
+                    <div><dt>Reviews</dt><dd>{r.reviews}</dd></div>
+                    <div><dt>NPS</dt><dd>{r.nps == null ? '—' : Math.round(r.nps * 100)}</dd></div>
+                  </dl>
                   {open && <Breakdown r={r} total={rows.length} routes={routes} />}
                 </div>
               )
@@ -173,7 +181,7 @@ export default function Leaderboard() {
               <thead>
                 <tr>
                   {COLUMNS.map(c => (
-                    <th key={c.key} className={c.num ? 'num' : ''}>
+                    <th key={c.key} className={c.num ? 'num' : ''} aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
                       <button onClick={() => clickSort(c)} className={sort.key === c.key ? 'sorted' : ''}>
                         {c.label}{sort.key === c.key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
                       </button>
@@ -186,10 +194,10 @@ export default function Leaderboard() {
                   const open = openKey === r.key
                   return (
                   <Fragment key={r.key}>
-                  <tr className={`lb-row ${open ? 'open' : ''}`} onClick={() => setOpenKey(open ? null : r.key)}
+                  <tr className={`lb-row ${open ? 'open' : ''} ${r.rank != null && r.rank <= 3 ? `top top-${r.rank}` : ''}`} onClick={() => setOpenKey(open ? null : r.key)}
                     tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenKey(open ? null : r.key) } }}
                     aria-expanded={open}>
-                    <td className="num lb-rank">{r.rank ?? '—'}</td>
+                    <td className="num lb-rank"><span className="lb-rank-badge">{r.rank ?? '—'}</span></td>
                     <td>
                       <span className="lb-name"><span className={`lb-caret ${open ? 'open' : ''}`}>›</span>{r.name}</span>
                       {r.title && <span className="lb-title">{r.title}</span>}
@@ -197,7 +205,8 @@ export default function Leaderboard() {
                     <td className="num">{r.jobs}<span className="lb-split">{r.resJobs} res · {r.comJobs} com</span></td>
                     <td className="num lb-rev">{fmtMoney(r.revenue)}</td>
                     <td className="num">
-                      <span className={`lb-ajs ${r.resJobs === 0 ? '' : r.aboveStandard ? 'ok' : 'bad'}`}>{fmtMoney(r.resAjs)}</span>
+                      <span className={`lb-ajs ${ajsClass(r)}`}>{fmtMoney(r.resAjs)}</span>
+                      <AjsMeter r={r} />
                       <ToStandard r={r} />
                     </td>
                     <td className="num">{fmtPct(r.truckPlus)}</td>
@@ -355,13 +364,28 @@ function PriceChart({ r, routes }) {
   )
 }
 
+const ajsClass = r => (r.resJobs === 0 || r.resAjs == null ? '' : r.aboveStandard ? 'ok' : 'bad')
+
+// Progress toward the res AJS standard. The words carry the meaning; color is a bonus.
+function AjsMeter({ r }) {
+  if (r.resJobs === 0 || r.resAjs == null) return null
+  const pct = Math.max(0, Math.min(1, r.resAjs / RES_AJS_STANDARD))
+  return (
+    <span className={`lb-ajs-meter ${r.aboveStandard ? 'ok' : 'bad'}`}>
+      <span className="lb-meter" aria-hidden="true"><i style={{ width: `${pct * 100}%` }} /></span>
+      <span className="lb-ajs-flag">{r.aboveStandard ? `✓ Above $${RES_AJS_STANDARD}` : `▼ Under $${RES_AJS_STANDARD}`}</span>
+    </span>
+  )
+}
+
 // Two ways to reach the res AJS standard: one big job, or 5 solid ones.
 function ToStandard({ r }) {
   const one = jobsToStandard(r, 1), five = jobsToStandard(r, 5)
   if (!one) return null
   return (
-    <span className="lb-split lb-target" title={`To reach $${RES_AJS_STANDARD} res AJS`}>
-      1 job: <b>${one.each.toLocaleString()}</b><br />5 jobs: <b>${five.each.toLocaleString()}</b> each
+    <span className="lb-target" title={`To reach $${RES_AJS_STANDARD} res AJS`}>
+      <span>1 job: <b>${one.each.toLocaleString()}</b></span>
+      <span>5 jobs: <b>${five.each.toLocaleString()}</b> each</span>
     </span>
   )
 }

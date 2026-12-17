@@ -22,12 +22,16 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   useEffect(() => {
     const el = tabsRef.current
     if (!el) return
-    const check = () => setTabFade({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 })
+    // Only update when the answer changes; setting a new object every time would re-render forever.
+    const check = () => {
+      const left = el.scrollLeft > 4, right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+      setTabFade(f => (f.left === left && f.right === right ? f : { left, right }))
+    }
     check()
     el.addEventListener('scroll', check, { passive: true })
     window.addEventListener('resize', check)
     return () => { el.removeEventListener('scroll', check); window.removeEventListener('resize', check) }
-  })
+  }, [view, activeTeamId, teams.length, locked, fleetOnly])
   // Keep the selected tab in view when switching pages.
   useEffect(() => {
     tabsRef.current?.querySelector('.sub-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
