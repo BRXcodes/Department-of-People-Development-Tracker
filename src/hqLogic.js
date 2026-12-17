@@ -107,26 +107,36 @@ export function riskNotes(pts, counts) {
 }
 
 // ---------- patterns (attendance incidents only) ----------
+// Repeat issues: real patterns, not one extra bad day. Each day counts once, so an incident
+// logged twice by mistake can't make a pattern on its own. Flags (60-day window unless noted):
+//   same type on 3+ different days        "Late on 3 different days in 60 days"
+//   3+ incident days on the same weekday   "3 Monday incidents in 60 days"
+//   3+ incident days within 14 days        "3 incidents in the last 14 days"
+//   3+ incident days this month and at least double last month
+export const PATTERN_MIN = 3
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 export function detectPatterns(attIncs, windowDays = 60) {
   const flags = []
+  const days = list => new Set(list.map(i => String(i.date).slice(0, 10)))
   const recent = attIncs.filter(i => daysSince(i.date) <= windowDays)
-
-  const byDow = dow => recent.filter(i => parseDay(i.date).getDay() === dow)
-  const mondays = byDow(1)
-  if (mondays.length >= 3) flags.push(`${mondays.length} Monday incidents in ${windowDays} days`)
-  const fridays = byDow(5)
-  if (fridays.length >= 3) flags.push(`${fridays.length} Friday incidents in ${windowDays} days`)
-
-  const last14 = attIncs.filter(i => daysSince(i.date) <= 14)
-  if (last14.length >= 3) flags.push(`${last14.length} incidents in the last 14 days`)
-
+  for (const [type, t] of Object.entries(ATT_TYPES)) {
+    const n = days(recent.filter(i => i.type === type)).size
+    if (n >= PATTERN_MIN) flags.push(`${t.label} on ${n} different days in ${windowDays} days`)
+  }
+  const recentDays = [...days(recent)]
+  for (let dow = 0; dow < 7; dow++) {
+    const n = recentDays.filter(d => parseDay(d).getDay() === dow).length
+    if (n >= PATTERN_MIN) flags.push(`${n} ${WEEKDAYS[dow]} incidents in ${windowDays} days`)
+  }
+  const last14 = days(attIncs.filter(i => daysSince(i.date) <= 14)).size
+  if (last14 >= PATTERN_MIN) flags.push(`${last14} incidents in the last 14 days`)
   const now = new Date()
   const thisKey = toDayStr(new Date(now.getFullYear(), now.getMonth(), 1)).slice(0, 7)
   const lastKey = toDayStr(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7)
-  const thisMonth = attIncs.filter(i => String(i.date).slice(0, 7) === thisKey).length
-  const lastMonth = attIncs.filter(i => String(i.date).slice(0, 7) === lastKey).length
-  if (lastMonth > 0 && thisMonth >= lastMonth * 2) {
-    flags.push(`Incidents doubled vs last month (${lastMonth} to ${thisMonth})`)
+  const thisMonth = days(attIncs.filter(i => String(i.date).slice(0, 7) === thisKey)).size
+  const lastMonth = days(attIncs.filter(i => String(i.date).slice(0, 7) === lastKey)).size
+  if (thisMonth >= PATTERN_MIN && lastMonth > 0 && thisMonth >= lastMonth * 2) {
+    flags.push(`Getting worse: ${thisMonth} incident days this month vs ${lastMonth} last month`)
   }
   return flags
 }

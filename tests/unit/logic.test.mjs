@@ -42,3 +42,17 @@ assert.equal(L.matchSafetyMember({id:'a',name:'Kale H'},[{id:'z',name:' kale h '
 assert.equal(L.matchSafetyMember({id:'a',name:'X'},[{id:'z',name:'Y'}]),null)
 assert.equal(L.initials('Marco Rivera'),'MR')
 console.log('all logic tests passed')
+// Repeat issues: one extra day isn't a pattern; double-logged days count once
+{
+  const ago = n => { const d = L.todayStart(); d.setDate(d.getDate() - n); return L.toDayStr(d) }
+  const now = new Date(), thisMonth = d => d.slice(0, 7) === L.toDayStr(now).slice(0, 7)
+  // 1 last month -> 2 this month (the old "doubled" flag): not a repeat issue
+  const firstOfMonth = L.toDayStr(new Date(now.getFullYear(), now.getMonth(), 1)), lastMonthDay = L.toDayStr(new Date(now.getFullYear(), now.getMonth() - 1, 10))
+  assert.equal(L.detectPatterns([{ date: lastMonthDay, type: 'same_day' }, { date: firstOfMonth, type: 'late' }, { date: firstOfMonth, type: 'late_30' }]).filter(f => /worse|doubled/i.test(f)).length, 0)
+  // same type on 3 different days in 60: flagged; the same day logged twice doesn't count twice
+  assert.ok(L.detectPatterns([{ date: ago(50), type: 'late' }, { date: ago(30), type: 'late' }, { date: ago(5), type: 'late' }]).includes('Late on 3 different days in 60 days'))
+  assert.equal(L.detectPatterns([{ date: ago(30), type: 'late' }, { date: ago(5), type: 'late' }, { date: ago(5), type: 'late' }]).length, 0)
+  // 3 different days within 14 days: flagged
+  assert.ok(L.detectPatterns([{ date: ago(1), type: 'late' }, { date: ago(6), type: 'same_day' }, { date: ago(12), type: 'late_30' }]).some(f => f === '3 incidents in the last 14 days'))
+  console.log('pattern tests pass')
+}
