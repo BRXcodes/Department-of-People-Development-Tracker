@@ -7,7 +7,8 @@ export const LOADS = [
 ]
 export const DUMPS = [
   { key: 'republic', label: 'Republic', hint: 'Mattresses, tires, paint OK' },
-  { key: 'metal', label: 'Metal', hint: 'Scrap run' },
+  { key: 'ortiz', label: 'Ortiz Metal', hint: 'Standard metal' },
+  { key: 'metal', label: 'Nelson Metal', hint: 'Freon / fridges' }, // key stays 'metal' so older check-ins keep their meaning
   { key: 'transfer', label: 'Transfer', hint: 'Transfer station' },
 ]
 export const GAS = [

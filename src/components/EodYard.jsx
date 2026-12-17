@@ -13,7 +13,8 @@ const FILTERS = [
   { key: 'mt', label: 'MT' },
   { key: 'partial', label: 'Partial' },
   { key: 'republic', label: 'Republic' },
-  { key: 'metal', label: 'Metal' },
+  { key: 'ortiz', label: 'Ortiz' },
+  { key: 'metal', label: 'Nelson' },
   { key: 'transfer', label: 'Transfer' },
   { key: 'none', label: 'No EOD' },
 ]
