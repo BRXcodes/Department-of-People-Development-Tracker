@@ -24,11 +24,11 @@
 .dp-must-k { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
 
 /* Colors for duties and roles */
-.d-mm { background: rgba(16,185,129,0.14); color: #059669; }
+.d-mm { background: rgba(139,92,246,0.15); color: #7C3AED; }
 .d-trainer, .d-trainee { background: rgba(239,68,68,0.13); color: #DC2626; }
 .r-maint { background: var(--surface-2); color: var(--gray-600); }
 .r-ops { background: rgba(236,72,153,0.13); color: #DB2777; }
-.dark .d-mm { color: #6EE7B7; }
+.dark .d-mm { color: #C4B5FD; }
 .dark .d-trainer, .dark .d-trainee { color: #FCA5A5; }
 .dark .r-ops { color: #F9A8D4; }
 
@@ -121,3 +121,12 @@
 .dp-bench-group.duty h4 { color: var(--bad-fg); }
 .dp-chip.duty { border-color: rgba(239,68,68,0.35); }
 .dp-sheet-label { margin: 14px 0 6px; font-size: 12px; font-weight: 700; color: var(--gray-500); }
+/* Role colors: leads blue, crew green, seniors gold (ops pink and truck maint grey stay) */
+.dp-role.r-lead { background: rgba(59,130,246,0.14); color: #2563EB; border-color: transparent; }
+.dp-role.r-crew { background: rgba(16,185,129,0.14); color: #059669; border-color: transparent; }
+.dark .dp-role.r-lead { color: #93C5FD; }
+.dark .dp-role.r-crew { color: #6EE7B7; }
+.dp-tags em.dp-senior { background: rgba(245,158,11,0.18); color: #B45309; font-weight: 800; }
+.dark .dp-tags em.dp-senior { color: #FCD34D; }
+.dp-role.r-ops { background: rgba(236,72,153,0.13); color: #DB2777; }
+.dark .dp-role.r-ops { color: #F9A8D4; }

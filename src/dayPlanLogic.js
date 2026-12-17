@@ -25,6 +25,9 @@ export function shiftRole(shift) {
   if (/crew|start time|scenario/.test(s)) return 'crew'
   return 'other'
 }
+// Senior crew, marked with a Senior tag in the planner. Matched to SLC names like everything else.
+export const SENIORS = ['Brandon Ernest', 'Braxton Case', 'Tohi Heimuli', 'Keaton Shunk', 'Ritchie Gutierrez']
+export function seniorKeys(match) { return new Set(SENIORS.map(n => match(n)).filter(Boolean)) }
 export const ROLE_LABEL = { lead: 'Lead', crew: 'Crew', ops: 'Ops', maint: 'Truck Maint', other: 'Other' }
 export const isAfternoon = shift => /afternoon|2nd shift/i.test(String(shift || ''))
 
