@@ -414,8 +414,8 @@ export default function App() {
       />
       <main className="main">
         {locked ? (
-          // No login: End of Day and the Leaderboard only.
-          view === 'leaderboard' ? <Leaderboard /> : <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
+          // No login: End of Day, the Leaderboard and Attendance (read-only) only.
+          view === 'leaderboard' ? <Leaderboard /> : view === 'attendance' ? <Attendance isManager={false} /> : <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
         ) : view === 'attendance' ? (
           <Attendance isManager={isManager} />
         ) : view === 'hq' ? (
