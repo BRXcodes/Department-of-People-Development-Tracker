@@ -1,0 +1,11 @@
+// Cloudflare Workers hosting (static site). Vercel ignores this file, so both can run side by side.
+// Cloudflare builds with `npm run build` and serves the `dist` folder.
+{
+  "name": "pdtracker",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    // Any path that isn't a file opens the app (it's a single-page app).
+    "not_found_handling": "single-page-application"
+  }
+}
