@@ -4,6 +4,8 @@
   flex-direction: column;
   overflow-x: hidden;
 }
+/* clip (not hidden) so position: sticky still works inside the page */
+@supports (overflow: clip) { .app { overflow-x: clip; } }
 
 .main {
   flex: 1;

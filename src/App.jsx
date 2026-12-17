@@ -428,6 +428,7 @@ export default function App() {
             />
           ) : (
             <HQ
+              onGoTab={v => { setView(v); setProfileId(null) }}
               isManager={isManager}
               board={{ teams, members, tasks, truckTeamName: TRUCK_TEAM_NAME }}
               onViewProfile={id => setProfileId(id)}
