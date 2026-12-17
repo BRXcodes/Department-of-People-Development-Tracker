@@ -1,0 +1,45 @@
+/* Keypad gate (shown before the app) */
+.gate {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(600px 400px at 10% 0%, rgba(99,102,241,0.35), transparent 60%),
+    radial-gradient(500px 400px at 100% 100%, rgba(6,182,212,0.25), transparent 60%),
+    #0B1024;
+  color: #fff;
+  -webkit-user-select: none; user-select: none;
+}
+.gate-box { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; }
+.gate-brand { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 28px; }
+.gate-title { font-family: var(--font-display, inherit); font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.gate-sub { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #A5B4FC; }
+.gate-prompt { margin: 0 0 16px; font-size: 15px; color: rgba(255,255,255,0.8); }
+.gate-dots { display: flex; gap: 18px; height: 18px; margin-bottom: 8px; }
+.gate-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.7); transition: background 0.12s, transform 0.12s; }
+.gate-dots i.on { background: #fff; border-color: #fff; transform: scale(1.05); }
+.gate-dots.wrong { animation: gate-shake 0.45s; }
+.gate-dots.wrong i { border-color: #F87171; background: #F87171; }
+@keyframes gate-shake { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-10px) } 40%, 80% { transform: translateX(10px) } }
+.gate-msg { min-height: 20px; margin: 4px 0 18px; font-size: 13px; font-weight: 700; color: #FCA5A5; }
+.gate-pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 16px 26px; justify-content: center; }
+.gate-key {
+  width: 76px; height: 76px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border: 0; background: rgba(255,255,255,0.12); color: #fff;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background 0.1s, transform 0.08s;
+}
+.gate-key b { font-size: 30px; font-weight: 500; line-height: 1; }
+.gate-key small { font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255,255,255,0.7); min-height: 11px; }
+.gate-key:active { background: rgba(255,255,255,0.32); transform: scale(0.96); }
+.gate-key:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.gate-key.del { background: transparent; }
+.gate-key.del:active { background: rgba(255,255,255,0.12); }
+@media (hover: hover) { .gate-key:hover { background: rgba(255,255,255,0.2); } .gate-key.del:hover { background: rgba(255,255,255,0.08); } }
+@media (max-height: 640px) {
+  .gate-brand { margin-bottom: 16px; }
+  .gate-pad { gap: 12px 22px; grid-template-columns: repeat(3, 68px); }
+  .gate-key { width: 68px; height: 68px; }
+}
+@media (prefers-reduced-motion: reduce) { .gate-dots.wrong { animation: none; } }
