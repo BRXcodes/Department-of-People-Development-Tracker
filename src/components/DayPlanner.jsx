@@ -11,6 +11,8 @@ import './DayPlanner.css'
 
 const PD_TEAM = 'People Development'
 const ROLE_ORDER = ['lead', 'crew', 'ops', 'maint', 'other']
+// Role first (Lead, Crew, Ops, Truck Maint), then A-Z.
+const byRoleName = (a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.name.localeCompare(b.name)
 const SEATS = 2
 
 function dayChips() {
@@ -76,7 +78,7 @@ export default function DayPlanner({ teams, members }) {
   const dayName = weekdayName(date)
   const placed = placedKeys(plan)
   const bench = people.filter(p => !placed.has(p.key))
-  const benchDuty = bench.filter(p => duties.byKey[p.key])
+  const benchDuty = bench.filter(p => duties.byKey[p.key]).sort(byRoleName)
   const benchRest = bench.filter(p => !duties.byKey[p.key])
   const names = teamNames(plan.routes)
   const warnings = planWarnings(plan, { people, duties, hasSlc: !!model.slc, dayName })
@@ -287,8 +289,8 @@ function PersonPicker({ people, exclude, partner = [], plan, names, duties, onPi
   const list = people
     .filter(p => p.key !== exclude && !partner.includes(p.key) && (!q || p.name.toLowerCase().includes(q.toLowerCase())))
     .map(p => ({ p, at: routeOf(plan, p.key) }))
-    .sort((a, b) => (a.at ? 1 : 0) - (b.at ? 1 : 0) || (duties.byKey[b.p.key] ? 1 : 0) - (duties.byKey[a.p.key] ? 1 : 0)
-      || ROLE_ORDER.indexOf(a.p.role) - ROLE_ORDER.indexOf(b.p.role) || a.p.name.localeCompare(b.p.name))
+    // Bench first, then people already on a team; each part by role, then A-Z.
+    .sort((a, b) => (a.at ? 1 : 0) - (b.at ? 1 : 0) || byRoleName(a.p, b.p))
   return (
     <>
       <input className="field-input dp-search" placeholder="Find someone..." value={q} onChange={e => setQ(e.target.value)} />
