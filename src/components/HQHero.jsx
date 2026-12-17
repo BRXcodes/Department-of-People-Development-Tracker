@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { headlineText } from '../hqBrief'
 
 // Animate a number from 0 to `value` once, ~600ms. Respects reduced motion.
 export function useCountUp(value, ms = 650) {
@@ -20,58 +21,8 @@ export function useCountUp(value, ms = 650) {
   return n
 }
 
-function CountUp({ value }) {
+export function CountUp({ value }) {
   return <>{useCountUp(value)}</>
-}
-
-// Segmented ring: green / yellow / red share of the team.
-function HealthRing({ green, yellow, red }) {
-  const total = Math.max(1, green + yellow + red)
-  const pct = Math.round((green / total) * 100)
-  const shown = useCountUp(pct, 900)
-  const r = 54
-  const c = 2 * Math.PI * r
-  const segs = [
-    { v: green, color: 'var(--ok)' },
-    { v: yellow, color: 'var(--warn)' },
-    { v: red, color: 'var(--bad)' },
-  ]
-  let offset = 0
-  return (
-    <div className="hero-ring" role="img" aria-label={`${pct}% of the team in good standing`}>
-      <svg width="140" height="140" viewBox="0 0 140 140">
-        <defs>
-          <filter id="ringGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="3" result="b" />
-            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-        </defs>
-        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="12" />
-        <g transform="rotate(-90 70 70)" filter="url(#ringGlow)">
-          {segs.map((s, i) => {
-            const len = (s.v / total) * c
-            const el = s.v > 0 && (
-              <circle
-                key={i}
-                className="hero-ring-seg"
-                cx="70" cy="70" r={r} fill="none"
-                stroke={s.color} strokeWidth="12" strokeLinecap="butt"
-                strokeDasharray={`${Math.max(0, len - 2)} ${c}`}
-                strokeDashoffset={-offset}
-                style={{ animationDelay: `${i * 0.12}s` }}
-              />
-            )
-            offset += len
-            return el
-          })}
-        </g>
-      </svg>
-      <div className="hero-ring-center">
-        <span className="hero-ring-pct">{shown}%</span>
-        <span className="hero-ring-label">good standing</span>
-      </div>
-    </div>
-  )
 }
 
 function greeting() {
@@ -81,35 +32,31 @@ function greeting() {
   return 'Good evening'
 }
 
-export default function HQHero({ stats, actionCount, followUpsDue, showInsights, onToggleInsights }) {
-  const headline =
-    actionCount === 0
-      ? 'Nothing needs you today. The team is in good shape.'
-      : `${actionCount} ${actionCount === 1 ? 'person needs' : 'people need'} your attention today${followUpsDue ? `, ${followUpsDue} follow-up${followUpsDue === 1 ? '' : 's'} due` : ''}.`
-
+// Compact hero: greeting + date, then the headline. The headline count is the number of rows in
+// the "Needs you today" list, and tapping it scrolls there.
+export default function HQHero({ needCount, onJump, onFind }) {
+  const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  const done = needCount === 0
   return (
-    <section className="hero">
+    <section className="hero" aria-label="Today at a glance">
       <div className="hero-glow" aria-hidden="true" />
-      <div className="hero-text">
-        <span className="hero-eyebrow">
-          Team HQ · {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-        </span>
-        <h2 className="hero-title">{greeting()}.</h2>
-        <p className="hero-headline">{headline}</p>
-        <div className="hero-mini">
-          <span><strong><CountUp value={stats.total} /></strong> people</span>
-          <span className="hero-dot" />
-          <span><strong><CountUp value={stats.coaching} /></strong> open coaching</span>
-          <span className="hero-dot" />
-          <span><strong><CountUp value={stats.patterns} /></strong> patterns</span>
-        </div>
-        <button className={`hero-btn ${showInsights ? 'active' : ''}`} onClick={onToggleInsights}>
-          {showInsights ? 'Hide insights' : 'Show insights'}
+      <span className="hero-eyebrow">{greeting()} · {date}</span>
+      {done ? (
+        <h2 className="hero-title">{headlineText(0)}</h2>
+      ) : (
+        <h2 className="hero-title">
+          <button type="button" className="hero-link" onClick={onJump} aria-label={`${headlineText(needCount)}. Jump to the list.`}>
+            <span>{headlineText(needCount)}</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+          </button>
+        </h2>
+      )}
+      {onFind && (
+        <button type="button" className="hero-find" onClick={onFind}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.5" y2="16.5" /></svg>
+          Find someone
         </button>
-      </div>
-      <HealthRing green={stats.green} yellow={stats.yellow} red={stats.red} />
+      )}
     </section>
   )
 }
-
-export { CountUp }
