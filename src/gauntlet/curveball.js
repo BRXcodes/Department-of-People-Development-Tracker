@@ -1,5 +1,6 @@
 // Curveball: part-way through the day a new job arrives. Everything already driven is frozen.
 import { compile, evalRoute, autoDumps, evaluate, planToIdx } from './engine.js'
+import { driveMinutes as d } from './data.js'
 import { insertionDeltas, moveJob, cheapestSlot, findJob } from './plan.js'
 import { solveScenario } from './solve.js'
 
@@ -36,7 +37,9 @@ export function freezePlan(scenario, plan, at) {
     frozen.lockedJobIds.push(...frozen.lockedRoutes[id])
     frozen.dumpFixed[id] = fixed
     frozen.dumpsAfter[id] = autoDumps(ctx, seq)
-    frozen.atShop[id] = L > 0 && L === seq.length && !!lastDump && lastDump.depart <= at
+    // Done with every stop and already back at the shop (from the last dump, or straight from the last job)?
+    const lastStop = det.stops[det.stops.length - 1]
+    frozen.atShop[id] = L > 0 && L === seq.length && !!lastStop && lastStop.depart + d(lastStop.city, ctx.sc.shop.city) <= at
   })
   return frozen
 }

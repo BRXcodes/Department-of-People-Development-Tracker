@@ -73,7 +73,7 @@ const r = evaluate(scenario, plan)               // opts: { frozen } (curveball 
 ```
 
 - `stops` is the timeline in order, with dumps already inserted. `load` is the truck load in eighths after that job (`6` means "6/8"; for a dump it is the load just before dumping). `arrive` is when the truck reaches the place, `start` is when work starts (after any `wait`), `late` is minutes past the window close.
-- `teams[i].finish` is when the truck is back at the shop. Dump stops also carry `final` (the last load of the day) or `midJob` + `jobId` (TP). `totals.wait` and `teams[i].wait` are minutes of waiting and are part of `minutes`.
+- `teams[i].finish` is when the truck is back at the shop. Dump stops also carry `final` (a dump after the last job, only when cheaper) or `midJob` + `jobId` (TP). `totals.wait` and `teams[i].wait` are minutes of waiting and are part of `minutes`.
 - Unused trucks cost 0 and have `stops: []`.
 
 ## Live feedback while editing

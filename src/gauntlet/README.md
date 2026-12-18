@@ -2,7 +2,7 @@
 
 Pure logic for The Gauntlet (no React, no network, no dependencies). Import from `./index.js`. Full guide with JSON examples: [API.md](./API.md); the summary below is the same API.
 
-Times are minutes since midnight, sizes are eighths of a truck, costs are whole minutes. Every truck starts at 8:00 am and ends at the shop in Salt Lake City, after dumping its last load at the one dump (West Valley City, drive times estimated). Plans and scenarios are plain JSON and are never mutated.
+Times are minutes since midnight, sizes are eighths of a truck, costs are whole minutes. Every truck starts at 8:00 am and ends at the shop in Salt Lake City (it may come back loaded; End of Day handles that), dumping only when a load won't fit, at the one dump (West Valley City, drive times estimated). Plans and scenarios are plain JSON and are never mutated.
 
 ```js
 import { daily, practice, lesson, evaluate, insertionDeltas, moveJob, unassign, issues, canLockIn,

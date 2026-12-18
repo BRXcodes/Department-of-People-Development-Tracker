@@ -111,7 +111,9 @@ function putLabel(node, cost, time, pos, prev) {
   LC[base + w] = cost; LT[base + w] = time; LP[base + w] = pos; LF[base + w] = prev
   CNT[node] = w + 1
 }
-/** flags[i] is true when the truck dumps right after stop i. The last stop always dumps (the load goes before the truck parks). */
+/** flags[i] is true when the truck dumps right after stop i. Trucks may return to the shop loaded (End of Day and
+ *  consolidation handle that), so the last stop only dumps when it is cheaper. */
+const HOME_LOADED = -2 // marks a final label that drove home without dumping
 export function autoDumps(ctx, seq, fix = null) {
   const n = seq.length
   const flags = new Array(n).fill(false)
@@ -120,7 +122,7 @@ export function autoDumps(ctx, seq, fix = null) {
   let total = 0, pinnedDump = false
   for (let q = 0; q < n; q++) total += ctx.js[seq[q]]
   for (let q = 0; q < fixedN; q++) if (fix.flags[q]) pinnedDump = true
-  if (total <= ctx.cap + EPS && !pinnedDump) { flags[n - 1] = true; return flags }
+  if (total <= ctx.cap + EPS && !pinnedDump) return flags // everything fits: no dump needed
   growLabels(n)
   const Lk = fix ? (fix.L ?? -1) : -1, at = fix ? (fix.at ?? 0) : 0
   CNT.fill(0, 0, n + 1)
@@ -151,6 +153,10 @@ export function autoDumps(ctx, seq, fix = null) {
           if (load > ctx.cap + EPS) break
         }
         const pinned = q < fixedN
+        if (q === n - 1 && (!pinned || !fix.flags[q])) { // last stop: drive home with whatever is on the truck
+          const rl = d(c, ctx.shop), t3 = time + rl
+          putLabel(n, cost + rl + CONFIG.OVERTIME_WEIGHT * Math.max(0, t3 - ctx.shiftEnd), t3, HOME_LOADED, slot)
+        }
         if (!pinned || fix.flags[q]) {
           const nx = q < n - 1 ? ctx.jc[seq[q + 1]] : ctx.shop
           const k = single ? 0 : dumpDetour(ctx, c, nx)[0], s = ctx.ds[k], dl = d(c, s)
@@ -172,12 +178,11 @@ export function autoDumps(ctx, seq, fix = null) {
       if (load + ctx.js[seq[q]] > ctx.cap + EPS && q > 0) flags[q - 1] = true, load = 0
       load += ctx.js[seq[q]]
     }
-    flags[n - 1] = true
     return flags
   }
   let best = n * MAXL
   for (let i = 1; i < fc; i++) { const sl = n * MAXL + i; if (LC[sl] < LC[best] || (LC[sl] === LC[best] && LT[sl] < LT[best])) best = sl }
-  for (let sl = best; sl > 0; sl = LF[sl]) flags[Math.floor(sl / MAXL) - 1] = true
+  for (let sl = best; sl > 0; sl = LF[sl]) if (!(sl === best && LP[sl] === HOME_LOADED)) flags[Math.floor(sl / MAXL) - 1] = true
   return flags
 }
 // ---------------------------------------------------------------------------

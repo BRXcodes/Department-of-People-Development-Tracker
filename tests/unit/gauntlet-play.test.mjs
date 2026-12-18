@@ -33,11 +33,11 @@ test('a dump the truck has already driven stays pinned', () => {
   const sc = hand([{ city: 'Draper', size: 5 }, { city: 'Murray', size: 5 }, { city: 'Sandy', size: 1 }])
   const plan = { routes: [{ teamId: 'T1', jobIds: ['j1', 'j2', 'j3'] }] }
   const stops = evaluate(sc, plan).teams[0].stops
-  assert.deepEqual(stops.map(s => s.kind), ['job', 'dump', 'job', 'job', 'dump'])
+  assert.deepEqual(stops.map(s => s.kind), ['job', 'dump', 'job', 'job'])
   const f = freezePlan(sc, plan, stops[0].depart)   // left Draper, on the way to the dump
   assert.equal(f.locked.T1, 1)
   assert.equal(f.dumpFixed.T1, 1)
-  assert.deepEqual(f.dumpsAfter.T1, [true, false, true]) // the last load always goes to the dump
+  assert.deepEqual(f.dumpsAfter.T1, [true, false, false]) // the truck drives home with the last load
 })
 
 // ---------------------------------------------------------------- curveball on generated days

@@ -47,29 +47,27 @@ test('2. the owner\'s GPS table is untouched', () => {
   assert.equal(CITIES.length * (CITIES.length - 1) / 2, 253)
 })
 // ---------------------------------------------------------------- 3. end of day
-test('3. a truck with load left goes to the dump before returning to the shop (counted)', () => {
+test('3. a truck can drive home loaded: no dump after the last job (End of Day and consolidation handle it)', () => {
   const sc = hand([{ city: 'Draper', size: 8, svc: 79 }])
   const r = evaluate(sc, one('j1'))
-  assert.equal(r.totals.dumps, 1)
-  assert.deepEqual(r.teams[0].stops.map(s => s.kind), ['job', 'dump'])
-  assert.equal(r.teams[0].stops[1].final, true)
-  assert.equal(r.teams[0].finish, 480 + d(SHOP, 'Draper') + 79 + d('Draper', W) + 20 + d(W, SHOP))
-  assert.equal(r.minutes, d(SHOP, 'Draper') + d('Draper', W) + d(W, SHOP) + 20)
+  assert.equal(r.totals.dumps, 0)
+  assert.deepEqual(r.teams[0].stops.map(s => s.kind), ['job'])
+  assert.equal(r.teams[0].finish, 480 + d(SHOP, 'Draper') + 79 + d('Draper', SHOP))
+  assert.equal(r.minutes, d(SHOP, 'Draper') + d('Draper', SHOP))
   const two = evaluate(hand([{ city: 'Draper', size: 8 }, { city: 'Sandy', size: 8 }]), one('j1', 'j2'))
-  assert.equal(two.totals.dumps, 2) // Full + Full: one between, one at the end
+  assert.equal(two.totals.dumps, 1) // Full + Full: one dump between, none at the end
   assert.equal(evaluate(hand([{ city: 'Sandy', size: 2 }], 2), { routes: [{ teamId: 'T1', jobIds: [] }, { teamId: 'T2', jobIds: ['j1'] }] }).teams[0].dumps, 0)
 })
-test('3. every best plan ends each used truck with a dump', () => {
+test('3. no best plan wastes a dump trip at the end of the day', () => {
   for (let i = 1; i <= 8; i++) {
     const { best } = practice(`eod${i}`)
-    for (const t of best.result.teams) if (t.jobCount) assert.equal(t.stops.at(-1).kind, 'dump')
+    for (const t of best.result.teams) assert.ok(!t.stops.some(s => s.final), `${t.teamId} dumps on the way home`)
   }
 })
 // ---------------------------------------------------------------- 4. time-aware dumps
 function allFlagSets(ctx, seq) {
   const n = seq.length, out = []
   for (let m = 0; m < 1 << n; m++) {
-    if (!((m >> (n - 1)) & 1)) continue
     const f = Array.from({ length: n }, (_, i) => !!((m >> i) & 1))
     let load = 0, ok = true
     for (let i = 0; i < n && ok; i++) {
@@ -128,20 +126,20 @@ test('5. a TP job fills the truck, makes a mid-job dump trip, then finishes with
   const sc = hand([{ city: 'Draper', size: tp.eighths, sizeLabel: 'TP', svc }])
   const r = evaluate(sc, one('j1'))
   const T = r.teams[0]
-  assert.deepEqual(T.stops.map(s => s.kind + (s.midJob ? ':mid' : s.final ? ':final' : '')), ['job', 'dump:mid', 'dump:final'])
+  assert.deepEqual(T.stops.map(s => s.kind + (s.midJob ? ':mid' : s.final ? ':final' : '')), ['job', 'dump:mid'])
   assert.equal(T.stops[0].load, tp.eighths - 8) // load after = TP size - 8
   assert.equal(T.stops[1].jobId, 'j1')
-  assert.equal(T.dumps, 2)
+  assert.equal(T.dumps, 1)
   const dd = d('Draper', W)
-  assert.equal(T.finish, 480 + d(SHOP, 'Draper') + svc + 2 * dd + 20 + dd + 20 + d(W, SHOP))
+  assert.equal(T.finish, 480 + d(SHOP, 'Draper') + svc + 2 * dd + 20 + d('Draper', SHOP))
   const full = evaluate(hand([{ city: 'Draper', size: 8, svc: 79 }]), one('j1'))
   assert.ok(T.minutes > full.teams[0].minutes + 2 * dd) // a TP costs a whole extra dump trip over a Full
   // the leftover rides with the next job: TP then a small job needs no extra dump before the end
   const next = evaluate(hand([{ city: 'Draper', size: tp.eighths, sizeLabel: 'TP', svc }, { city: 'Sandy', size: 2 }]), one('j1', 'j2'))
-  assert.equal(next.totals.dumps, 2)
+  assert.equal(next.totals.dumps, 1)
   // a TP needs an empty truck: after another job the truck must dump first
   const after = evaluate(hand([{ city: 'Sandy', size: 2 }, { city: 'Draper', size: tp.eighths, sizeLabel: 'TP', svc }]), one('j1', 'j2'))
-  assert.equal(after.totals.dumps, 3)
+  assert.equal(after.totals.dumps, 2)
 })
 test('5. TP is about 12% of generated jobs and days stay realistic', () => {
   let tps = 0, jobs = 0, finishLate = 0, trucks = 0
@@ -161,7 +159,7 @@ test('6. wait is paid time: it is in minutes, in cost, and in every total', () =
   const r = evaluate(sc, one('j1'))
   const wait = 600 - (480 + dd)
   assert.equal(r.totals.wait, wait)
-  assert.equal(r.minutes, dd + d('Sandy', W) + d(W, SHOP) + 20 + wait)
+  assert.equal(r.minutes, dd + d('Sandy', SHOP) + wait)
   assert.equal(r.cost, r.minutes)
   assert.equal(r.minutes, r.totals.minutes)
   assert.equal(r.minutes, r.teams.reduce((s, t) => s + t.minutes, 0))
@@ -212,7 +210,7 @@ test('8. a truck already home restarts from the shop at the curveball time: the 
   const stop = after.teams[0].stops.find(s => s.jobId === 'cb1')
   assert.equal(stop.arrive, 780 + d(SHOP, 'Murray'))
   assert.equal(stop.wait, 0)
-  const trip = d(SHOP, 'Murray') + d('Murray', W) + 20 + d(W, SHOP)
+  const trip = d(SHOP, 'Murray') + d('Murray', SHOP)
   assert.equal(slot.delta, trip)
   assert.equal(after.minutes - base.minutes, trip)
   // an empty truck starts at the curveball time too

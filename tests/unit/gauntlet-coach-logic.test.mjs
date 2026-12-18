@@ -192,7 +192,7 @@ test('15. lesson 3: the wait line appears only when the best plan waits at least
 test('15. lesson 4: tip and dump line match what the engine does (dump trips go to West Valley City; no "close to 8/8")', () => {
   assert.doesNotMatch(LESSON_TITLES[4].tip, /close to 8\/8/)
   assert.match(LESSON_TITLES[4].tip, /West Valley City/)
-  assert.match(LESSON_TITLES[4].tip, /last load/)
+  assert.match(LESSON_TITLES[4].tip, /come back to the shop with a load/)
   let dumpLines = 0
   for (let seed = 1; seed <= 30; seed++) {
     const { scenario, best } = lesson(4, seed)
