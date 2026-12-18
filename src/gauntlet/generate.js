@@ -21,7 +21,7 @@ export const LESSON_TITLES = {
   1: { title: 'Same side of town', tip: 'Everything is due by 11 am, so both trucks are needed: give each truck one side of the valley.' },
   2: { title: 'Order of stops', tip: 'With one truck, the order of stops changes the drive. Avoid zig-zagging back over ground you already covered.' },
   3: { title: 'Time windows', tip: 'Reach each job before its window closes. Arriving before a window opens means waiting, and waiting counts as minutes, so do the morning jobs first.' },
-  4: { title: 'Truck space', tip: 'A truck holds 8/8. When a load would go over, the truck must dump. Every dump costs the drive to West Valley City plus 20 minutes, and each truck also dumps its last load on the way home, so fewer dump trips is better. Everything must be reached by 2 pm.' },
+  4: { title: 'Truck space', tip: 'A truck holds 8/8. When a load would go over, the truck must dump. Every dump costs the drive to West Valley City plus 20 minutes, so fewer dump trips is better. A truck can come back to the shop with a load still on it. Everything must be reached by 2 pm.' },
 }
 
 const SIZE_BY_LABEL = Object.fromEntries(SIZE_TABLE.map(s => [s.label, s]))
@@ -219,8 +219,8 @@ const LESSONS = {
     if (total < 17 || total > 22) return null
     const jobs = cities.map((c, i) => mkJob(`j${i + 1}`, c, sizes[i], 'residential', [480, 840]))
     const sc = baseScenario('lesson', seed, mkTeams(2), jobs)
-    // every used truck dumps once on the way home; the lesson needs at least one extra, forced dump in the best plan
-    return finishLesson(4, seed, sc, s => s.result.totals.late === 0 && s.result.totals.dumps > s.result.teams.filter(t => t.jobCount > 0).length)
+    // trucks can go home loaded, so the lesson needs at least one forced dump (a load over 8/8) in the best plan
+    return finishLesson(4, seed, sc, s => s.result.totals.late === 0 && s.result.totals.dumps >= 1)
   },
 }
 
