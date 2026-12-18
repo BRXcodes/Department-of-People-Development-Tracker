@@ -43,7 +43,10 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
   const rootRef = useRef(null)
 
   const result = useMemo(() => evaluate(scenario, plan, opts), [scenario, plan, opts])
-  const tray = useMemo(() => unassignedJobs(scenario, plan), [scenario, plan])
+  // Earliest appointment first (jobs with no window last), then A-Z by city.
+  const tray = useMemo(() => [...unassignedJobs(scenario, plan)].sort((a, b) =>
+    (a.window?.[0] ?? Infinity) - (b.window?.[0] ?? Infinity) || (a.window?.[1] ?? Infinity) - (b.window?.[1] ?? Infinity)
+    || a.city.localeCompare(b.city) || a.id.localeCompare(b.id)), [scenario, plan])
   const slots = useMemo(() => (sel ? insertionDeltas(scenario, plan, sel, opts) : []), [scenario, plan, sel, opts])
   const locked = useMemo(() => new Set(frozen?.lockedJobIds ?? []), [frozen])
   const blocking = result.issues.find(i => i.blocking)
