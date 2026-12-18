@@ -43,7 +43,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   const [lastTaskTeamId, setLastTaskTeamId] = useState(null)
 
   // locked: no manager login yet, so the only page is End of Day.
-  const section = locked ? (view === 'leaderboard' ? 'leaderboard' : view === 'attendance' ? 'attendance' : 'eod') :
+  const section = view === 'gauntlet' ? 'gauntlet'
+    : locked ? (view === 'leaderboard' ? 'leaderboard' : view === 'attendance' ? 'attendance' : 'eod') :
     ['hq', 'attendance', 'leaderboard'].includes(view) ? 'people'
     : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
@@ -53,14 +54,15 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     : 'tasks'
 
   // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
-  const onBoard = ['dashboard', 'daily', 'gauntlet'].includes(view) && (section === 'tasks' || section === 'fleet')
+  const onBoard = ['dashboard', 'daily'].includes(view) && (section === 'tasks' || section === 'fleet')
 
-  const sections = locked ? [{ key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }, { key: 'attendance', label: 'Attendance' }] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }] : [
+  const sections = locked ? [{ key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }, { key: 'attendance', label: 'Attendance' }, { key: 'gauntlet', label: 'Gauntlet' }] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
     { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
     { key: 'fleet', label: 'Fleet' },
     { key: 'planning', label: 'Planning' },
+    { key: 'gauntlet', label: 'Gauntlet' },
     ...(isEngine ? [{ key: 'engine', label: 'The SLC Engine' }] : []),
   ]
 
@@ -68,14 +70,14 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     setLastTaskTeamId(id)
     onSelectTeam(id)
     const team = teams.find(t => t.id === id)
-    if (view === 'gauntlet' && !team?.name.toLowerCase().includes('operation')) setView('dashboard')
-    else if (!['dashboard', 'daily', 'gauntlet'].includes(view)) setView('dashboard')
+    if (!['dashboard', 'daily'].includes(view)) setView('dashboard')
   }
 
   function goSection(key) {
     if (key === 'eod') { setView('eod'); return }
     if (key === 'leaderboard') { setView('leaderboard'); return }
     if (key === 'attendance' && locked) { setView('attendance'); return }
+    if (key === 'gauntlet') { setView('gauntlet'); return }
     if (key === 'people') setView(isManager ? 'hq' : 'attendance')
     if (key === 'tasks') {
       const keep = taskTeams.find(t => t.id === activeTeamId)
@@ -311,9 +313,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
                 <button className={`toggle-btn ${view === 'daily' ? 'active' : ''}`} onClick={() => setView('daily')}>Daily Check-in</button>
               </>
             ) : (
-              <button className={`toggle-btn ${view !== 'gauntlet' ? 'active' : ''}`} onClick={() => setView('dashboard')}>Today &amp; Tomorrow</button>
+              <button className="toggle-btn active" onClick={() => setView('dashboard')}>Today &amp; Tomorrow</button>
             )}
-            {isOps && <button className={`toggle-btn ${view === 'gauntlet' ? 'active' : ''}`} onClick={() => setView('gauntlet')}>Gauntlet</button>}
           </div>
           {isManager && view === 'daily' && (
             <div className="day-picker">

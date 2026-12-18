@@ -1,0 +1,221 @@
+import React, { useEffect, useRef, useState } from 'react'
+import {
+  emptyPlan, evaluate, scorePlan, coach, startCurveball, scoreCurveball, scoreDaily, timeLabel, windowLabel,
+} from '../../gauntlet/index.js'
+import Board from './Board.jsx'
+import GMap from './GMap.jsx'
+import { useWide, teamColor, teamCode, signed } from './gxShared.js'
+import './Board.css'
+
+const Star = ({ on, i }) => (
+  <svg className={'gx-star' + (on ? ' gx-star--on' : '')} style={{ '--i': i }} viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3 6.1 20.6l1.3-6.6L2.5 9.4l6.6-.8z" />
+  </svg>
+)
+const Stars = ({ n }) => (
+  <div className="gx-stars" role="img" aria-label={`${n} of 3 stars`}>{[0, 1, 2].map(i => <Star key={i} i={i} on={i < n} />)}</div>
+)
+
+function RouteList({ scenario, result }) {
+  return (
+    <ul className="gx-routes">
+      {result.teams.filter(t => t.stops.length).map(t => (
+        <li key={t.teamId}><b style={{ color: teamColor(scenario, t.teamId) }}>{teamCode(scenario.teams.find(x => x.id === t.teamId))}</b>
+          <span>{t.stops.map(s => (s.kind === 'dump' ? `dump (${s.name})` : s.city)).join(' → ')}</span></li>
+      ))}
+    </ul>
+  )
+}
+
+/** Your plan / Best plan maps: a toggle on phones, side by side on desktop. */
+function MapPair({ scenario, left, right, leftLabel, rightLabel, frozen, pinJobId }) {
+  const wide = useWide()
+  const [which, setWhich] = useState('you')
+  const one = (r, label, key) => (
+    <div className="gx-mapres" key={key}>
+      <GMap scenario={scenario} result={r} size="large" frozen={frozen} pinJobId={pinJobId} title={label} />
+      <RouteList scenario={scenario} result={r} />
+    </div>
+  )
+  return (
+    <div className={'gx-mapcols' + (wide ? ' gx-mapcols--two' : '')}>
+      {!wide && (
+        <div className="gx-seg" role="group" aria-label="Which plan to show">
+          <button type="button" aria-pressed={which === 'you'} onClick={() => setWhich('you')}>{leftLabel}</button>
+          <button type="button" aria-pressed={which === 'best'} onClick={() => setWhich('best')}>{rightLabel}</button>
+        </div>
+      )}
+      {wide ? <>{one(left, leftLabel, 'l')}{one(right, rightLabel, 'r')}</> : which === 'you' ? one(left, leftLabel, 'l') : one(right, rightLabel, 'r')}
+    </div>
+  )
+}
+
+const Coach = ({ lines }) => lines?.length ? (
+  <div className="gx-coach"><h3>What to learn</h3><ol>{lines.map(l => <li key={l}>{l}</li>)}</ol></div>
+) : null
+
+export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLocked }) {
+  const isDay = scenario.kind !== 'lesson'
+  // A scored Daily reveals nothing (no best plan, no coaching) until the very end, so it can't be scouted.
+  const scoredDaily = scenario.kind === 'daily' && mode === 'daily'
+  const [run, setRun] = useState(0)
+  const [stage, setStage] = useState('intro')
+  const [round, setRound] = useState(null)   // planning round: { plan, result, score, coach }
+  const [cb, setCb] = useState(null)
+  const [curve, setCurve] = useState(null)   // { plan, c, daily }
+  const firedRef = useRef(false)
+  const topRef = useRef(null)
+
+  useEffect(() => { topRef.current?.scrollIntoView?.({ block: 'start' }) }, [stage, run])
+
+  const restart = () => { setRound(null); setCb(null); setCurve(null); setStage('intro'); setRun(r => r + 1) }
+
+  const lockPlan = (plan, result) => {
+    const score = scorePlan(result.cost, best)
+    const res = { plan, result, score, coach: coach(scenario, plan, best) }
+    setRound(res)
+    if (scoredDaily && run === 0) {
+      onPlanLocked?.()
+      setCb(startCurveball(scenario, plan))
+      setStage('curve')
+    } else setStage('planRes')
+    if (!isDay) fire({ planOver: score.over, stars: score.stars, planCost: result.cost })
+  }
+  const startCurve = () => { setCb(startCurveball(scenario, round.plan)); setStage('curve') }
+  const lockCurve = plan => {
+    const c = scoreCurveball(cb.scenario, cb.plan, plan, cb.frozen)
+    const daily = scoreDaily(round.score.over, c.over, best.cost)
+    setCurve({ plan, c, daily })
+    setStage('final')
+    fire({ planOver: round.score.over, curveOver: c.over, totalOver: daily.totalOver, stars: daily.stars, planCost: round.result.cost })
+  }
+  function fire(part) {
+    // Lessons report every completed run (so a replay can earn the stars that unlock the next lesson); days report once.
+    if (isDay && firedRef.current) return
+    firedRef.current = true
+    const summary = {
+      mode, kind: scenario.kind, seed: scenario.seed, bestCost: best.cost, ...part,
+      ...(scenario.kind === 'daily' ? { day: String(scenario.seed).replace(/^daily-/, '') } : {}),
+      ...(!isDay ? { lessonN: scenario.lesson?.n } : {}),
+    }
+    onFinish?.(summary)
+  }
+
+  const title = scenario.lesson ? scenario.lesson.title : scenario.title
+  const eyebrow = scenario.lesson ? `Lesson ${scenario.lesson.n}` : scenario.kind === 'daily' ? 'Daily Day' : 'Practice day'
+  const jobsN = scenario.jobs.length
+  const top = (
+    <div className="gx-play-top" ref={topRef}>
+      <button type="button" className="gx-btn gx-btn--ghost" onClick={() => onExit?.()}>← Back</button>
+      <span className="gx-eyebrow">{eyebrow}</span>
+    </div>
+  )
+
+  if (stage === 'intro') {
+    return (
+      <div className="gx-play">
+        {top}
+        <div className="gx-card gx-intro">
+          <p className="gx-eyebrow">{eyebrow}</p>
+          <h2>{title}</h2>
+          {scenario.lesson ? <p>{scenario.lesson.tip}</p> : (
+            <>
+              <p>Plan the day: give every job a truck, in the order the truck should drive it. Fewer minutes is better. At {timeLabel(scenario.curveball?.at ?? 690)} a new job comes in, and the miles already driven stay locked.</p>
+              <p>{mode === 'practice' || run > 0 ? 'This run is practice and isn\'t scored. Play as many as you like.' : 'This is your scored run for today. Once you lock in, it counts, even if you leave.'}</p>
+            </>
+          )}
+          <div className="gx-facts">
+            <span>{scenario.teams.length} truck{scenario.teams.length > 1 ? 's' : ''}</span><span>{jobsN} jobs</span>
+            <span>Start {timeLabel(scenario.startMin)}</span><span>Done by {timeLabel(scenario.shiftEnd)}</span>
+          </div>
+          <div className="gx-actions"><button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={() => setStage('plan')}>{scenario.lesson ? 'Start lesson' : 'Start planning'}</button></div>
+        </div>
+      </div>
+    )
+  }
+
+  if (stage === 'plan') {
+    return (
+      <div className="gx-play">
+        {top}
+        <Board key={`plan${run}`} scenario={scenario} plan={emptyPlan(scenario)} onLock={lockPlan} />
+      </div>
+    )
+  }
+
+  if (stage === 'planRes') {
+    const { score, result, coach: co } = round
+    const good = score.over <= 0 || score.stars >= 2
+    return (
+      <div className="gx-play">
+        {top}
+        <div className="gx-card gx-res">
+          <div className="gx-hero">
+            <Stars n={score.stars} />
+            <p className={'gx-headline' + (good ? ' gx-headline--good' : '')}>{score.headline}</p>
+            <div className="gx-compare">
+              <span>You <b>{result.cost} min</b></span><span>{score.referenceLabel} <b>{best.cost} min</b></span><span>Efficiency <b>{score.efficiency}%</b></span>
+            </div>
+            {!isDay && <p className="gx-empty">{score.stars >= 2 ? 'Two stars or more unlocks the next lesson.' : 'Two stars unlocks the next lesson. Try again.'}</p>}
+          </div>
+          <Coach lines={co.lines} />
+          <MapPair scenario={scenario} left={result} right={best.result} leftLabel="Your plan" rightLabel={score.referenceLabel} />
+          <div className="gx-actions">
+            {isDay
+              ? <button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={startCurve}>Next: the curveball</button>
+              : <>
+                <button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={restart}>Play again</button>
+                <button type="button" className="gx-btn gx-btn--big" onClick={() => onExit?.()}>Back</button>
+              </>}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (stage === 'curve') {
+    const j = cb.job
+    return (
+      <div className="gx-play">
+        {top}
+        <div className="gx-banner" role="status">
+          <span className="gx-banner-ico" aria-hidden="true">⚡</span>
+          <div>
+            <b>Curveball at {timeLabel(cb.at)}: new job in {j.city}, {j.sizeLabel}{j.window ? `, ${windowLabel(j.window)}` : ''}</b>
+            <span>Stops your trucks have already driven are locked. Place the new job, and you may reorder stops that are still ahead.</span>
+          </div>
+        </div>
+        <Board key={`curve${run}`} scenario={cb.scenario} plan={cb.plan} frozen={cb.frozen} pinJobId={j.id} lockLabel="Lock in" onLock={lockCurve} />
+      </div>
+    )
+  }
+
+  // final (days)
+  const { c, daily } = curve
+  const good = daily.totalOver <= 0 || daily.stars >= 2
+  return (
+    <div className="gx-play">
+      {top}
+      <div className="gx-card gx-res">
+        <div className="gx-hero">
+          <Stars n={daily.stars} />
+          <p className={'gx-headline' + (good ? ' gx-headline--good' : '')}>{daily.headline.replace('the best plan', 'the best day')}</p>
+          <div className="gx-compare">
+            <span>Planning <b>{signed(daily.planOver)} min</b></span><span>Curveball <b>{signed(daily.curveOver)} min</b></span><span>Total <b>{signed(daily.totalOver)} min</b></span>
+          </div>
+        </div>
+        <p className="gx-note"><b>Curveball: </b>{c.line}</p>
+        {c.bonusLine && <p className="gx-note gx-note--tip"><b>Tip: </b>{c.bonusLine}</p>}
+        <Coach lines={round.coach.lines} />
+        <h3>Your plan vs the best plan</h3>
+        <MapPair scenario={scenario} left={round.result} right={best.result} leftLabel="Your plan" rightLabel={round.score.referenceLabel} />
+        <h3>After the curveball</h3>
+        <MapPair scenario={cb.scenario} left={c.playerResult} right={c.bestResult} leftLabel="Your day" rightLabel="Best move" frozen={cb.frozen} pinJobId={cb.job.id} />
+        <div className="gx-actions">
+          <button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={restart}>Play again</button>
+          <button type="button" className="gx-btn gx-btn--big" onClick={() => onExit?.()}>Back</button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -20,7 +20,7 @@ import DayPlanner from './components/DayPlanner'
 import { archiveOrAsk, completionsFor } from './backupData'
 import PdPlanner from './components/PdPlanner'
 import TodayTomorrow from './components/TodayTomorrow'
-import Gauntlet from './components/Gauntlet'
+import Gauntlet from './components/gauntlet/Gauntlet'
 import AssignModal from './components/AssignModal'
 import TruckIssueModal from './components/TruckIssueModal'
 import MembersModal from './components/MembersModal'
@@ -414,8 +414,8 @@ export default function App() {
       />
       <main className="main">
         {locked ? (
-          // No login: End of Day, the Leaderboard and Attendance (read-only) only.
-          view === 'leaderboard' ? <Leaderboard /> : view === 'attendance' ? <Attendance isManager={false} /> : <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
+          // No login: End of Day, the Leaderboard, Attendance (read-only) and the Gauntlet only.
+          view === 'gauntlet' ? <Gauntlet /> : view === 'leaderboard' ? <Leaderboard /> : view === 'attendance' ? <Attendance isManager={false} /> : <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
         ) : view === 'attendance' ? (
           <Attendance isManager={isManager} />
         ) : view === 'hq' ? (

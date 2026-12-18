@@ -14,6 +14,7 @@ const TABS = [
   { view: 'eod', label: 'End of Day' },
   { view: 'shop', label: 'Shop Management' },
   { view: 'loco', label: 'Commercial (LOCO)' },
+  { view: 'gauntlet', label: 'Gauntlet' },
 ]
 
 export default function Palette({ open, onClose, onGoTab, onGoPerson }) {
