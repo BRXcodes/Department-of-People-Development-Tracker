@@ -8,10 +8,10 @@ import {
 } from '../../src/gauntlet/index.js'
 
 const hand = (jobs, extra = {}) => ({
-  v: 2, kind: 'test', seed: 'hand', shop: { city: 'Salt Lake City' }, startMin: 480, shiftEnd: 1080, cap: 8,
+  v: 3, kind: 'test', seed: 'hand', shop: { city: 'Salt Lake City' }, startMin: 480, shiftEnd: 1080, cap: 8,
   teams: [{ id: 'T1', name: 'Truck 1' }],
   jobs: jobs.map((j, i) => ({ id: `j${i + 1}`, type: 'residential', sizeLabel: '1/4', svc: 30, ...j })),
-  dumpSites: [{ id: 'transfer', name: 'Transfer station', city: 'Salt Lake City' }],
+  dumpSites: [{ id: 'dump', name: 'Dump (West Valley City)', city: 'West Valley City' }],
   ...extra,
 })
 
@@ -33,11 +33,11 @@ test('a dump the truck has already driven stays pinned', () => {
   const sc = hand([{ city: 'Draper', size: 5 }, { city: 'Murray', size: 5 }, { city: 'Sandy', size: 1 }])
   const plan = { routes: [{ teamId: 'T1', jobIds: ['j1', 'j2', 'j3'] }] }
   const stops = evaluate(sc, plan).teams[0].stops
-  assert.deepEqual(stops.map(s => s.kind), ['job', 'dump', 'job', 'job'])
+  assert.deepEqual(stops.map(s => s.kind), ['job', 'dump', 'job', 'job', 'dump'])
   const f = freezePlan(sc, plan, stops[0].depart)   // left Draper, on the way to the dump
   assert.equal(f.locked.T1, 1)
   assert.equal(f.dumpFixed.T1, 1)
-  assert.deepEqual(f.dumpsAfter.T1, [true, false, false])
+  assert.deepEqual(f.dumpsAfter.T1, [true, false, true]) // the last load always goes to the dump
 })
 
 // ---------------------------------------------------------------- curveball on generated days
@@ -96,7 +96,7 @@ test('curveball scoring: best insertion scores 0, the worst slot is charged and 
     assert.ok(bad.over >= 0)
     if (bad.over > 0) {
       explained++
-      assert.match(bad.line, /^\d+ min more than the best move \(Truck \d, [^)]+\): .+ You can't undo miles already driven\.$/)
+      assert.match(bad.line, /^\d+ min more than the best move \(Truck \d, [^)]+\): .+ Stops already driven are locked\.$/)
       assert.equal(bad.bestResult.canLockIn, true)
     }
     assert.equal(bad.over, Math.round(bad.playerCost - bad.bestCost))
@@ -219,7 +219,7 @@ test('week resets Tuesday 00:00 Mountain; weekly score is the mean of the best 3
   assert.equal(weekStart('2026-12-22'), '2026-12-22')  // next Tuesday
   assert.deepEqual(weeklyScore([40, 10, 30, 20, 90]), { score: 20, days: 5 })
   assert.deepEqual(weeklyScore([]), { score: null, days: 0 })
-  assert.deepEqual(weeklyScore([-4, 6]), { score: 1, days: 2 })
+  assert.deepEqual(weeklyScore([-4, 6]), { score: 20.7, days: 2 }) // (-4 + 6 + 60) / 3: a missing day counts +60
   assert.match(mountainDate(new Date('2026-12-16T05:30:00Z')), /^2026-12-15$/)
   assert.equal(driveMinutes('Provo', 'Lehi'), 25)
 })

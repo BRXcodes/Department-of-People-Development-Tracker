@@ -1,7 +1,7 @@
 import React from 'react'
 import { CITY_COORDS, DUMP_SITES, SHOP_CITY } from '../../gauntlet/index.js'
 import { project, projectLatLng, ringOffset, MAP_W, MAP_H } from '../../gauntlet/mapLogic.js'
-import { teamColor, teamShape, teamCode, jobById } from './gxShared.js'
+import { teamColor, teamShape, teamCode, jobById, dumpLabel } from './gxShared.js'
 
 // Rough Wasatch front / Great Salt Lake outline. Decoration only.
 const LAKE = [[-112.55, 41.25], [-112.45, 41.05], [-112.3, 40.98], [-112.12, 40.8], [-112.05, 40.78], [-112.0, 40.9], [-112.0, 41.1], [-112.1, 41.3], [-112.5, 41.3]]
@@ -62,7 +62,7 @@ export default function GMap({ scenario, result, activeTeam = null, size = 'comp
     const dumpOnly = nodes.length && lastSolid === -1 && frozen ? -1 : lastSolid
     return { t, color, shape, nodes, solidTo: frozen ? dumpOnly : nodes.length }
   })
-  const summary = routes.map(r => `${r.t.name}: ${r.nodes.map(n => (n.s.kind === 'dump' ? `dump at ${n.s.name}` : n.s.city)).join(', then ')}`)
+  const summary = routes.map(r => `${r.t.name}: ${r.nodes.map(n => (n.s.kind === 'dump' ? dumpLabel(n.s) : n.s.city)).join(', then ')}`)
   const dumps = DUMP_SITES.filter(d => teams.some(t => t.stops.some(s => s.kind === 'dump' && s.siteId === d.id)))
   return (
     <figure className={`gx-map gx-map--${size}`}>
@@ -77,8 +77,11 @@ export default function GMap({ scenario, result, activeTeam = null, size = 'comp
         })}
         {routes.map(r => {
           const faded = activeTeam && activeTeam !== r.t.teamId
-          const full = [shop, ...r.nodes.map(n => n.p), shop]
-          const legs = full.slice(1).map((p, i) => ({ a: full[i], b: p, solid: i <= r.solidTo }))
+          // a mid-job dump is a round trip: out to the dump and back to the job's city
+          const pts = [{ p: shop, idx: -1 }]
+          r.nodes.forEach((n, k) => { pts.push({ p: n.p, idx: k }); if (n.s.midJob && k > 0) pts.push({ p: r.nodes[k - 1].p, idx: k }) })
+          pts.push({ p: shop, idx: r.nodes.length })
+          const legs = pts.slice(1).map((q, i) => ({ a: pts[i].p, b: q.p, solid: q.idx <= r.solidTo }))
           return (
             <g key={r.t.teamId} className={'gx-route' + (faded ? ' gx-route--dim' : '') + (activeTeam === r.t.teamId ? ' gx-route--on' : '')} stroke={r.color}>
               {legs.map((l, i) => <line key={i} x1={l.a[0]} y1={l.a[1]} x2={l.b[0]} y2={l.b[1]} strokeDasharray={l.solid ? undefined : '5 5'} />)}

@@ -9,6 +9,7 @@ export const CONFIG = Object.freeze({
   DUMP_SERVICE: 20,     // minutes spent at a dump site
   LATE_WEIGHT: 30,      // cost points per late minute (heavy: a late plan cannot be locked in anyway)
   OVERTIME_WEIGHT: 2,   // each minute after 6:00 pm counts double
+  WAIT_WEIGHT: 1,       // waiting for a window to open is paid idle time: it counts like driving
   SVC_BASE: 15,         // service minutes = 15 + 8 per eighth of a truck (+10 commercial)
   SVC_PER_EIGHTH: 8,
   SVC_COMMERCIAL: 10,
@@ -19,7 +20,7 @@ const NO_LIMIT = 1e9
 const d = (a, b) => MATRIX[a * CITY_COUNT + b]
 
 export function serviceMinutes(size, type) {
-  return Math.round(CONFIG.SVC_BASE + CONFIG.SVC_PER_EIGHTH * Math.min(size, CONFIG.CAP) + (type === 'commercial' ? CONFIG.SVC_COMMERCIAL : 0))
+  return Math.round(CONFIG.SVC_BASE + CONFIG.SVC_PER_EIGHTH * size + (type === 'commercial' ? CONFIG.SVC_COMMERCIAL : 0))
 }
 
 // ---------------------------------------------------------------------------
@@ -38,7 +39,8 @@ export function compile(scenario) {
     jobIds: jobs.map(j => j.id),
     teamIds: teams.map(t => t.id),
     jc: jobs.map(j => cityIndex(j.city)),
-    js: jobs.map(j => Math.min(j.size, CONFIG.CAP)),
+    js: jobs.map(j => Math.min(j.size, scenario.cap ?? CONFIG.CAP)),
+    jo: jobs.map(j => Math.max(0, j.size - (scenario.cap ?? CONFIG.CAP))), // part of a job that does not fit one truck (TP)
     jsv: jobs.map(j => j.svc ?? serviceMinutes(j.size, j.type)),
     ja: jobs.map(j => (j.window ? j.window[0] : 0)),
     jb: jobs.map(j => (j.window ? j.window[1] : NO_LIMIT)),
@@ -55,84 +57,185 @@ export function compile(scenario) {
 }
 
 // ---------------------------------------------------------------------------
-// Automatic dumps. fix = { n, flags } pins the dump decision after the first n stops (used once miles are driven).
+// Dumps. Every truck dumps its last load on the way home. In between, the cheapest set of dumps that never overfills
+// the truck is chosen, with TIMING included: a dump that makes a window slip is not "cheap". A job bigger than a
+// truck (TP) is worked in two parts: fill the truck, drive to the dump and back, then finish.
+// fix = { n, flags, L, at, atShop } pins what a truck already did (curveball stage, see curveball.js):
+//   n/flags: dump decisions after the first n stops are fixed; L: stops 0..L-1 are driven; at: the clock;
+//   atShop: the truck has already finished its last dump and is driving home (or is home).
 // ---------------------------------------------------------------------------
 function dumpDetour(ctx, c, nx) {
+  const ds = ctx.ds
+  if (ds.length === 1) return [0, d(c, ds[0]) + d(ds[0], nx) - d(c, nx)]
   let bs = 0, bv = Infinity
-  for (let k = 0; k < ctx.ds.length; k++) {
-    const s = ctx.ds[k]
+  for (let k = 0; k < ds.length; k++) {
+    const s = ds[k]
     const v = d(c, s) + d(s, nx) - d(c, nx)
     if (v < bv) { bv = v; bs = k }
   }
   return [bs, bv]
 }
-
-/** flags[i] is true when the truck dumps right after stop i. Cheapest set of dumps that never exceeds the truck. */
+function nearestDump(ctx, c) {
+  let bs = 0, bv = Infinity
+  for (let k = 0; k < ctx.ds.length; k++) { const v = d(c, ctx.ds[k]); if (v < bv) { bv = v; bs = k } }
+  return bs
+}
+// Dynamic program over "where does each load end". A label is (cost, time) after a dump; per node we keep a few
+// non-dominated labels (cheaper AND earlier wins), so a cheap dump that makes a later window slip loses to a slightly
+// dearer one that does not. Flat typed arrays: this runs for every route the solver tries.
+const MAXL = 3
+let CAP_N = 48
+let LC = new Float64Array((CAP_N + 1) * MAXL), LT = new Float64Array((CAP_N + 1) * MAXL)
+let LP = new Int32Array((CAP_N + 1) * MAXL), LF = new Int32Array((CAP_N + 1) * MAXL), CNT = new Int32Array(CAP_N + 1)
+function growLabels(n) {
+  if (n <= CAP_N) return
+  CAP_N = n * 2
+  LC = new Float64Array((CAP_N + 1) * MAXL); LT = new Float64Array((CAP_N + 1) * MAXL)
+  LP = new Int32Array((CAP_N + 1) * MAXL); LF = new Int32Array((CAP_N + 1) * MAXL); CNT = new Int32Array(CAP_N + 1)
+}
+function putLabel(node, cost, time, pos, prev) {
+  const base = node * MAXL, cnt = CNT[node]
+  for (let i = 0; i < cnt; i++) if (LC[base + i] <= cost && LT[base + i] <= time) return
+  let w = 0
+  for (let i = 0; i < cnt; i++) { // drop labels the new one dominates
+    if (cost <= LC[base + i] && time <= LT[base + i]) continue
+    if (w !== i) { LC[base + w] = LC[base + i]; LT[base + w] = LT[base + i]; LP[base + w] = LP[base + i]; LF[base + w] = LF[base + i] }
+    w++
+  }
+  if (w === MAXL) { // full: replace the dearest label if the new one is cheaper
+    let worst = 0
+    for (let i = 1; i < w; i++) if (LC[base + i] > LC[base + worst]) worst = i
+    if (LC[base + worst] <= cost) { CNT[node] = w; return }
+    w--; if (worst !== w) { LC[base + worst] = LC[base + w]; LT[base + worst] = LT[base + w]; LP[base + worst] = LP[base + w]; LF[base + worst] = LF[base + w] }
+  }
+  LC[base + w] = cost; LT[base + w] = time; LP[base + w] = pos; LF[base + w] = prev
+  CNT[node] = w + 1
+}
+/** flags[i] is true when the truck dumps right after stop i. The last stop always dumps (the load goes before the truck parks). */
 export function autoDumps(ctx, seq, fix = null) {
   const n = seq.length
   const flags = new Array(n).fill(false)
   if (!n) return flags
-  const fixedN = fix ? Math.min(fix.n, n - 1) : 0
+  const fixedN = fix ? Math.min(fix.n ?? 0, n) : 0
   let total = 0, pinnedDump = false
   for (let q = 0; q < n; q++) total += ctx.js[seq[q]]
   for (let q = 0; q < fixedN; q++) if (fix.flags[q]) pinnedDump = true
-  if (total <= ctx.cap + EPS && !pinnedDump) return flags
-
-  const f = new Array(n + 1).fill(Infinity), from = new Array(n + 1).fill(-1)
-  f[0] = 0
+  if (total <= ctx.cap + EPS && !pinnedDump) { flags[n - 1] = true; return flags }
+  growLabels(n)
+  const Lk = fix ? (fix.L ?? -1) : -1, at = fix ? (fix.at ?? 0) : 0
+  CNT.fill(0, 0, n + 1)
+  LC[0] = 0; LT[0] = ctx.start; LP[0] = ctx.shop; LF[0] = -1; CNT[0] = 1
+  const single = ctx.ds.length === 1
   for (let j = 0; j < n; j++) {
-    if (f[j] === Infinity) continue
-    let load = 0
-    for (let q = j; q < n; q++) {
-      load += ctx.js[seq[q]]
-      if (load > ctx.cap + EPS) break
-      const pinned = q < fixedN
-      if (!pinned || fix.flags[q]) {
-        let c = f[j]
-        if (q < n - 1) {
-          const nx = ctx.jc[seq[q + 1]]
-          c += dumpDetour(ctx, ctx.jc[seq[q]], nx)[1] + CONFIG.DUMP_SERVICE
+    const cnt = CNT[j]
+    for (let li = 0; li < cnt; li++) {
+      const slot = j * MAXL + li
+      let time = LT[slot], pos = LP[slot], cost = LC[slot], load = 0
+      for (let q = j; q < n; q++) {
+        const job = seq[q], c = ctx.jc[job]
+        if (fix && q === Lk) {
+          if (fix.atShop && pos !== ctx.shop) { const h = d(pos, ctx.shop); cost += h; time += h; pos = ctx.shop }
+          if (time < at) time = at
+        } else if (fix && q === 0 && Lk === 0 && time < at) time = at
+        const leg = d(pos, c)
+        cost += leg; time += leg
+        if (time < ctx.ja[job]) { cost += (ctx.ja[job] - time) * CONFIG.WAIT_WEIGHT; time = ctx.ja[job] } else if (time > ctx.jb[job]) cost += CONFIG.LATE_WEIGHT * (time - ctx.jb[job])
+        time += ctx.jsv[job]; pos = c
+        if (ctx.jo[job] > 0) {
+          if (q > j) break // a job bigger than a truck needs an empty truck: dump before it
+          const dl = d(c, ctx.ds[nearestDump(ctx, c)])
+          cost += 2 * dl + CONFIG.DUMP_SERVICE; time += 2 * dl + CONFIG.DUMP_SERVICE
+          load = ctx.jo[job]
+        } else {
+          load += ctx.js[job]
+          if (load > ctx.cap + EPS) break
         }
-        if (c < f[q + 1]) { f[q + 1] = c; from[q + 1] = j }
+        const pinned = q < fixedN
+        if (!pinned || fix.flags[q]) {
+          const nx = q < n - 1 ? ctx.jc[seq[q + 1]] : ctx.shop
+          const k = single ? 0 : dumpDetour(ctx, c, nx)[0], s = ctx.ds[k], dl = d(c, s)
+          let t2 = time + dl + CONFIG.DUMP_SERVICE, c2 = cost + dl + CONFIG.DUMP_SERVICE
+          if (q === n - 1) {
+            const rl = d(s, ctx.shop)
+            t2 += rl; c2 += rl + CONFIG.OVERTIME_WEIGHT * Math.max(0, t2 - ctx.shiftEnd)
+          }
+          putLabel(q + 1, c2, t2, s, slot)
+        }
+        if (pinned && fix.flags[q]) break
       }
-      if (pinned && fix.flags[q]) break
     }
   }
-  if (f[n] === Infinity) { // pinned flags do not fit the jobs: fall back to dumping only when full
+  const fc = CNT[n]
+  if (!fc) { // pinned flags do not fit the jobs: fall back to dumping only when full
     let load = 0
     for (let q = 0; q < n; q++) {
       if (load + ctx.js[seq[q]] > ctx.cap + EPS && q > 0) flags[q - 1] = true, load = 0
       load += ctx.js[seq[q]]
     }
+    flags[n - 1] = true
     return flags
   }
-  for (let k = n; k > 0; k = from[k]) if (k < n) flags[k - 1] = true
+  let best = n * MAXL
+  for (let i = 1; i < fc; i++) { const sl = n * MAXL + i; if (LC[sl] < LC[best] || (LC[sl] === LC[best] && LT[sl] < LT[best])) best = sl }
+  for (let sl = best; sl > 0; sl = LF[sl]) flags[Math.floor(sl / MAXL) - 1] = true
   return flags
 }
-
 // ---------------------------------------------------------------------------
 // Route evaluation. detail=false returns only the cost (fast path for the solver).
+// minutes = drive + dump time + WAIT (paid idle time at a curb) + 2 x overtime. cost = minutes + 30 x late.
 // ---------------------------------------------------------------------------
+const EMPTY = () => ({ cost: 0, minutes: 0, drive: 0, dumpMin: 0, dumps: 0, late: 0, wait: 0, overtime: 0, finish: 0, returnDrive: 0, stops: [] })
 export function evalRoute(ctx, seq, fix = null, detail = false) {
   const n = seq.length
   if (!n) {
-    return detail
-      ? { cost: 0, minutes: 0, drive: 0, dumpMin: 0, dumps: 0, late: 0, wait: 0, overtime: 0, finish: ctx.start, returnDrive: 0, stops: [] }
-      : 0
+    if (!detail) return 0
+    const e = EMPTY(); e.finish = ctx.start; return e
   }
-  const flags = autoDumps(ctx, seq, fix)
+  if (!detail && !fix) { // the solver asks about the same routes again and again: remember the answers
+    let memo = ctx.memo
+    if (!memo) memo = ctx.memo = new Map()
+    const key = seq.join(',')
+    let v = memo.get(key)
+    if (v === undefined) {
+      v = evalWithFlags(ctx, seq, autoDumps(ctx, seq, null), null, false)
+      if (memo.size > 150000) memo.clear()
+      memo.set(key, v)
+    }
+    return v
+  }
+  return evalWithFlags(ctx, seq, autoDumps(ctx, seq, fix), fix, detail)
+}
+/** Evaluate a route with an explicit dump decision per stop (used by evalRoute, and by tests that try every choice). */
+export function evalWithFlags(ctx, seq, flags, fix = null, detail = false) {
+  const n = seq.length
   let time = ctx.start, pos = ctx.shop, drive = 0, late = 0, wait = 0, load = 0, dumps = 0
+  const Lk = fix ? (fix.L ?? -1) : -1, at = fix ? (fix.at ?? 0) : 0
   const stops = detail ? [] : null
   for (let i = 0; i < n; i++) {
+    if (fix && i === Lk) {
+      if (fix.atShop && pos !== ctx.shop) { const h = d(pos, ctx.shop); drive += h; time += h; pos = ctx.shop }
+      if (time < at) time = at
+    } else if (fix && i === 0 && Lk === 0 && time < at) time = at
     const j = seq[i], c = ctx.jc[j], leg = d(pos, c)
     drive += leg; time += leg
     const arrive = time
     let w = 0, lt = 0
     if (time < ctx.ja[j]) { w = ctx.ja[j] - time; time = ctx.ja[j] } else if (time > ctx.jb[j]) lt = time - ctx.jb[j]
-    late += lt; wait += w; load += ctx.js[j]
+    late += lt; wait += w
     const startWork = time
     time += ctx.jsv[j]; pos = c
-    if (stops) stops.push({ kind: 'job', jobId: ctx.jobIds[j], city: ctx.sc.jobs[j].city, driveMin: leg, arrive, wait: w, late: lt, start: startWork, depart: time, load: Math.round(load * 100) / 100 })
+    let mid = null
+    if (ctx.jo[j] > 0) { // bigger than a truck: fill it, round trip to the dump, finish with the rest
+      const k = nearestDump(ctx, c), dl = d(c, ctx.ds[k])
+      const part = Math.round(ctx.jsv[j] * ctx.js[j] / (ctx.js[j] + ctx.jo[j]))
+      drive += 2 * dl; time += 2 * dl + CONFIG.DUMP_SERVICE; dumps++
+      load = ctx.jo[j]
+      if (stops) mid = { kind: 'dump', siteId: ctx.sc.dumpSites[k].id, name: ctx.sc.dumpSites[k].name, city: ctx.sc.dumpSites[k].city, driveMin: 2 * dl, arrive: startWork + part + dl, depart: startWork + part + dl + CONFIG.DUMP_SERVICE, load: ctx.cap, midJob: true, jobId: ctx.jobIds[j] }
+    } else load += ctx.js[j]
+    if (stops) {
+      stops.push({ kind: 'job', jobId: ctx.jobIds[j], city: ctx.sc.jobs[j].city, driveMin: leg, arrive, wait: w, late: lt, start: startWork, depart: time, load: Math.round(load * 100) / 100 })
+      if (mid) stops.push(mid)
+    }
     if (flags[i]) {
       const nx = i + 1 < n ? ctx.jc[seq[i + 1]] : ctx.shop
       const [k] = dumpDetour(ctx, c, nx)
@@ -142,7 +245,7 @@ export function evalRoute(ctx, seq, fix = null, detail = false) {
       time += CONFIG.DUMP_SERVICE; pos = s; dumps++
       if (stops) {
         const site = ctx.sc.dumpSites[k]
-        stops.push({ kind: 'dump', siteId: site.id, name: site.name, city: site.city, driveMin: dl, arrive: arr, depart: time, load: Math.round(load * 100) / 100 })
+        stops.push({ kind: 'dump', siteId: site.id, name: site.name, city: site.city, driveMin: dl, arrive: arr, depart: time, load: Math.round(load * 100) / 100, final: i === n - 1 })
       }
       load = 0
     }
@@ -151,11 +254,10 @@ export function evalRoute(ctx, seq, fix = null, detail = false) {
   drive += returnDrive; time += returnDrive
   const overtime = Math.max(0, time - ctx.shiftEnd)
   const dumpMin = dumps * CONFIG.DUMP_SERVICE
-  const minutes = drive + dumpMin + CONFIG.OVERTIME_WEIGHT * overtime
+  const minutes = drive + dumpMin + CONFIG.WAIT_WEIGHT * wait + CONFIG.OVERTIME_WEIGHT * overtime
   const cost = minutes + CONFIG.LATE_WEIGHT * late
   return detail ? { cost, minutes, drive, dumpMin, dumps, late, wait, overtime, finish: time, returnDrive, stops } : cost
 }
-
 // ---------------------------------------------------------------------------
 // Plans: { routes: [{ teamId, jobIds }] }  <->  index arrays
 // ---------------------------------------------------------------------------
@@ -184,19 +286,17 @@ export function idxToPlan(ctx, routes) {
   return { routes: routes.map((r, t) => ({ teamId: ctx.teamIds[t], jobIds: r.map(j => ctx.jobIds[j]) })) }
 }
 
-/** Per-team locked counts and pinned dump flags from a `frozen` object (see curveball.js). */
+/** Per-team locked counts and the pinned state (dump flags, clock, back-at-shop) from a `frozen` object (see curveball.js). */
 export function frozenToCtx(ctx, frozen) {
   const L = new Array(ctx.nT).fill(0), fix = new Array(ctx.nT).fill(null)
   if (frozen) {
     ctx.teamIds.forEach((id, t) => {
       L[t] = frozen.locked?.[id] ?? 0
-      const n = frozen.dumpFixed?.[id] ?? 0
-      fix[t] = n > 0 ? { n, flags: frozen.dumpsAfter?.[id] ?? [] } : null
+      fix[t] = { n: frozen.dumpFixed?.[id] ?? 0, flags: frozen.dumpsAfter?.[id] ?? [], L: L[t], at: frozen.at ?? 0, atShop: !!frozen.atShop?.[id] }
     })
   }
   return { L, fix }
 }
-
 /**
  * Evaluate a plan. Jobs not in the plan are ignored here (see issues()).
  * opts.frozen pins already-driven stops and their dumps (curveball stage).

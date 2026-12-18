@@ -2,7 +2,7 @@
 // The heuristic uses a seeded RNG and an iteration budget, never a clock, so every device gets the same answer.
 import { compile, evalRoute, planToIdx, idxToPlan, frozenToCtx, evaluate } from './engine.js'
 import { MATRIX, CITY_COUNT } from './data.js'
-import { rng } from './rng.js'
+import { rng, shuffle } from './rng.js'
 
 const d = (a, b) => MATRIX[a * CITY_COUNT + b]
 const EPS = 1e-6
@@ -177,11 +177,21 @@ export function solveHeuristic(ctx, opts = {}) {
   const placed = new Set(routes.flat())
   const pool = []
   for (let j = 0; j < ctx.nJ; j++) if (!placed.has(j)) pool.push(j)
-  regretInsert(ctx, ev, routes, pool, Ls, rc)
+  const rand = rng(opts.seed ?? 1), iters = opts.iters ?? DEFAULT_ITERS
+  if (opts.diversify) { // a different starting plan: jobs in a random order, each into its cheapest place
+    const order = shuffle(rand, pool)
+    for (const j of order) {
+      let bt = 0, bp = Ls[0], bd = Infinity, bv = 0
+      for (let t = 0; t < ctx.nT; t++) for (let p = Ls[t]; p <= routes[t].length; p++) {
+        const v = ev(t, routes[t].slice(0, p).concat(j, routes[t].slice(p)))
+        if (v - rc[t] < bd - EPS) { bd = v - rc[t]; bt = t; bp = p; bv = v }
+      }
+      routes[bt].splice(bp, 0, j); rc[bt] = bv
+    }
+  } else regretInsert(ctx, ev, routes, pool, Ls, rc)
   localSearch(ctx, ev, routes, Ls, rc)
   let best = routes.map(r => [...r]), bestC = sum(rc)
   let cur = best.map(r => [...r]), curC = bestC
-  const rand = rng(opts.seed ?? 1), iters = opts.iters ?? DEFAULT_ITERS
 
   for (let it = 0; it < iters; it++) {
     const R = cur.map(r => [...r]), rcc = R.map((r, t) => ev(t, r))
@@ -196,9 +206,14 @@ export function solveHeuristic(ctx, opts = {}) {
       removed = R[t].slice(Ls[t])
       if (!removed.length) removed = [seedJob]
     } else {
-      removed = [...free]
-        .sort((x, y) => d(ctx.jc[seedJob], ctx.jc[x]) - d(ctx.jc[seedJob], ctx.jc[y]) + (rand() - 0.5) * 10)
+      // Draw the noise ONCE per job, then sort on a consistent key (ties by job index). A comparator that calls
+      // rand() visits pairs in an engine-specific order (V8 TimSort vs JavaScriptCore merge sort), which made the
+      // Daily differ between phones. This sort gives the same answer in every engine.
+      removed = free
+        .map(x => [d(ctx.jc[seedJob], ctx.jc[x]) + (rand() - 0.5) * 10, x])
+        .sort((p, q) => p[0] - q[0] || p[1] - q[1])
         .slice(0, k)
+        .map(p => p[1])
     }
     const gone = new Set(removed)
     for (let t = 0; t < R.length; t++) {
@@ -225,6 +240,19 @@ export function solveHeuristic(ctx, opts = {}) {
         }
         cands.push([R2, c2])
       }
+    }
+    if (removed.length > 1) { // earliest window first, each into its cheapest place on any truck (builds sequences that respect windows)
+      const R4 = R.map(r => [...r]), c4 = [...rcc]
+      const byOpen = [...removed].sort((x, y) => ctx.ja[x] - ctx.ja[y] || x - y)
+      for (const j of byOpen) {
+        let bt = 0, bp = Ls[0], bd = Infinity, bv = 0
+        for (let t = 0; t < ctx.nT; t++) for (let p = Ls[t]; p <= R4[t].length; p++) {
+          const v = ev(t, R4[t].slice(0, p).concat(j, R4[t].slice(p)))
+          if (v - c4[t] < bd - EPS) { bd = v - c4[t]; bt = t; bp = p; bv = v }
+        }
+        R4[bt].splice(bp, 0, j); c4[bt] = bv
+      }
+      cands.push([R4, c4])
     }
     let [R3, rc3] = cands[0], c3 = sum(rc3)
     for (const cd of cands) { const c = sum(cd[1]); if (c < c3) { c3 = c; R3 = cd[0]; rc3 = cd[1] } }

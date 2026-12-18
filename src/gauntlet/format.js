@@ -14,3 +14,9 @@ export function windowLabel(win) {
   const [aa, as] = a.split(' '), [bb, bs] = b.split(' ')
   return as === bs ? `${aa}–${bb} ${bs}` : `${a}–${b}`
 }
+/** Window text for a job. The curveball job is an "any time today" add-on: "by 5 pm". */
+export function jobWindowLabel(job) {
+  if (!job.window) return 'Anytime'
+  if (job.curveball || job.id === 'cb1') return `by ${timeLabel(job.window[1])}`
+  return windowLabel(job.window)
+}

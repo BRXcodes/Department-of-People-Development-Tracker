@@ -19,9 +19,11 @@ test('weekly board: mean of the best 3 totals, days played, ranked low to high',
     { player: '', total_over: 1 }, { player: 'Bad Row', total_over: null },
   ]
   const b = buildBoard(rows, 'cy demo')
-  assert.deepEqual(b.rows.map(r => r.player), ['Bo Sample', 'Ann Tester', 'Cy Demo', 'Di Mock'])
-  assert.equal(b.rows[1].score, 20)      // (10 + 20 + 30) / 3
-  assert.equal(b.rows[1].days, 4)
+  // missing days count as +60: Bo (5 + 60 + 60) / 3 = 41.7, Cy and Di (20 + 60 + 60) / 3 = 46.7 (name breaks the tie)
+  assert.deepEqual(b.rows.map(r => r.player), ['Ann Tester', 'Bo Sample', 'Cy Demo', 'Di Mock'])
+  assert.equal(b.rows[0].score, 20)      // (10 + 20 + 30) / 3
+  assert.equal(b.rows[0].days, 4)
+  assert.equal(b.rows[1].score, 41.7)
   assert.deepEqual(b.rows.map(r => r.rank), [1, 2, 3, 3]) // equal score and days share a rank
   assert.equal(b.me.player, 'Cy Demo')
   assert.ok(b.me.isMe)

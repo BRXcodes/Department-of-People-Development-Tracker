@@ -1,7 +1,7 @@
 // Salt Lake City data for the Gauntlet engine.
 // DRIVE_TIMES and CITY_COORDS are copied from the standalone gauntlet-app (src/franchises/slc.js and coords.js).
 // Drive times are the owner's GPS-verified minutes, one direction stored per pair, looked up in both directions.
-export const DRIVE_TIMES = {
+const GPS_DRIVE_TIMES = {
   'Provo': { 'Lehi': 25, 'Orem': 14, 'American Fork': 23, 'Pleasant Grove': 23, 'Saratoga Springs': 34, 'Eagle Mountain': 54, 'Springville': 16, 'Payson': 21, 'Ogden': 99, 'Layton': 75, 'Bountiful': 61, 'Murray': 42, 'Park City': 65, 'Heber City': 41, 'Tooele': 82, 'West Jordan': 42, 'Herriman': 45, 'Riverton': 37, 'South Jordan': 37, 'Sandy': 34, 'Draper': 34, 'Salt Lake City': 49 },
   'Lehi': { 'Provo': 25, 'Orem': 18, 'American Fork': 10, 'Pleasant Grove': 17, 'Saratoga Springs': 12, 'Eagle Mountain': 31, 'Springville': 30, 'Payson': 34, 'Ogden': 71, 'Layton': 58, 'Bountiful': 48, 'Murray': 29, 'Park City': 60, 'Heber City': 48, 'Tooele': 65, 'West Jordan': 31, 'Herriman': 32, 'Riverton': 24, 'South Jordan': 25, 'Sandy': 22, 'Draper': 21, 'Salt Lake City': 36 },
   'Orem': { 'Provo': 14, 'Lehi': 18, 'American Fork': 16, 'Pleasant Grove': 12, 'Saratoga Springs': 26, 'Eagle Mountain': 42, 'Springville': 22, 'Payson': 27, 'Ogden': 85, 'Layton': 70, 'Bountiful': 60, 'Murray': 39, 'Park City': 59, 'Heber City': 34, 'Tooele': 80, 'West Jordan': 39, 'Herriman': 43, 'Riverton': 34, 'South Jordan': 35, 'Sandy': 31, 'Draper': 32, 'Salt Lake City': 46 },
@@ -26,7 +26,27 @@ export const DRIVE_TIMES = {
   'Draper': { 'Provo': 34, 'Lehi': 21, 'Orem': 32, 'American Fork': 22, 'Pleasant Grove': 29, 'Saratoga Springs': 25, 'Eagle Mountain': 49, 'Springville': 42, 'Payson': 50, 'Ogden': 73, 'Layton': 56, 'Bountiful': 45, 'Murray': 28, 'Park City': 59, 'Heber City': 61, 'Tooele': 63, 'West Jordan': 20, 'Herriman': 24, 'Riverton': 11, 'South Jordan': 18, 'Sandy': 14, 'Salt Lake City': 28 },
   'Salt Lake City': { 'Provo': 49, 'Lehi': 36, 'Orem': 46, 'American Fork': 36, 'Pleasant Grove': 44, 'Saratoga Springs': 41, 'Eagle Mountain': 67, 'Springville': 56, 'Payson': 65, 'Ogden': 46, 'Layton': 32, 'Bountiful': 23, 'Murray': 18, 'Park City': 44, 'Heber City': 49, 'Tooele': 40, 'West Jordan': 22, 'Herriman': 38, 'Riverton': 29, 'South Jordan': 28, 'Sandy': 22, 'Draper': 28 },
 }
-
+// ---- West Valley City: ALL dump sites (Republic, Transfer station, Ortiz Metal, Nelson Metal) are here.
+// It is NOT one of the 23 customer cities and has no job weight. Its drive times are ESTIMATES, not GPS-verified
+// (DUMP_ESTIMATED below), calibrated against the GPS table:
+// Method: /tmp/g/logic/data/wvc.mjs (anchor interpolation from the 3 nearest GPS cities, 1/d^2 weights, km slope 0.72
+// min/km). Leave-one-out test on 9 valley cities: RMSE 3.7 min, p90 6, worst 13. Expect +-4 min for valley cities,
+// +-8 for Tooele / Eagle Mountain / Park City / Heber City / Utah County far end.
+// Tooele hand-set to 38 (model said 44, but it anchored on the suspect West Jordan-Tooele 50 entry).
+const WVC_COORDS = [40.6916, -112.001] // civic centre, 3600 S Constitution Blvd (approx.)
+const WVC_DRIVE_TIMES = {
+  'West Valley City': {
+    'Salt Lake City': 19, 'Murray': 20, 'West Jordan': 18, 'South Jordan': 23, 'Sandy': 21, 'Riverton': 26,
+    'Draper': 29, 'Herriman': 31, 'Bountiful': 27, 'Layton': 36, 'Ogden': 49, 'Lehi': 34, 'American Fork': 35,
+    'Saratoga Springs': 36, 'Pleasant Grove': 43, 'Orem': 45, 'Provo': 48, 'Springville': 56, 'Payson': 63,
+    'Eagle Mountain': 60, 'Tooele': 38, 'Park City': 52, 'Heber City': 57,
+  },
+}
+export const DUMP_CITY = 'West Valley City'
+/** True until the owner GPS-checks the West Valley City row. The UI marks dump legs as estimates while true. */
+export const DUMP_ESTIMATED = true
+/** The owner's GPS table (untouched above) plus the estimated West Valley City row. Looked up in both directions. */
+export const DRIVE_TIMES = { ...GPS_DRIVE_TIMES, ...WVC_DRIVE_TIMES }
 // City-center [lat, lng] for the SVG map only. Never used for routing.
 export const CITY_COORDS = {
   'Salt Lake City': [40.7608, -111.891],
@@ -52,11 +72,15 @@ export const CITY_COORDS = {
   'South Jordan': [40.5622, -111.9297],
   'Sandy': [40.5649, -111.838],
   'Draper': [40.5247, -111.8638],
+  'West Valley City': WVC_COORDS, // dump location (estimate)
 }
 
-export const CITIES = Array.from(new Set(Object.keys(DRIVE_TIMES).concat(...Object.values(DRIVE_TIMES).map(Object.keys))))
-const CITY_INDEX = Object.fromEntries(CITIES.map((c, i) => [c, i]))
-export const CITY_COUNT = CITIES.length
+/** Every place in the drive matrix: the 23 customer cities plus West Valley City (dumps). */
+export const PLACES = Array.from(new Set(Object.keys(DRIVE_TIMES).concat(...Object.values(DRIVE_TIMES).map(Object.keys))))
+/** The 23 customer cities (jobs, lessons and coaching only ever use these). */
+export const CITIES = PLACES.filter(c => c !== DUMP_CITY)
+const CITY_INDEX = Object.fromEntries(PLACES.map((c, i) => [c, i]))
+export const CITY_COUNT = PLACES.length
 
 export const FALLBACK_DRIVE = 30
 
@@ -64,7 +88,7 @@ export const FALLBACK_DRIVE = 30
 // places, and the player sees these numbers, so no hidden shortcuts are applied.
 export const MATRIX = (() => {
   const m = new Int16Array(CITY_COUNT * CITY_COUNT)
-  for (const a of CITIES) for (const b of CITIES) {
+  for (const a of PLACES) for (const b of PLACES) {
     if (a === b) continue
     m[CITY_INDEX[a] * CITY_COUNT + CITY_INDEX[b]] = DRIVE_TIMES[a]?.[b] ?? DRIVE_TIMES[b]?.[a] ?? FALLBACK_DRIVE
   }
@@ -74,7 +98,7 @@ export const MATRIX = (() => {
 /** City pairs with no entry in either direction (a test requires this to be empty). */
 export function missingPairs() {
   const out = []
-  for (const a of CITIES) for (const b of CITIES) {
+  for (const a of PLACES) for (const b of PLACES) {
     if (a < b && DRIVE_TIMES[a]?.[b] == null && DRIVE_TIMES[b]?.[a] == null) out.push([a, b])
   }
   return out
@@ -94,10 +118,10 @@ export function driveMinutes(a, b) {
 // ASSUMPTION (owner to confirm): every team starts and ends the day at the shop in Salt Lake City.
 export const SHOP_CITY = 'Salt Lake City'
 
-// ASSUMPTION (owner to confirm): dump site cities.
+// One dump location for now: every real site (Republic, Transfer station, Ortiz Metal, Nelson Metal) is in West Valley City.
+// Dump types by facility (mattress/tire/paint, general, metal, freon) come later.
 export const DUMP_SITES = [
-  { id: 'transfer', name: 'Transfer station', city: 'Salt Lake City' },
-  { id: 'republic', name: 'Republic', city: 'West Jordan' },
+  { id: 'dump', name: 'Dump (West Valley City)', city: DUMP_CITY, estimated: DUMP_ESTIMATED },
 ]
 
 // Cities used by the lessons and by the coaching lines.
@@ -113,8 +137,8 @@ export const CITY_WEIGHT = {
 }
 
 // Job sizes in eighths of a truck, clipboard price, and share of real jobs (46-day measurement).
-// ASSUMPTION: "TP" (a load bigger than a truck) is modelled as one full truck (8/8) and its share is halved,
-// so a day does not turn into a dump-only puzzle. "<Min" has no known price.
+// "TP" (truckload plus) is bigger than one truck: 9.5 eighths (its $824 price is about 1.5/8 above Full). The truck fills up,
+// drives to the dump mid-job, comes back, and finishes with 1.5/8 left on board. "<Min" has no known price.
 export const SIZE_TABLE = [
   { label: '<Min', eighths: 0.25, price: null, share: 0.13 },
   { label: 'Min', eighths: 0.5, price: 158, share: 0.18 },
@@ -130,5 +154,5 @@ export const SIZE_TABLE = [
   { label: '5/6', eighths: 20 / 3, price: 688, share: 0.02 },
   { label: '7/8', eighths: 7, price: 718, share: 0.01 },
   { label: 'Full', eighths: 8, price: 748, share: 0.03 },
-  { label: 'TP', eighths: 8, price: 824, share: 0.06 },
+  { label: 'TP', eighths: 9.5, price: 824, share: 0.12 },
 ]

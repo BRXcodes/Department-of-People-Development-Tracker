@@ -3,31 +3,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CITIES, CITY_COORDS, DRIVE_TIMES, driveMinutes, missingPairs, MATRIX, CITY_COUNT,
+  CITIES, CITY_COORDS, DRIVE_TIMES, DUMP_SITES, DUMP_CITY, driveMinutes, missingPairs, MATRIX, CITY_COUNT,
   evaluate, emptyPlan, moveJob, unassign, issues, canLockIn, insertionDeltas, cheapestSlot, findJob,
   daily, practice, lesson, makeDay, solveScenario, solveExact, DAY_WINDOWS, windowLabel, timeLabel,
 } from '../../src/gauntlet/index.js'
 import { evalRoute, compile, CONFIG } from '../../src/gauntlet/engine.js'
 
 const hand = (jobs, teams = 1, extra = {}) => ({
-  v: 2, kind: 'test', seed: 'hand', shop: { city: 'Salt Lake City' }, startMin: 480, shiftEnd: 1080, cap: 8,
+  v: 3, kind: 'test', seed: 'hand', shop: { city: 'Salt Lake City' }, startMin: 480, shiftEnd: 1080, cap: 8,
   teams: Array.from({ length: teams }, (_, i) => ({ id: `T${i + 1}`, name: `Truck ${i + 1}` })),
   jobs: jobs.map((j, i) => ({ id: `j${i + 1}`, type: 'residential', sizeLabel: '1/4', ...j, svc: j.svc ?? 30 })),
-  dumpSites: [{ id: 'transfer', name: 'Transfer station', city: 'Salt Lake City' }, { id: 'republic', name: 'Republic', city: 'West Jordan' }],
+  dumpSites: DUMP_SITES.map(s => ({ ...s })),
   ...extra,
 })
 const plan1 = (...ids) => ({ routes: [{ teamId: 'T1', jobIds: ids }] })
 const d = driveMinutes
+const W = DUMP_CITY
 
 // ---------------------------------------------------------------- data
-test('drive table is complete, symmetric and covers 23 cities with coordinates', () => {
+test('drive table is complete, symmetric and covers 23 customer cities plus the West Valley City dump, all with coordinates', () => {
   assert.equal(CITIES.length, 23)
+  assert.ok(!CITIES.includes(W))
+  assert.equal(CITY_COUNT, 24)
   assert.deepEqual(missingPairs(), [])
   for (let a = 0; a < CITY_COUNT; a++) for (let b = 0; b < CITY_COUNT; b++) {
     assert.equal(MATRIX[a * CITY_COUNT + b], MATRIX[b * CITY_COUNT + a])
     if (a !== b) assert.ok(MATRIX[a * CITY_COUNT + b] >= 5)
   }
-  for (const c of CITIES) assert.ok(Array.isArray(CITY_COORDS[c]), c)
+  for (const c of [...CITIES, W]) assert.ok(Array.isArray(CITY_COORDS[c]), c)
   assert.equal(DRIVE_TIMES.Provo.Lehi, 25)
 })
 
@@ -36,11 +39,15 @@ test('single job: drive out and back, service, arrival time', () => {
   const sc = hand([{ city: 'Sandy', size: 2 }])
   const r = evaluate(sc, plan1('j1'))
   const dd = d('Salt Lake City', 'Sandy')
-  assert.equal(r.totals.drive, 2 * dd)
+  // the last load always goes to the dump before the truck parks
+  const toDump = d('Sandy', W), home = d(W, 'Salt Lake City')
+  assert.equal(r.totals.drive, dd + toDump + home)
+  assert.equal(r.totals.dumps, 1)
   assert.equal(r.teams[0].stops[0].arrive, 480 + dd)
   assert.equal(r.teams[0].stops[0].depart, 480 + dd + 30)
-  assert.equal(r.teams[0].finish, 480 + dd + 30 + dd)
-  assert.equal(r.minutes, 2 * dd)
+  assert.equal(r.teams[0].stops[1].kind, 'dump')
+  assert.equal(r.teams[0].finish, 480 + dd + 30 + toDump + 20 + home)
+  assert.equal(r.minutes, dd + toDump + home + 20)
   assert.equal(r.cost, r.minutes)
   assert.ok(r.canLockIn)
 })
@@ -54,7 +61,7 @@ test('early arrival waits, late arrival is counted and blocks lock-in', () => {
   const lateSc = hand([{ city: 'Sandy', size: 2, window: [480, 490] }])
   const late = evaluate(lateSc, plan1('j1'))
   assert.equal(late.totals.late, 480 + dd - 490)
-  assert.equal(late.cost, 2 * dd + CONFIG.LATE_WEIGHT * (480 + dd - 490))
+  assert.equal(late.cost, late.minutes + CONFIG.LATE_WEIGHT * (480 + dd - 490))
   assert.equal(late.canLockIn, false)
   assert.match(issues(lateSc, plan1('j1')).find(i => i.type === 'late').text, /^Truck 1 is \d+ min late to Sandy: fix it first\.$/)
 })
@@ -63,26 +70,25 @@ test('a load that would pass 8/8 gets the cheapest dump inserted automatically',
   const sc = hand([{ city: 'Draper', size: 5 }, { city: 'Murray', size: 5 }])
   const r = evaluate(sc, plan1('j1', 'j2'))
   const T = r.teams[0]
-  assert.deepEqual(T.stops.map(s => s.kind), ['job', 'dump', 'job'])
-  const via = site => d('Draper', site) + d(site, 'Murray') - d('Draper', 'Murray')
-  const best = Math.min(via('Salt Lake City'), via('West Jordan'))
-  const base = d('Salt Lake City', 'Draper') + d('Draper', 'Murray') + d('Murray', 'Salt Lake City')
-  assert.equal(T.drive, base + best)
-  assert.equal(T.dumpMin, 20)
-  assert.equal(T.minutes, base + best + 20)
+  assert.deepEqual(T.stops.map(s => s.kind), ['job', 'dump', 'job', 'dump'])
+  assert.deepEqual(T.stops.filter(s => s.kind === 'dump').map(s => s.city), [W, W])
+  const drive = d('Salt Lake City', 'Draper') + d('Draper', W) + d(W, 'Murray') + d('Murray', W) + d(W, 'Salt Lake City')
+  assert.equal(T.drive, drive)
+  assert.equal(T.dumpMin, 40)
+  assert.equal(T.minutes, drive + 40)
   assert.equal(T.stops[0].load, 5)
   assert.equal(T.stops[2].load, 5)
-  // two small jobs: no dump
+  // two jobs that fit one load: only the dump on the way home
   const small = evaluate(hand([{ city: 'Draper', size: 3 }, { city: 'Murray', size: 5 }]), plan1('j1', 'j2'))
-  assert.equal(small.totals.dumps, 0)
+  assert.equal(small.totals.dumps, 1)
 })
 
 test('overtime counts double and does not block lock-in', () => {
   const sc = hand([{ city: 'Provo', size: 2, svc: 560 }])
   const r = evaluate(sc, plan1('j1'))
-  const finish = 480 + 49 + 560 + 49
+  const finish = 480 + 49 + 560 + d('Provo', W) + 20 + d(W, 'Salt Lake City')
   assert.equal(r.teams[0].overtime, finish - 1080)
-  assert.equal(r.minutes, 98 + 2 * (finish - 1080))
+  assert.equal(r.minutes, 49 + d('Provo', W) + d(W, 'Salt Lake City') + 20 + 2 * (finish - 1080))
   assert.ok(r.canLockIn)
   assert.equal(r.issues.find(i => i.type === 'overtime').blocking, false)
 })
@@ -115,7 +121,7 @@ test('Daily Day is calibrated: 5 trucks, 20-24 jobs, real size mix, 2-hour windo
     for (const j of scenario.jobs) {
       assert.ok(DAY_WINDOWS.some(w => w[0] === j.window[0] && w[1] === j.window[1]))
       assert.ok(CITIES.includes(j.city))
-      assert.ok(j.size > 0 && j.size <= 8)
+      assert.ok(j.size > 0 && j.size <= 9.5) // TP is 9.5 eighths: bigger than one truck
       assert.equal(j.svc, Math.round(15 + 8 * j.size + (j.type === 'commercial' ? 10 : 0)))
     }
     const cb = scenario.curveball
@@ -131,7 +137,7 @@ test('Daily Day is calibrated: 5 trucks, 20-24 jobs, real size mix, 2-hour windo
   assert.ok(meanJobs > 21 && meanJobs < 23.5, `mean jobs ${meanJobs}`)
   assert.ok(comm > 0.08 && comm < 0.22, `commercial ${comm}`)
   assert.ok(smallShare > 0.45 && smallShare < 0.75, `small share ${smallShare}`) // real: <Min..1/4 is about 57%
-  assert.ok(meanDumps > 1 && meanDumps < 8, `dumps per day ${meanDumps}`)
+  assert.ok(meanDumps > 4 && meanDumps < 18, `dumps per day ${meanDumps}`) // every truck dumps on the way home, TP jobs dump mid-job
 })
 
 test('the best plan is on time and complete on 50+ seeds (daily, practice, lessons)', () => {

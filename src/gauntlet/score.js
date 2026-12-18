@@ -27,22 +27,26 @@ export function scorePlan(playerCost, best) {
   }
 }
 
-export function headline(over, exact = false) {
-  if (over < 0) return exact ? 'Matched the best plan!' : `Beat our best plan by ${-over} min!`
-  if (over === 0) return 'Matched the best plan!'
-  return `+${over} min over the best plan`
+export function headline(over, exact = false, label = 'plan') {
+  if (over < 0) return exact ? `Matched the best ${label}!` : `Beat our best ${label} by ${-over} min!`
+  if (over === 0) return `Matched the best ${label}!`
+  return `+${over} min over the best ${label}`
 }
-
-/** Daily total = planning over + curveball over (minutes, lower is better); stars come from the whole day. */
+/**
+ * Daily total = planning over + curveball over (minutes, lower is better); stars come from the whole day.
+ * The curveball can add to the total but never subtract from it: re-ordering stops after the curveball cannot refund
+ * planning mistakes. `curveOver` in the result is the charged part (never negative); `curveBonus` is the compliment
+ * (minutes the player beat the best placement by), shown but not scored.
+ */
 export function scoreDaily(planOver, curveOver, planBestCost) {
-  const total = planOver + curveOver
+  const charged = Math.max(0, curveOver)
+  const total = planOver + charged
   return {
-    planOver, curveOver, totalOver: total, stars: starsFor(total, planBestCost),
-    headline: headline(total, false),
+    planOver, curveOver: charged, curveBonus: Math.max(0, -curveOver), totalOver: total, stars: starsFor(total, planBestCost),
+    headline: headline(total, false, 'day'),
   }
 }
-
-// ---- weekly leaderboard: average of each player's best 3 Daily totals this week, week resets Tuesday 00:00 Mountain
+// ---- weekly leaderboard: average of each player's best 3 Daily totals this week (missing days count as +60), week resets Tuesday 00:00 Mountain
 
 /** Today's date in Mountain time as "YYYY-MM-DD" (the Daily seed). */
 export function mountainDate(now = new Date()) {
@@ -58,9 +62,12 @@ export function weekStart(dateStr) {
   return dt.toISOString().slice(0, 10)
 }
 
-/** { score, days } from a player's Daily totals this week: mean of the lowest 3 (null if none). */
+/** A day a player has not played counts as this many minutes over in the weekly score, so playing more never hurts. */
+export const WEEK_PAD = 60
+/** { score, days } from a player's Daily totals this week: mean of the best 3, with missing days counted as WEEK_PAD (null if none). */
 export function weeklyScore(totals) {
   if (!totals.length) return { score: null, days: 0 }
   const best = [...totals].sort((a, b) => a - b).slice(0, 3)
+  while (best.length < 3) best.push(WEEK_PAD)
   return { score: Math.round((best.reduce((a, b) => a + b, 0) / best.length) * 10) / 10, days: totals.length }
 }

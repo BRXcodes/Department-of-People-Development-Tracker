@@ -2,7 +2,7 @@
 
 Pure logic for The Gauntlet (no React, no network, no dependencies). Import from `./index.js`. Full guide with JSON examples: [API.md](./API.md); the summary below is the same API.
 
-Times are minutes since midnight, sizes are eighths of a truck, costs are whole minutes. Every truck starts at 8:00 am and ends at the shop in Salt Lake City. Plans and scenarios are plain JSON and are never mutated.
+Times are minutes since midnight, sizes are eighths of a truck, costs are whole minutes. Every truck starts at 8:00 am and ends at the shop in Salt Lake City, after dumping its last load at the one dump (West Valley City, drive times estimated). Plans and scenarios are plain JSON and are never mutated.
 
 ```js
 import { daily, practice, lesson, evaluate, insertionDeltas, moveJob, unassign, issues, canLockIn,
@@ -23,11 +23,11 @@ coach(scenario, plan, best) // { lines: [<= 3 plain sentences], tip, over, remai
 
 const cb = startCurveball(scenario, plan)  // freezes what was driven by cb.at; use cb.scenario and { frozen: cb.frozen } from here
 scoreCurveball(cb.scenario, cb.plan, finalPlan, cb.frozen) // { over, line, bonusLine, ... } vs the best placement of the new job
-scoreDaily(planOver, curveOver, best.cost)                  // { totalOver, stars, headline }
+scoreDaily(planOver, curveOver, best.cost)                  // { totalOver, curveOver (never negative), stars, headline }
 ```
 
-Files: `data.js` (drive times, coordinates, sizes, dump sites), `engine.js` (compile, route timeline with automatic dumps, `evaluate`), `plan.js` (editing helpers, `insertionDeltas`), `solve.js` (exact for 8 jobs or fewer, seeded heuristic for days), `generate.js` (`daily`, `practice`, `lesson`), `curveball.js`, `coach.js`, `score.js` (stars, headlines, weekly leaderboard maths), `format.js`, `rng.js`.
+Files: `data.js` (drive times incl. the estimated West Valley City row, coordinates, sizes, dump site), `engine.js` (compile, route timeline with automatic dumps, `evaluate`), `plan.js` (editing helpers, `insertionDeltas`), `solve.js` (exact for 8 jobs or fewer, seeded heuristic for days), `generate.js` (`daily`, `practice`, `lesson`), `curveball.js`, `coach.js`, `score.js` (stars, headlines, weekly leaderboard maths), `format.js`, `rng.js`.
 
 Rules: a plan can be locked in only when every job has a truck and nobody arrives after a window closes. Reference labels: "Best plan" when exact, "Best plan we found" when the heuristic found it; a player who beats a found plan gets a negative `over` and "Beat our best plan by N min!".
 
-Assumptions to confirm with the owner: shop in Salt Lake City, dump sites (Transfer station in Salt Lake City, Republic in West Jordan), service time 15 min + 8 per eighth (+10 commercial), 20 min per dump, no dump after a truck's last job, TP modelled as a full truck, placeholder city mix.
+Assumptions to confirm with the owner: shop in Salt Lake City, one dump in West Valley City (estimated drive times), service time 15 min + 8 per eighth (+10 commercial), 20 min per dump, every truck dumps on the way home, TP = 9.5/8 with a mid-job dump trip, window mix, waiting counts as minutes, placeholder city mix.
