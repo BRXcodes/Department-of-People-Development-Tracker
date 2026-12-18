@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  emptyPlan, evaluate, scorePlan, coach, startCurveball, scoreCurveball, scoreDaily, timeLabel, windowLabel,
+  emptyPlan, evaluate, scorePlan, coach, startCurveball, scoreCurveball, scoreDaily, timeLabel, jobWindowLabel,
 } from '../../gauntlet/index.js'
 import Board from './Board.jsx'
 import GMap from './GMap.jsx'
-import { useWide, teamColor, teamCode, signed } from './gxShared.js'
+import { useWide, teamColor, teamCode, signed, dumpLabel } from './gxShared.js'
 import './Board.css'
 
 const Star = ({ on, i }) => (
@@ -21,7 +21,7 @@ function RouteList({ scenario, result }) {
     <ul className="gx-routes">
       {result.teams.filter(t => t.stops.length).map(t => (
         <li key={t.teamId}><b style={{ color: teamColor(scenario, t.teamId) }}>{teamCode(scenario.teams.find(x => x.id === t.teamId))}</b>
-          <span>{t.stops.map(s => (s.kind === 'dump' ? `dump (${s.name})` : s.city)).join(' → ')}</span></li>
+          <span>{t.stops.map(s => (s.kind === 'dump' ? dumpLabel(s) : s.city)).join(' → ')}</span></li>
       ))}
     </ul>
   )
@@ -51,7 +51,7 @@ function MapPair({ scenario, left, right, leftLabel, rightLabel, frozen, pinJobI
 }
 
 const Coach = ({ lines }) => lines?.length ? (
-  <div className="gx-coach"><h3>What to learn</h3><ol>{lines.map(l => <li key={l}>{l}</li>)}</ol></div>
+  <div className="gx-coach"><h3>What to learn</h3><ol>{lines.map((l, i) => <li key={i}>{l}</li>)}</ol></div>
 ) : null
 
 export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLocked }) {
@@ -87,7 +87,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
     const daily = scoreDaily(round.score.over, c.over, best.cost)
     setCurve({ plan, c, daily })
     setStage('final')
-    fire({ planOver: round.score.over, curveOver: c.over, totalOver: daily.totalOver, stars: daily.stars, planCost: round.result.cost })
+    fire({ planOver: round.score.over, curveOver: daily.curveOver, totalOver: daily.totalOver, stars: daily.stars, planCost: round.result.cost })
   }
   function fire(part) {
     // Lessons report every completed run (so a replay can earn the stars that unlock the next lesson); days report once.
@@ -120,7 +120,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
           <h2>{title}</h2>
           {scenario.lesson ? <p>{scenario.lesson.tip}</p> : (
             <>
-              <p>Plan the day: give every job a truck, in the order the truck should drive it. Fewer minutes is better. At {timeLabel(scenario.curveball?.at ?? 690)} a new job comes in, and the miles already driven stay locked.</p>
+              <p>Plan the day: give every job a truck, in the order the truck should drive it. Fewer minutes is better: driving, dump trips to West Valley City and waiting all count (time spent at the job does not). At {timeLabel(scenario.curveball?.at ?? 690)} a new job comes in, and the miles already driven stay locked.</p>
               <p>{mode === 'practice' || run > 0 ? 'This run is practice and isn\'t scored. Play as many as you like.' : 'This is your scored run for today. Once you lock in, it counts, even if you leave.'}</p>
             </>
           )}
@@ -181,7 +181,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
         <div className="gx-banner" role="status">
           <span className="gx-banner-ico" aria-hidden="true">⚡</span>
           <div>
-            <b>Curveball at {timeLabel(cb.at)}: new job in {j.city}, {j.sizeLabel}{j.window ? `, ${windowLabel(j.window)}` : ''}</b>
+            <b>Curveball at {timeLabel(cb.at)}: new job in {j.city}, {j.sizeLabel}{j.window ? `, ${jobWindowLabel(j)}` : ''}</b>
             <span>Stops your trucks have already driven are locked. Place the new job, and you may reorder stops that are still ahead.</span>
           </div>
         </div>
@@ -199,7 +199,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
       <div className="gx-card gx-res">
         <div className="gx-hero">
           <Stars n={daily.stars} />
-          <p className={'gx-headline' + (good ? ' gx-headline--good' : '')}>{daily.headline.replace('the best plan', 'the best day')}</p>
+          <p className={'gx-headline' + (good ? ' gx-headline--good' : '')}>{daily.headline}</p>
           <div className="gx-compare">
             <span>Planning <b>{signed(daily.planOver)} min</b></span><span>Curveball <b>{signed(daily.curveOver)} min</b></span><span>Total <b>{signed(daily.totalOver)} min</b></span>
           </div>

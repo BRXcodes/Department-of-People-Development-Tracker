@@ -9,7 +9,7 @@ export const sameName = (a, b) => normName(a).toLowerCase() === normName(b).toLo
 
 /**
  * This week's board from gauntlet_scores rows ({ player, total_over, day }):
- * each player's score is the mean of their best 3 Daily totals (lower is better), plus days played.
+ * each player's score is the mean of their best 3 Daily totals (lower is better; days not played count as +60 min), plus days played.
  * Players are matched ignoring case. Returns { rows, top, me } where rows are ranked, top is the first `limit`,
  * and me is the player's own row (null if they have no score this week), so the UI can show "top 10 + you".
  */
@@ -24,7 +24,9 @@ export function buildBoard(rows, myName, limit = 10) {
     by.get(k).totals.push(t)
   }
   const list = [...by.values()].map(p => ({ player: p.player, ...weeklyScore(p.totals) }))
-  list.sort((a, b) => a.score - b.score || b.days - a.days || a.player.localeCompare(b.player))
+  // total, then more days played, then name (code-point order, so the board is the same on every device)
+  const key = p => p.toLowerCase()
+  list.sort((a, b) => a.score - b.score || b.days - a.days || (key(a.player) < key(b.player) ? -1 : key(a.player) > key(b.player) ? 1 : 0))
   let rank = 0
   list.forEach((r, i) => {
     if (i === 0 || r.score !== list[i - 1].score || r.days !== list[i - 1].days) rank = i + 1

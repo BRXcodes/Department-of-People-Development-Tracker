@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  evaluate, insertionDeltas, moveJob, unassign, nudgeJob, findJob, unassignedJobs, timeLabel, windowLabel,
+  evaluate, insertionDeltas, moveJob, unassign, nudgeJob, findJob, unassignedJobs, timeLabel, jobWindowLabel, DUMP_ESTIMATED,
 } from '../../gauntlet/index.js'
 import GMap from './GMap.jsx'
-import { useWide, teamColor, teamShape, teamCode, jobById, hm, signed, jobLabel } from './gxShared.js'
+import { useWide, teamColor, teamShape, teamCode, jobById, hm, signed, jobLabel, dumpLabel } from './gxShared.js'
 import './Board.css'
 
 const Lock = () => (
@@ -115,14 +115,14 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
     tr.stops.forEach((s, i) => {
       pushSlot()
       const leg = (
-        <div key={'leg' + i} className="gx-leg" aria-hidden="true"><i />{s.driveMin} min drive{s.wait > 0 ? ` · wait ${s.wait}` : ''}</div>
+        <div key={'leg' + i} className="gx-leg" aria-hidden="true"><i />{s.driveMin} min {s.midJob ? 'round trip to the dump' : 'drive'}{s.wait > 0 ? ` · wait ${s.wait} min` : ''}</div>
       )
       if (s.kind === 'dump') {
-        items.push(leg)
+        if (!s.midJob) items.push(leg)
         items.push(
           <div key={'d' + i} className="gx-dump">
             <span className="gx-dump-ico" aria-hidden="true">♻</span>
-            <span><b>Dump at {s.name}</b><small>{s.city} · {timeLabel(s.arrive)}, 20 min</small></span>
+            <span><b>{dumpLabel(s)}</b><small>{s.midJob ? 'The job is bigger than a truck: fill it, dump, come back and finish' : s.final ? 'Last load, on the way home' : 'Truck is full'} · {timeLabel(s.arrive)}, 20 min{s.midJob ? `, ${s.driveMin} min round trip` : ''}{DUMP_ESTIMATED ? ' · drive time estimated' : ''}</small></span>
           </div>
         )
         return
@@ -143,7 +143,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
               {job.type === 'commercial' && <span className="gx-chip gx-chip--com">Com</span>}
             </span>
             <span className="gx-job-sub">
-              {job.window ? <span className="gx-chip gx-chip--win">{windowLabel(job.window)}</span> : null}
+              {job.window ? <span className="gx-chip gx-chip--win">{jobWindowLabel(job)}</span> : null}
               <span>arr {timeLabel(s.arrive)}</span>
               {s.late > 0 && <span className="gx-chip gx-chip--late">{s.late} min late</span>}
             </span>
@@ -174,6 +174,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
           <span className="gx-lane-min">{tr.stops.length ? `${tr.minutes} min` : '—'}</span>
           <LoadBar peak={peak} cap={scenario.cap} />
           {tr.dumps > 0 && <span className="gx-chip gx-chip--dump">{tr.dumps} dump{tr.dumps > 1 ? 's' : ''}</span>}
+          {tr.wait > 0 && <span className="gx-chip gx-chip--warn">{tr.wait} min waiting</span>}
           {tr.overtime > 0 && <span className="gx-chip gx-chip--warn">{tr.overtime} min overtime</span>}
         </header>
         <div className="gx-start"><span>Shop</span><b>{timeLabel(scenario.startMin)}</b></div>
@@ -196,7 +197,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
         <div className="gx-bar-row">
           <div className="gx-total" aria-label={`Total ${result.minutes} minutes`}>
             <small>Total</small>
-            <b>{result.minutes}</b><span>min</span>
+            <b>{result.minutes}</b><span>min{result.totals.wait > 0 ? ` (incl. ${result.totals.wait} waiting)` : ''}</span>
           </div>
           <span className="gx-spacer" />
           <button type="button" className="gx-btn gx-btn--ghost" onClick={undo} disabled={hist.length < 2}>Undo</button>
@@ -222,9 +223,9 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
           <div className="gx-tray-list">
             {tray.map(j => (
               <button type="button" key={j.id} data-job={j.id} className={'gx-job gx-job--tray' + (sel === j.id ? ' gx-job--sel' : '') + (j.curveball ? ' gx-job--new' : '')}
-                aria-pressed={sel === j.id} onClick={() => pick(j.id)} aria-label={`${jobLabel(j)}${j.window ? ', ' + windowLabel(j.window) : ''}, ${sel === j.id ? 'selected' : 'tap to select'}`}>
+                aria-pressed={sel === j.id} onClick={() => pick(j.id)} aria-label={`${jobLabel(j)}${j.window ? ', ' + jobWindowLabel(j) : ''}, ${sel === j.id ? 'selected' : 'tap to select'}`}>
                 <span className="gx-job-top"><b className="gx-job-city">{j.city}</b><span className="gx-chip gx-chip--size">{j.sizeLabel}</span>{j.type === 'commercial' && <span className="gx-chip gx-chip--com">Com</span>}</span>
-                <span className="gx-job-sub">{j.window ? <span className="gx-chip gx-chip--win">{windowLabel(j.window)}</span> : <span>Anytime</span>}{j.curveball && <span className="gx-chip gx-chip--new">NEW</span>}</span>
+                <span className="gx-job-sub">{j.window ? <span className="gx-chip gx-chip--win">{jobWindowLabel(j)}</span> : <span>Anytime</span>}{j.curveball && <span className="gx-chip gx-chip--new">NEW</span>}</span>
               </button>
             ))}
           </div>

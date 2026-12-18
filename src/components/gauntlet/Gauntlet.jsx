@@ -258,7 +258,7 @@ export default function Gauntlet() {
           <div>
             <p className="gx-eyebrow">Operator training</p>
             <h2 id="gx-title">The Gauntlet</h2>
-            <p className="gx-sub">Plan the day with the fewest drive minutes. Lower is better.</p>
+            <p className="gx-sub">Plan the day with the fewest minutes (driving, dumps and waiting). Lower is better.</p>
           </div>
           <button type="button" className="gx-btn gx-who" onClick={() => setPicking(true)} aria-label={`Playing as ${player}. Change player`}>
             <span className="gx-avatar" aria-hidden="true">{player.slice(0, 1).toUpperCase()}</span>
@@ -331,7 +331,7 @@ export default function Gauntlet() {
           <div className="gx-col">
             <article className="gx-card" aria-labelledby="gx-lb-h">
               <h3 id="gx-lb-h">This week</h3>
-              <p className="gx-sub">Average of each player's best 3 Dailies. Lower is better. New week every Tuesday at midnight (Mountain). Names are on the honor system.</p>
+              <p className="gx-sub">Average of each player's best 3 Dailies. Days you have not played count as +60 min, so playing more never hurts. Lower is better. New week every Tuesday at midnight (Mountain). Names are on the honor system.</p>
               {week.loading ? <p className="gx-empty" role="status">Loading the board...</p>
                 : week.missingTable ? <p className="gx-empty">Scores aren't being saved yet. The game works, but nothing is recorded until the table is set up.</p>
                 : week.error ? <p className="gx-empty">Couldn't load the board right now.</p>

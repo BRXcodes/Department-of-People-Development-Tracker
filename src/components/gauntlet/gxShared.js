@@ -13,6 +13,8 @@ export function hm(min) {
   return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`
 }
 export const signed = n => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0')
+/** "Dump (West Valley City)", "Dump mid-job (West Valley City)": one wording for every dump stop. */
+export const dumpLabel = s => `Dump${s.midJob ? ' mid-job' : ''} (${s.city})`
 export const jobLabel = j => `${j.city} ${j.sizeLabel}${j.type === 'commercial' ? ' commercial' : ''}`
 
 /** True from 1100px up (desktop layout). */
