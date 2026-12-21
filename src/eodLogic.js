@@ -132,3 +132,65 @@ export function downByTruck(tasks) {
   return out
 }
 export const downText = issues => issues.map(i => i.name).filter(Boolean).join(', ')
+
+// ---------- status that lasts, and manager updates ----------
+// A truck's status is its newest known fact: the last End of Day, or a manager's update
+// (e.g. a partial that another team topped up) if that came later. It stays until something newer arrives.
+export function latestUpdateByTruck(updates) {
+  const out = {}
+  for (const u of updates || []) {
+    const cur = out[u.truck_id]
+    if (!cur || Date.parse(u.updated_at) > Date.parse(cur.updated_at)) out[u.truck_id] = u
+  }
+  return out
+}
+export function currentStatus(report, update) {
+  if (!report && !update) return null
+  const byUpdate = !!update && (!report || Date.parse(update.updated_at) > Date.parse(report.submitted_at))
+  const src = byUpdate ? update : report
+  return {
+    load: src.load, dump: src.dump ?? null,
+    at: byUpdate ? update.updated_at : report.submitted_at,
+    by: byUpdate ? update.updated_by : report.submitted_by,
+    note: byUpdate ? (update.note || null) : null,
+    source: byUpdate ? 'update' : 'eod',
+    report: report || null,
+  }
+}
+// Whole calendar days between two moments, on the phone's local calendar (0 = today, 1 = yesterday).
+export function daysAgo(iso, now = Date.now()) {
+  const a = new Date(iso), b = new Date(now)
+  const day = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  return Math.max(0, Math.round((day(b) - day(a)) / 86400000))
+}
+export function ageLabel(iso, now = Date.now()) {
+  const n = daysAgo(iso, now)
+  return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`
+}
+// Which rows a filter chip keeps. Status filters look at the truck's current status, however old;
+// 'none' means no End of Day in the last ~20 hours.
+export function matchesFilter(filter, st, fresh, down) {
+  if (filter === 'all') return true
+  if (filter === 'down') return !!down
+  if (down) return false // can't-drive trucks only show under All and Can't drive
+  if (filter === 'none') return !fresh
+  if (!st) return false
+  if (filter === 'mt') return st.load === 'mt'
+  if (filter === 'partial') return st.load === 'partial'
+  return st.load === 'full' && st.dump === filter
+}
+export function missingForUpdate(form) {
+  const out = []
+  if (!form.load) out.push('what is in the truck')
+  if (form.load && form.load !== 'mt' && !form.dump) out.push('where it dumps')
+  if (!String(form.name || '').trim()) out.push('your name')
+  return out
+}
+export function buildUpdate(form, truck, id) {
+  return {
+    id, truck_id: truck.id, truck_name: truck.name,
+    load: form.load, dump: form.load === 'mt' ? null : form.dump,
+    note: String(form.note || '').trim() || null,
+    updated_by: String(form.name).trim(),
+  }
+}

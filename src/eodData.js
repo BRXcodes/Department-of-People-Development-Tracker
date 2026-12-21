@@ -71,6 +71,26 @@ export async function fetchRecentReports(days = 8) {
   return { reports: data || [], error: null, missingTable: false }
 }
 
+// The newest report for each of these trucks, however old (so a truck that sat unused for two weeks still shows its status).
+export async function fetchLatestReports(truckIds) {
+  const rows = await Promise.all(truckIds.map(id =>
+    supabase.from('eod_reports').select('*').eq('truck_id', id).order('submitted_at', { ascending: false }).limit(1).then(r => r.data?.[0] || null)))
+  return rows.filter(Boolean)
+}
+// Manager status updates. { updates, missingTable }
+export async function fetchStatusUpdates(days = 120) {
+  const since = new Date(Date.now() - days * 86400000).toISOString()
+  const { data, error } = await supabase.from('eod_status_updates').select('*').gte('updated_at', since).order('updated_at', { ascending: false })
+  if (error) return { updates: [], missingTable: /does not exist|could not find the table|schema cache/i.test(error.message) }
+  return { updates: data || [], missingTable: false }
+}
+export async function insertStatusUpdate(row) {
+  const { data, error } = await supabase.from('eod_status_updates').insert(row).select().single()
+  if (error) {
+    const e = new Error(error.message); e.missingTable = /does not exist|could not find the table|schema cache/i.test(error.message); throw e
+  }
+  return data
+}
 // Delete photo folders older than 7 days. Runs at most once a day per device.
 // The storage rules only allow deleting photos older than 7 days, so this can't remove fresh ones.
 export async function cleanupOldPhotos(todayStr) {

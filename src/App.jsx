@@ -453,7 +453,7 @@ export default function App() {
             onViewProfile={id => { setView('hq'); setProfileId(id) }}
           />
         ) : view === 'eod' ? (
-          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} />
+          <EodYard trucks={members.filter(m => m.team_id === truckTeamId)} tasks={tasks} onReport={() => setReportOpen(true)} isManager={isManager} />
         ) : view === 'leaderboard' ? (
           <Leaderboard />
         ) : view === 'safety' ? (

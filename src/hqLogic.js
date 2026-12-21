@@ -294,6 +294,7 @@ export function leaderRow(e) {
     key: e.serviceResourceId || cleanLeaderName(e.firstName, e.lastName),
     name: cleanLeaderName(e.firstName, e.lastName),
     title: e.title || '',
+    role: e.roleCode || null, // CEL crew, CSL crew lead, SSL senior
     rank: e.rank ?? null,
     jobs: e.jobCount || 0,
     resJobs,
@@ -562,3 +563,11 @@ export function mergeLeaderEntries(entries) {
     metricRanks: Object.fromEntries(RANKED.filter(m => ranks[m][i] != null).map(m => [m, ranks[m][i]])),
   }))
 }
+
+// Leaderboard rank groups from the ops roleCode. Promotions/demotions change roleCode, so this follows ops.
+export const ROLE_GROUPS = [
+  { key: 'CEL', label: 'Crew' },
+  { key: 'CSL', label: 'Crew Lead' },
+  { key: 'SSL', label: 'Senior' },
+]
+export const roleLabel = code => (ROLE_GROUPS.find(g => g.key === code)?.label || null)
