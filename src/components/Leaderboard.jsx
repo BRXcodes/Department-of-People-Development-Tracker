@@ -1,6 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
-import { leaderRow, RES_AJS_STANDARD, jobsToStandard, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS } from '../hqLogic'
+import { leaderRow, RES_AJS_STANDARD, jobsToStandard, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS, ROLE_GROUPS } from '../hqLogic'
 import './Leaderboard.css'
 
 const fmtPct = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
@@ -23,6 +23,7 @@ export default function Leaderboard() {
   const [period, setPeriod] = useState('this_month')
   const [state, setState] = useState({ loading: true })
   const [search, setSearch] = useState('')
+  const [role, setRole] = useState('all')
   const [sort, setSort] = useState({ key: 'rank', dir: 1 })
   const [openKey, setOpenKey] = useState(null)
   const [routes, setRoutes] = useState(null) // { days, index, missingTable } once loaded
@@ -48,6 +49,7 @@ export default function Leaderboard() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows
+      .filter(r => role === 'all' || r.role === role)
       .filter(r => !q || r.name.toLowerCase().includes(q))
       .sort((a, b) => {
         const av = a[sort.key], bv = b[sort.key]
@@ -57,7 +59,7 @@ export default function Leaderboard() {
         if (bv == null) return -1
         return (av - bv) * sort.dir
       })
-  }, [rows, search, sort])
+  }, [rows, search, role, sort])
 
   function clickSort(col) {
     setSort(s => (s.key === col.key ? { key: col.key, dir: -s.dir } : { key: col.key, dir: col.asc ? 1 : -1 }))
@@ -129,6 +131,17 @@ export default function Leaderboard() {
             </div>
           </div>
 
+          <div className="lb-filters" role="tablist" aria-label="Filter by rank">
+            {[{ key: 'all', label: 'All' }, ...ROLE_GROUPS].map(g => {
+              const n = g.key === 'all' ? rows.length : rows.filter(r => r.role === g.key).length
+              if (g.key !== 'all' && n === 0) return null
+              return (
+                <button key={g.key} role="tab" aria-selected={role === g.key} className={`lb-filter ${role === g.key ? 'active' : ''}`} onClick={() => setRole(g.key)}>
+                  {g.label}<span className="lb-filter-n">{n}</span>
+                </button>
+              )
+            })}
+          </div>
           <div className="hq-toolbar">
             <input className="hq-search lb-search" type="search" aria-label="Find yourself" placeholder="Find yourself..." value={search} onChange={e => setSearch(e.target.value)} />
           </div>

@@ -212,3 +212,10 @@
   .lb-pp-label { font-size: 9px; letter-spacing: -0.03em; }
   .lb-pp-chart { gap: 2px; }
 }
+/* Rank filter (CEL / CSL / SSL) */
+.lb-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.lb-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--gray-600); font-weight: 700; font-size: 13px; }
+.lb-filter:hover { border-color: var(--blue-accent); color: var(--blue-mid); }
+.lb-filter.active { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
+.lb-filter-n { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--gray-600); }
+.lb-filter.active .lb-filter-n { background: rgba(255,255,255,0.25); color: #fff; }

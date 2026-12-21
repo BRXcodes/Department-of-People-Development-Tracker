@@ -52,3 +52,43 @@ assert.equal(E.statusLabel({ load: 'full', dump: 'ortiz' }), 'Ortiz Metal')
 assert.equal(E.statusLabel({ load: 'full', dump: 'metal' }), 'Nelson Metal')
 assert.equal(E.statusLabel({ load: 'partial', dump: 'ortiz' }), 'Partial · Ortiz Metal')
 console.log('dump tests pass')
+// ---- status that lasts + manager updates
+{
+  const rep = (load, dump, iso, by = 'Crew Kit') => ({ id: 'r' + iso, truck_id: 't1', load, dump, submitted_by: by, submitted_at: iso })
+  const upd = (load, dump, iso, note) => ({ id: 'u' + iso, truck_id: 't1', load, dump, note, updated_by: 'Manager Mo', updated_at: iso })
+  assert.equal(E.currentStatus(null, null), null)
+  // an EOD alone is the status, however old
+  const old = E.currentStatus(rep('partial', 'ortiz', '2026-12-10T23:00:00Z'), null)
+  assert.deepEqual([old.load, old.dump, old.source, old.by, old.note], ['partial', 'ortiz', 'eod', 'Crew Kit', null])
+  // a later manager update wins and carries its comment
+  const newer = E.currentStatus(rep('partial', 'ortiz', '2026-12-10T23:00:00Z'), upd('full', 'ortiz', '2026-12-11T20:00:00Z', 'SLC2 added their leftovers'))
+  assert.deepEqual([newer.load, newer.source, newer.by, newer.note], ['full', 'update', 'Manager Mo', 'SLC2 added their leftovers'])
+  assert.ok(newer.report && newer.report.load === 'partial') // the EOD (photos, gas) is still attached
+  // a newer EOD replaces an older update
+  const back = E.currentStatus(rep('mt', null, '2026-12-12T23:00:00Z'), upd('full', 'ortiz', '2026-12-11T20:00:00Z'))
+  assert.deepEqual([back.load, back.source, back.dump], ['mt', 'eod', null])
+  assert.equal(E.currentStatus(null, upd('mt', null, '2026-12-11T20:00:00Z')).source, 'update')
+  // newest update per truck
+  assert.equal(E.latestUpdateByTruck([upd('full', 'metal', '2026-12-11T10:00:00Z'), upd('mt', null, '2026-12-11T18:00:00Z')]).t1.load, 'mt')
+  // age in local calendar days
+  const now = new Date(2026, 11, 14, 9, 0).getTime()
+  assert.equal(E.daysAgo(new Date(2026, 11, 14, 1, 0).toISOString(), now), 0)
+  assert.equal(E.ageLabel(new Date(2026, 11, 13, 23, 59).toISOString(), now), 'yesterday')
+  assert.equal(E.ageLabel(new Date(2026, 11, 11, 12, 0).toISOString(), now), '3 days ago')
+  // filters follow the current status, not freshness (a stale partial still shows under Partial)
+  const partialOrtiz = { load: 'partial', dump: 'ortiz' }, fullNelson = { load: 'full', dump: 'metal' }
+  assert.equal(E.matchesFilter('partial', partialOrtiz, false, null), true)
+  assert.equal(E.matchesFilter('metal', fullNelson, false, null), true)
+  assert.equal(E.matchesFilter('ortiz', partialOrtiz, true, null), false) // partials are not "full at Ortiz"
+  assert.equal(E.matchesFilter('none', partialOrtiz, false, null), true)  // no EOD tonight
+  assert.equal(E.matchesFilter('none', partialOrtiz, true, null), false)
+  assert.equal(E.matchesFilter('mt', null, false, null), false)
+  assert.equal(E.matchesFilter('partial', partialOrtiz, true, [{}]), false) // can't-drive trucks only under All / Can't drive
+  // update form rules
+  assert.deepEqual(E.missingForUpdate({ load: 'partial', dump: null, name: ' ' }), ['where it dumps', 'your name'])
+  assert.deepEqual(E.missingForUpdate({ load: 'mt', name: 'Mo' }), [])
+  const row = E.buildUpdate({ load: 'mt', dump: 'ortiz', name: ' Mo ', note: '  emptied  ' }, { id: 't1', name: 'Truck 1' }, 'u1')
+  assert.deepEqual([row.dump, row.updated_by, row.note, row.truck_name], [null, 'Mo', 'emptied', 'Truck 1'])
+  assert.equal(E.buildUpdate({ load: 'full', dump: 'metal', name: 'Mo', note: '' }, { id: 't1', name: 'Truck 1' }, 'u2').note, null)
+  console.log('status persistence tests pass')
+}

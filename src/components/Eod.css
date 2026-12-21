@@ -168,3 +168,17 @@
 .eod-none-toggle { width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--gray-300); background: var(--surface); color: var(--gray-500); font-weight: 700; font-size: 13.5px; }
 .eod-none-toggle:hover { color: var(--blue-mid); border-color: var(--blue-accent); }
 .eod-seg.two { grid-template-columns: repeat(2, 1fr); }
+/* Status that lasts + manager updates */
+.eod-row-comment { font-size: 12.5px; font-style: italic; color: var(--gray-600); }
+.eod-status-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; color: var(--gray-600); }
+.eod-status-card b { color: var(--gray-900); font-size: 14px; }
+.eod-status-card p { margin: 4px 0 0; color: var(--gray-900); font-style: italic; }
+.eod-update-open { width: 100%; min-height: 44px; margin-bottom: 12px; }
+.eod-update { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--blue-accent); background: var(--surface); }
+.eod-update h4 { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--gray-500); }
+.eod-update-q { margin: 4px 0 0; font-size: 12.5px; font-weight: 700; color: var(--gray-600); }
+.eod-update textarea.field-input, .eod-update input.field-input { width: 100%; font-size: 16px; }
+.eod-update-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.eod-update-actions button { min-height: 44px; }
+.eod-update-err { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bad-bg); color: var(--bad-fg); font-size: 13px; font-weight: 600; }
+.eod-update-need { margin: 0; font-size: 12px; color: var(--gray-500); }
