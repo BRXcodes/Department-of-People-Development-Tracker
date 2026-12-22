@@ -2,7 +2,7 @@
 // eslint-disable-next-line no-unused-vars
 var TMSync = (function () {
   // Bump when the fields change: the extension then re-pulls everything, history included.
-  const SYNC_VERSION = 4
+  const SYNC_VERSION = 5
   const FIELDS_TO_KEEP = [
     'serviceResourceId', 'firstName', 'lastName', 'title', 'roleCode', 'rank',
     'jobCount', 'residentialJobCount', 'revenue', 'residentialRevenue', 'revenuePerHour', 'resAjs', 'resAjsPercentage',
@@ -100,7 +100,8 @@ var TMSync = (function () {
     }
     return jobs
   }
-  return { periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION, routeDates, stripRoutes, ROUTE_LOOKBACK }
+  function stopsDigest(rows) { let h = 5381; const t = JSON.stringify(rows); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h) }
+  return { stopsDigest, periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION, routeDates, stripRoutes, ROUTE_LOOKBACK }
 })()
 
 if (typeof module !== 'undefined') module.exports = TMSync

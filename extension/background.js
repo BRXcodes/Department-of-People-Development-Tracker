@@ -7,6 +7,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const fail = err => sendResponse({ ok: false, error: err.message })
   if (msg?.type === 'save-snapshots') save(msg.snapshots).then(sendResponse, fail)
   else if (msg?.type === 'save-route-days') saveRouteDays(msg.days).then(sendResponse, fail)
+  else if (msg?.type === 'save-route-stops') saveStops(msg.rows).then(sendResponse, fail)
   else return false
   return true // keep the channel open for the async reply
 })
@@ -38,6 +39,17 @@ async function save(snapshots) {
       Prefer: 'return=minimal',
     },
     body: JSON.stringify(snapshots),
+  })
+  if (!res.ok) return { ok: false, error: `Supabase ${res.status}: ${(await res.text()).slice(0, 160)}` }
+  return { ok: true }
+}
+// Insert-only table: each capture of a day is a new revision.
+async function saveStops(rows) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > 5000) return { ok: false, error: 'bad batch' }
+  const res = await fetch(`${TM_CONFIG.supabaseUrl}/rest/v1/route_stops`, {
+    method: 'POST',
+    headers: { apikey: TM_CONFIG.anonKey, Authorization: `Bearer ${TM_CONFIG.anonKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify(rows),
   })
   if (!res.ok) return { ok: false, error: `Supabase ${res.status}: ${(await res.text()).slice(0, 160)}` }
   return { ok: true }
