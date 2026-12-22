@@ -80,8 +80,9 @@ console.log('dump tests pass')
   assert.equal(E.matchesFilter('partial', partialOrtiz, false, null), true)
   assert.equal(E.matchesFilter('metal', fullNelson, false, null), true)
   assert.equal(E.matchesFilter('ortiz', partialOrtiz, true, null), false) // partials are not "full at Ortiz"
-  assert.equal(E.matchesFilter('none', partialOrtiz, false, null), true)  // no EOD tonight
+  assert.equal(E.matchesFilter('none', partialOrtiz, false, null), false) // an older EOD still counts as having one
   assert.equal(E.matchesFilter('none', partialOrtiz, true, null), false)
+  assert.equal(E.matchesFilter('none', null, false, null), true)          // nothing on record
   assert.equal(E.matchesFilter('mt', null, false, null), false)
   assert.equal(E.matchesFilter('partial', partialOrtiz, true, [{}]), false) // can't-drive trucks only under All / Can't drive
   // update form rules
