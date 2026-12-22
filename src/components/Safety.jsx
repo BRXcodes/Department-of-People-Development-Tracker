@@ -4,7 +4,7 @@ import { ERR_TEXT } from '../dayOpsStore'
 import { archiveOrAsk } from '../backupData'
 import { supabase } from '../supabase'
 import { denverToday } from '../dates'
-import { activeRows, softRemove, softDeleteOn } from '../softDelete'
+import { activeRows, softRemove, softDeleteOn, confirmPermanent } from '../softDelete'
 import RemovedPeople from './RemovedPeople'
 import { uid } from '../store'
 import './Safety.css'
@@ -76,8 +76,9 @@ export default function Safety({ isManager }) {
     const mine = incidents.filter(i => i.employee_id === emp.id)
     const okToDelete = await archiveOrAsk('safety_member', emp.name, { member: { id: emp.id, name: emp.name }, incidents: mine })
     if (!okToDelete) { setRemoving(false); return }
-    const { error } = await softRemove(supabase, 'safety_members', [emp.id])
+    const { error, cancelled } = await softRemove(supabase, 'safety_members', [emp.id], undefined, confirmPermanent(emp.name))
     setRemoving(false)
+    if (cancelled) { setRemoveTarget(null); return }
     if (error) { console.error(error); setErr(ERR_TEXT); setRemoveTarget(null); return }
     setErr(null)
     setEmployees(prev => prev.filter(e => e.id !== emp.id))

@@ -5,6 +5,8 @@ import {
   playerRows, teamHabit, weeklyDigest, assignmentDone, assignError, skillLabel, lessonTitle, sparkPoints, MAX_NOTE,
 } from '../../gauntlet/managerLogic.js'
 import { loadManagerScores, loadManagerLessons, loadAssignments, loadRoster, createAssignment, archiveAssignment } from '../../gauntletData.js'
+import './Board.css'
+import './Gauntlet.css'
 import './gxv2.css'
 
 const K_CODE = 'gx_mgr_code'
@@ -13,11 +15,11 @@ const LESSONS = Object.keys(LESSON_TITLES).map(Number)
 
 /**
  * Manager view of the Gauntlet: HQ card, per-player skills and lesson progress, coach-picked challenges, weekly digest text.
- * Mount it only for managers. Props: accessCode (optional: the manager password; the coach code can be the same, see supabase/gauntlet_manager.sql).
+ * Mount it only for managers. The coach code is separate from the login password: the manager types it once per session (kept in sessionStorage). Never bundle it.
  * Needs supabase/gauntlet_manager.sql; until it is run (and a code set) the card says "needs setup" and nothing else breaks.
  */
-export default function GauntletManager({ accessCode = '' }) {
-  const [code, setCode] = useState(() => readCode() || accessCode || '')
+export default function GauntletManager() {
+  const [code, setCode] = useState(() => readCode())
   const [typed, setTyped] = useState('')
   const [state, setState] = useState({ phase: 'loading' })   // loading | ok | missing | nokey | locked | error
   const [data, setData] = useState({ scores: [], lessons: [], picks: [], roster: [] })
@@ -78,7 +80,7 @@ export default function GauntletManager({ accessCode = '' }) {
     return (
       <section className="gx-card gm">
         {head}
-        <p className="gx-sub">{state.wrong ? 'That code was not accepted.' : 'Enter the Gauntlet coach code to see skills and progress.'} This view is for coaches only.</p>
+        <p className="gx-sub">{state.wrong ? 'That code was not accepted.' : 'Enter the Gauntlet coach code (not your login password) to see skills and progress. You only need to do this once per session.'} This view is for coaches only.</p>
         <form onSubmit={submitCode}>
           <label>Coach code<input type="password" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} /></label>
           <button type="submit" className="gx-btn gx-btn--primary" disabled={!typed.trim()}>Open</button>

@@ -81,7 +81,7 @@ export default function MembersModal({ members, tasks = [], teamId, onSave, onRe
           <button className="add-member-btn" onClick={addMember}>+ Add Member</button>
           {removing.length > 0 && (
             <p className="member-warn">
-              Will be removed on Save: {removing.map(r => `${r.name || 'unnamed'}${r.tasks ? ` (${r.tasks} task${r.tasks === 1 ? '' : 's'})` : ''}`).join(', ')}. A backup copy is saved first.
+              Will be removed on Save: {removing.map(r => `${r.name || 'unnamed'}${r.tasks ? ` (${r.tasks} task${r.tasks === 1 ? '' : 's'})` : ''}`).join(', ')}. We try to save a backup copy first and ask you if that fails.
             </p>
           )}
           {error && <p className="error-msg">{error}</p>}

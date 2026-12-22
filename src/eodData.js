@@ -82,17 +82,23 @@ export async function fetchRecentReports(days = 8) {
 // One query for all of them; the newest per truck is picked here. Throws on error.
 export async function fetchLatestReports(truckIds) {
   if (!truckIds.length) return []
-  const { data, error } = await supabase.from('eod_reports').select('*').in('truck_id', truckIds).order('submitted_at', { ascending: false }).limit(500)
-  if (error) throw new Error(error.message)
-  const seen = new Set()
-  return (data || []).filter(r => (seen.has(r.truck_id) ? false : (seen.add(r.truck_id), true)))
+  // One small query per truck, so a truck idle for weeks is never crowded out by other trucks' rows.
+  const rows = await Promise.all(truckIds.map(async id => {
+    const { data, error } = await supabase.from('eod_reports').select('*').eq('truck_id', id).order('submitted_at', { ascending: false }).limit(1)
+    if (error) throw new Error(error.message)
+    return data?.[0] || null
+  }))
+  return rows.filter(Boolean)
 }
 // Manager status updates. { updates, missingTable }
 export async function fetchStatusUpdates(days = 120) {
   const since = new Date(Date.now() - days * 86400000).toISOString()
   const { data, error } = await supabase.from('eod_status_updates').select('*').gte('updated_at', since).order('updated_at', { ascending: false })
-  if (error) return { updates: [], missingTable: /does not exist|could not find the table|schema cache/i.test(error.message) }
-  return { updates: data || [], missingTable: false }
+  if (error) {
+    const missingTable = /does not exist|could not find the table|schema cache/i.test(error.message)
+    return { updates: [], missingTable, error: missingTable ? null : error }
+  }
+  return { updates: data || [], missingTable: false, error: null }
 }
 export async function insertStatusUpdate(row) {
   const { data, error } = await supabase.from('eod_status_updates').insert(row).select().single()
@@ -140,7 +146,7 @@ export function clearDraft() { localStorage.removeItem(DRAFT_KEY) }
 // Draft for the truck picker: lets the form offer "Continue Truck N" instead of jumping into it.
 export function peekDraft() { return loadDraft(null) }
 // Everything a screen needs to show truck status. truckIds: ids of the trucks to cover.
-// Never throws. { reports, updates, latest, latestUpd, byTruck, error, missingTable, updatesMissing, partial }
+// Never throws. { reports, updates, latest, latestUpd, byTruck, error, missingTable, updatesMissing, updatesError, partial }
 export async function loadYardStatus(truckIds, days = 8) {
   const r = await fetchRecentReports(days)
   const u = await fetchStatusUpdates()
@@ -150,5 +156,5 @@ export async function loadYardStatus(truckIds, days = 8) {
     try { older = await fetchLatestReports(truckIds.filter(id => !have.has(id))) } catch { partial = true }
   }
   const reports = [...r.reports, ...older]
-  return { ...yardStatus(reports, u.updates, truckIds), reports, updates: u.updates, error: r.error, missingTable: r.missingTable, updatesMissing: u.missingTable, partial }
+  return { ...yardStatus(reports, u.updates, truckIds), reports, updates: u.updates, error: r.error, missingTable: r.missingTable, updatesMissing: u.missingTable, updatesError: u.error || null, partial }
 }

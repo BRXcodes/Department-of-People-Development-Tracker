@@ -16,10 +16,12 @@ function swStamp() {
     },
     closeBundle() {
       const p = 'dist/sw.js'
-      if (!existsSync(p)) return
+      if (!existsSync(p)) throw new Error('sw-stamp: dist/sw.js is missing, so the service worker would ship unstamped. Check public/sw.js.')
       const id = createHash('sha1').update(files.join('|') + Date.now()).digest('hex').slice(0, 10)
       const list = ['/', '/manifest.webmanifest', '/favicon.svg', '/fonts/Inter-var.woff2', '/fonts/SpaceGrotesk-var.woff2', '/icons/icon-192.png', ...files]
-      writeFileSync(p, readFileSync(p, 'utf8').replace('__BUILD_ID__', id).replace('__PRECACHE_LIST__', JSON.stringify(list)))
+      const src = readFileSync(p, 'utf8')
+      if (!src.includes('__BUILD_ID__') || !src.includes('__PRECACHE_LIST__')) throw new Error('sw-stamp: placeholders not found in dist/sw.js')
+      writeFileSync(p, src.replace('__BUILD_ID__', id).replace('__PRECACHE_LIST__', JSON.stringify(list)))
     },
   }
 }

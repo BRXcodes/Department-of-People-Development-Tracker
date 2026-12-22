@@ -59,7 +59,7 @@ function useMedia(query) {
 // onGoTab is optional: when the parent passes it, "See Leaderboard" becomes a button.
 // `hq` is optional: when the parent passes the result of useHqData() the data is shared and survives
 // profile and tab switches. Without it HQ loads (and caches) its own.
-export default function HQ({ isManager, onViewProfile, board, onGoTab, hq: hqProp, coachCode }) {
+export default function HQ({ isManager, onViewProfile, board, onGoTab, hq: hqProp }) {
   const own = useHqData({ enabled: !hqProp })
   const hq = hqProp || own
   const { attMembers, attIncidents, safetyMembers, safetyIncidents, coachingLogs, wins, leader, loading, loadError } = hq
@@ -470,7 +470,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab, hq: hqPro
       )}
       {isManager && (
         <ErrorBoundary resetKey="gauntlet-mgr" title="Coach view hit a problem" message="The rest of HQ still works.">
-          <Suspense fallback={null}><GauntletManager accessCode={coachCode} /></Suspense>
+          <Suspense fallback={null}><GauntletManager /></Suspense>
         </ErrorBoundary>
       )}
 

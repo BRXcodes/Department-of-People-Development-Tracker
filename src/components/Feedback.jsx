@@ -7,12 +7,17 @@ import './Feedback.css'
 const MINE_KEY = 'fb_mine'
 const readMine = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]').slice(0, 30) } catch { return [] } }
 const savedName = () => { try { return localStorage.getItem('fb_name') || localStorage.getItem('gx_player') || '' } catch { return '' } }
+const CODE_KEY = 'gx_mgr_code' // same per-session coach code GauntletManager uses
+const readCode = () => { try { return sessionStorage.getItem(CODE_KEY) || '' } catch { return '' } }
+const isMissingFn = e => !!e && (e.code === 'PGRST202' || e.code === '42883' || e.status === 404 || /could not find the function|schema cache/i.test(e.message || ''))
+const isForbidden = e => !!e && (e.code === '42501' || /forbidden/i.test(e.message || ''))
 const when = iso => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Denver' }) : ''
 
 // Feedback for everyone (no login). Managers also get an inbox. If the table does not exist yet,
 // sending shows a "needs setup" note and nothing else in the app is affected.
 export default function Feedback({ isManager = false, page = '', onCount }) {
-  const [tab, setTab] = useState(isManager ? 'inbox' : 'send')
+  const [pick, setTab] = useState(isManager ? 'inbox' : 'send')
+  const tab = isManager ? pick : 'send'
   return (
     <div className="fb">
       <div className="page-head">
@@ -124,7 +129,33 @@ function Inbox({ onCount }) {
   const [kind, setKind] = useState('all')
   const [open, setOpen] = useState(null)
   const [err, setErr] = useState('')
-
+  const [code, setCode] = useState(readCode)
+  const [typed, setTyped] = useState('')
+  const [wrong, setWrong] = useState(false)
+  const saveCode = e => {
+    e.preventDefault()
+    const c = typed.trim()
+    if (!c) return
+    try { sessionStorage.setItem(CODE_KEY, c) } catch { /* private mode */ }
+    setCode(c); setTyped(''); setWrong(false); setErr('')
+  }
+  // Returns true when the change was saved. Uses the rpc functions; falls back to direct update/delete only when they do not exist.
+  async function write(rpcName, args, fallback) {
+    if (!code) { setErr('Enter the coach code to change feedback.'); return false }
+    const { error } = await supabase.rpc(rpcName, { p_code: code, ...args })
+    if (!error) return true
+    if (isForbidden(error)) {
+      try { sessionStorage.removeItem(CODE_KEY) } catch { /* ignore */ }
+      setCode(''); setWrong(true); setErr('The coach code was not accepted. Enter it again.'); return false
+    }
+    if (isMissingFn(error)) {
+      const { error: e2 } = await fallback()
+      if (!e2) return true
+      setErr(e2.code === '42501' ? 'Changing feedback needs setup: ask the owner to run supabase/feedback_manager.sql.' : 'Could not save that change.')
+      return false
+    }
+    setErr('Could not save that change.'); return false
+  }
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('app_feedback').select('*').order('created_at', { ascending: false }).limit(300)
     if (error) { if (isMissingTable(error)) setSetup(true); else setErr('Could not load feedback.'); setRows([]); return }
@@ -135,14 +166,16 @@ function Inbox({ onCount }) {
   const shown = useMemo(() => filterInbox(rows || [], { status, kind }), [rows, status, kind])
 
   async function patch(id, fields) {
-    const { error } = await supabase.from('app_feedback').update(fields).eq('id', id)
-    if (error) { setErr('Could not save that change.'); return }
+    const ok = await write('feedback_set_status', { p_id: id, p_status: fields.status ?? null, p_reply: fields.reply ?? null, p_set_reply: 'reply' in fields }, () => supabase.from('app_feedback').update(fields).eq('id', id))
+    if (!ok) return
+    setErr('')
     setRows(list => { const n = list.map(r => r.id === id ? { ...r, ...fields } : r); onCount?.(countNew(n)); return n })
   }
   async function remove(id) {
     if (!window.confirm('Delete this feedback?')) return
-    const { error } = await supabase.from('app_feedback').delete().eq('id', id)
-    if (error) { setErr('Could not delete.'); return }
+    const ok = await write('feedback_delete', { p_id: id }, () => supabase.from('app_feedback').delete().eq('id', id))
+    if (!ok) return
+    setErr('')
     setRows(list => { const n = list.filter(r => r.id !== id); onCount?.(countNew(n)); return n })
   }
 
@@ -156,11 +189,21 @@ function Inbox({ onCount }) {
         <span className="fb-gap" />
         {[['all', 'Both'], ['bug', 'Bugs'], ['idea', 'Ideas']].map(([k, l]) => <button key={k} className={`fb-chip ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
       </div>
+      {!code && (
+        <form className="fb-card" onSubmit={saveCode}>
+          <label className="fb-label" htmlFor="fb-code">Coach code (needed to change status, reply or delete)</label>
+          <div className="fb-reply-row">
+            <input id="fb-code" className="fb-input" type="password" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} />
+            <button type="submit" className="btn btn-primary fb-btn" disabled={!typed.trim()}>Save</button>
+          </div>
+          {wrong && <p className="fb-note">That code was not accepted.</p>}
+        </form>
+      )}
       {err && <p className="fb-error" role="alert">{err}</p>}
       {shown.length === 0 && <div className="empty-state">Nothing here.</div>}
       {shown.map(r => (
         <div key={r.id} className={`fb-row ${(r.status || 'new') === 'new' ? 'unread' : ''}`}>
-          <button type="button" className="fb-row-head" aria-expanded={open === r.id} onClick={() => { setOpen(open === r.id ? null : r.id); if ((r.status || 'new') === 'new') patch(r.id, { status: 'seen' }) }}>
+          <button type="button" className="fb-row-head" aria-expanded={open === r.id} onClick={() => { setOpen(open === r.id ? null : r.id); if (code && (r.status || 'new') === 'new') patch(r.id, { status: 'seen' }) }}>
             <span className={`fb-badge fb-kindb-${r.kind}`}>{r.kind === 'bug' ? 'Bug' : 'Idea'}</span>
             <span className={`fb-row-msg ${open === r.id ? 'open' : ''}`}>{r.message}</span>
             <span className="fb-row-meta">{r.author || 'Anonymous'} · {r.category || 'other'} · {when(r.created_at)}</span>

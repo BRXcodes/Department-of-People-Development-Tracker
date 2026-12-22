@@ -132,7 +132,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
 
   const load = useCallback(async () => {
     const y = await loadYardStatus(trucksRef.current.map(t => t.id), PHOTO_DAYS + 1)
-    setState({ loading: false, reports: y.reports, updates: y.updates, error: y.error, missingTable: y.missingTable, updatesMissing: y.updatesMissing, partial: y.partial })
+    setState({ loading: false, reports: y.reports, updates: y.updates, error: y.error, missingTable: y.missingTable, updatesMissing: y.updatesMissing, updatesError: y.updatesError, partial: y.partial })
   }, [])
 
   useEffect(() => {
@@ -223,6 +223,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
   function markDumped(row) {
     const name = getMyName().trim()
     if (!name) { setOpenId(row.truck.id); setPreset({ load: 'mt' }); setEditing(true); return }
+    if (state.updatesError) { showToast({ text: "Couldn't load the latest status updates, so Dumped is off. Try again." }); return }
     if (busyId || state.updatesMissing) { if (state.updatesMissing) showToast({ text: 'Status updates aren\'t set up yet (run supabase/eod_status_updates.sql).' }); return }
     const prev = { load: row.st.load, dump: row.st.dump }
     quickUpdate(row.truck, buildDumped(row.truck, name, uid(), statusLabel(row.st)), `${row.truck.name} dumped`, buildRestore(row.truck, prev, name, uid(), `Undid Dumped`))
@@ -273,7 +274,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
       <span className="fl-chev" aria-hidden="true">›</span>
     </button>
     {isManager && st && st.load !== 'mt' && (
-      <button type="button" className="eod-dumped-btn" disabled={busyId === truck.id} onClick={() => markDumped(row)}>
+      <button type="button" className="eod-dumped-btn" disabled={busyId === truck.id || !!state.updatesError} onClick={() => markDumped(row)}>
         {busyId === truck.id ? 'Saving...' : `Dumped ✓ (${statusLabel(st)})`}
       </button>
     )}
@@ -330,6 +331,9 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
                 </button>
               ))}
             </section>
+          )}
+          {state.updatesError && (
+            <p className="eod-partial-warn">Couldn't load the latest status updates. Statuses may be out of date and Dumped is off. <button className="fl-link" onClick={load}>Try again</button></p>
           )}
           {state.partial && (
             <p className="eod-partial-warn">Some older statuses couldn't load. <button className="fl-link" onClick={load}>Try again</button></p>

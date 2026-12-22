@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { buildFleet, summarize, inferCategory, CATEGORY, PRIORITY_LABEL, daysOpen, ageLabel, STALE_DAYS, truckNumber, effectivePriority, fixStats, parseCost, stripFixedLines } from '../fleetLogic'
+import { buildFleet, summarize, inferCategory, CATEGORY, PRIORITY_LABEL, daysOpen, ageLabel, STALE_DAYS, truckNumber, effectivePriority, fixStats, parseCost } from '../fleetLogic'
 import { updateIssue, deleteIssue, resolveIssue, addRepairNote, hasFleetColumns, hasRepairColumns, fetchMaintenanceToday, getMyName, setMyName } from '../fleetData'
 import { useFleetSync } from '../fleetSync'
 import FleetReport from './FleetReport'
@@ -118,8 +118,7 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
   async function reopen(issue, fromUndo = false) {
     const cur = tasks.find(t => t.id === issue.id) || issue
     const fields = { resolved_at: null, resolved_by: null }
-    if (repairCols) { fields.resolution_note = null; fields.cost = null }
-    else if (cur.description && /^Fixed:/m.test(cur.description)) fields.description = stripFixedLines(cur.description)
+    // Repair note, cost and any "Fixed:" lines stay on the issue, so reopening never wipes them.
     const was = { resolved_at: cur.resolved_at, resolved_by: cur.resolved_by, resolution_note: cur.resolution_note, cost: cur.cost, description: cur.description }
     patch(issue.id, fields)
     try {

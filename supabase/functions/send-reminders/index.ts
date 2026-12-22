@@ -70,6 +70,7 @@ Deno.serve(async (req: Request) => {
       privateKey: Deno.env.get('VAPID_PRIVATE_KEY') ?? '',
     }
     if (!vapid.subject || !vapid.publicKey || !vapid.privateKey) return json({ error: 'VAPID secrets are not set' }, 500)
+    if (!/^(mailto:|https:\/\/)/.test(vapid.subject)) return json({ error: 'VAPID_SUBJECT must start with mailto: or https://' }, 500)
 
     let sent = 0, gone = 0, skipped = 0, failed = 0
     const dead: string[] = []

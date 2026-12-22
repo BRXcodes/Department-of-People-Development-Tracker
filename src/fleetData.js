@@ -1,14 +1,18 @@
 import { supabase } from './supabase'
-import { fixedNoteText } from './fleetLogic'
+import { fixedNoteText, columnMissing } from './fleetLogic'
 
 // The new fleet columns exist only after supabase/fleet_columns.sql has been run.
 // Check once; until then, save without them so reporting still works.
 const EXTRA = ['category', 'reported_by', 'resolved_by', 'reported_at', 'last_reported_at', 'report_count', 'down']
+// Only a "column does not exist" answer is remembered. A network or server error is not cached, and the columns are
+// assumed present for that call (a failed save then shows its own error instead of silently dropping fields).
 let hasColsPromise = null
 export function hasFleetColumns() {
   if (!hasColsPromise) {
-    hasColsPromise = supabase.from('tasks').select('category, report_count, down').limit(1)
-      .then(({ error }) => !error)
+    const p = supabase.from('tasks').select('category, report_count, down').limit(1)
+      .then(({ error }) => (error && !columnMissing(error) ? (hasColsPromise = null, true) : !error))
+      .catch(() => { hasColsPromise = null; return true })
+    hasColsPromise = p
   }
   return hasColsPromise
 }
@@ -18,7 +22,9 @@ let hasRepairPromise = null
 // True once supabase/fleet_repairs.sql has been run.
 export function hasRepairColumns() {
   if (!hasRepairPromise) {
-    hasRepairPromise = supabase.from('tasks').select('resolution_note, cost').limit(1).then(({ error }) => !error)
+    hasRepairPromise = supabase.from('tasks').select('resolution_note, cost').limit(1)
+      .then(({ error }) => (error && !columnMissing(error) ? (hasRepairPromise = null, true) : !error))
+      .catch(() => { hasRepairPromise = null; return true })
   }
   return hasRepairPromise
 }
@@ -33,10 +39,14 @@ export const toLocal = row => ({ ...row, memberId: row.member_id, completions: {
 // Live sync pauses while one of our own writes is in flight, so a poll cannot undo an optimistic change.
 let pending = 0
 export const writesPending = () => pending > 0
+// Counts finished writes: a poll that started before a write finished can hold stale rows, so it compares this before and after fetching.
+let writeEpoch = 0
+export const writeCount = () => writeEpoch
 async function tracked(fn) {
   pending++
-  try { return await fn() } finally { pending-- }
+  try { return await fn() } finally { pending--; writeEpoch++ }
 }
+export const trackWrite = tracked
 export const insertIssue = row => tracked(async () => {
   const { error } = await supabase.from('tasks').insert(await clean(row))
   if (error) throw error

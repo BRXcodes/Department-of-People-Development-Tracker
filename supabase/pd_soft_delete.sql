@@ -10,4 +10,9 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
-CREATE INDEX IF NOT EXISTS members_removed_idx ON members (removed_at);
+DO $$
+BEGIN
+  IF to_regclass('public.members') IS NOT NULL THEN
+    EXECUTE 'CREATE INDEX IF NOT EXISTS members_removed_idx ON public.members (removed_at)';
+  END IF;
+END $$;

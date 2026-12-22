@@ -32,7 +32,7 @@ export async function loadPdData() {
     slcWeeks: slc.data || [],     // newest first; the planner picks the row for the week on screen
     attMembers: att.data || [],
     // scenario_results.sql not run yet: the planner hides the "How did it go?" buttons.
-    resultsMissing: !!results.error,
+    resultsMissing: !!results.error && missing(results.error),
     results: results.error ? [] : results.data || [],
   }
 }
@@ -124,9 +124,9 @@ export async function discardWeek(items) {
   }
   const schedIds = items.schedule.map(s => s.id)
   if (schedIds.length) {
-    await dropResults(schedIds)
     const { error } = await supabase.from('scenario_schedule').delete().in('id', schedIds)
     if (error) throw new Error(`Removed the board tasks, but not the schedule: ${error.message}`)
+    await dropResults(schedIds) // last: a failure here leaves only orphan result rows
   }
   for (const p of items.dayPlans) {
     // Bumping the version makes anyone with the old plan open get "someone else changed this".

@@ -121,7 +121,7 @@ test('manager SQL: no public read of individual skills, every function checks th
   assert.doesNotMatch(code, /FOR (UPDATE|DELETE|ALL)/i)
   assert.match(code, /REVOKE ALL ON gauntlet_manager_key FROM anon, authenticated/)
   assert.match(code, /REVOKE ALL ON FUNCTION gauntlet_manager_ok\(TEXT\) FROM PUBLIC, anon, authenticated/)
-  const fns = code.split(/CREATE OR REPLACE FUNCTION /).slice(1).filter(f => !f.startsWith('gauntlet_manager_ok'))
+  const fns = code.split(/CREATE OR REPLACE FUNCTION /).slice(1).filter(f => !f.startsWith('gauntlet_manager_ok') && !f.startsWith('gauntlet_lessons_flood'))  // internal helpers
   assert.equal(fns.length, 4)
   for (const f of fns) { assert.match(f, /SECURITY DEFINER SET search_path = public/); assert.match(f, /PERFORM gauntlet_manager_ok\(p_code\)/) }
   assert.doesNotMatch(code, /INSERT INTO gauntlet_manager_key/)    // the code itself never lives in the file

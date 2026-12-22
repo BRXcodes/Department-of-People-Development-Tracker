@@ -7,7 +7,8 @@ export function registerSW() {
     let reg
     try { reg = await navigator.serviceWorker.register('/sw.js') } catch (e) { console.warn('SW register failed', e); return }
     let reloading = false
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; window.location.reload() } })
+    const hadController = !!navigator.serviceWorker.controller // first visit: claim() must not reload the page
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; window.location.reload() } })
     const offer = worker => toast('New version ready.', { sticky: true, action: { label: 'Refresh', run: () => worker.postMessage('SKIP_WAITING') } })
     if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting)
     reg.addEventListener('updatefound', () => {

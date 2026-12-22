@@ -221,3 +221,6 @@ export function morningCheck(trucks, tasks, eod = {}, now = Date.now(), statusBy
   const clear = !down.length && !urgent.length && !loaded.length && !lowGas.length && !stale.length
   return { down, urgent, loaded, lowGas, stale, clear }
 }
+
+// True only when the database says the column/table is missing. Network and server errors return false so they are never cached as "missing".
+export const columnMissing = error => !!error && (error.code === '42703' || /column|schema cache|does not exist/i.test(error.message || '') && !/fetch|network|timeout/i.test(error.message || ''))

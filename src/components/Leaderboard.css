@@ -1,6 +1,6 @@
 .lb-stale { color: var(--warn-fg); font-weight: 700; }
 .lb-seg { background: var(--surface) !important; }
-.lb-seg .toggle-btn { min-height: 40px; padding: 0 16px; }
+.lb-seg .toggle-btn { min-height: 44px; padding: 0 16px; }
 .lb button:focus-visible, .lb select:focus-visible, .lb input:focus-visible { outline: 2px solid var(--blue-accent); outline-offset: 2px; }
 
 /* Shared: progress meter toward the $494 standard */
@@ -49,14 +49,14 @@
 
 /* Toolbar */
 .lb .hq-toolbar { margin-bottom: 12px; }
-.lb-search { min-height: 44px; font-size: 16px !important; }
+.lb-search { width: 100%; max-width: none; min-height: 44px; font-size: 16px !important; }
 
 /* Table */
 .lb-table-wrap {
   overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--line);
   background: var(--surface); box-shadow: var(--shadow-sm);
 }
-.lb-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 860px; }
+.lb-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 760px; }
 .lb-table thead th { background: var(--surface-2); text-align: left; border-bottom: 1px solid var(--line); padding: 0; }
 .lb-table th button {
   width: 100%; min-height: 44px; text-align: inherit; background: none; border: none; padding: 0 14px; white-space: nowrap;
@@ -65,7 +65,7 @@
 .lb-table th button:hover, .lb-table th button.sorted { color: var(--gray-900); }
 .lb-table th button.sorted { box-shadow: inset 0 -2px 0 var(--blue-accent); }
 .lb-table th.num, .lb-table td.num { text-align: right; }
-.lb-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--gray-700); vertical-align: top; font-variant-numeric: tabular-nums; }
+.lb-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); color: var(--gray-700); vertical-align: top; font-variant-numeric: tabular-nums; }
 .lb-table tbody tr:last-child td { border-bottom: none; }
 .lb-table tbody tr:hover td { background: var(--surface-2); }
 .lb-rank { width: 64px; }
@@ -214,8 +214,13 @@
 }
 /* Rank filter (CEL / CSL / SSL) */
 .lb-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.lb-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--gray-600); font-weight: 700; font-size: 13px; }
+.lb-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--gray-600); font-weight: 700; font-size: 13px; }
 .lb-filter:hover { border-color: var(--blue-accent); color: var(--blue-mid); }
 .lb-filter.active { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
 .lb-filter-n { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--gray-600); }
 .lb-filter.active .lb-filter-n { background: rgba(255,255,255,0.25); color: #fff; }
+
+.lb-table .lb-target span, .lb-table td.num small { white-space: nowrap; }
+.lb-sync { display: flex; flex-wrap: nowrap; }
+.lb-sync > span { flex: 1; min-width: 0; }
+.lb-sync button { flex: none; }

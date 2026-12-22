@@ -6,12 +6,12 @@ import { toast, toastError } from './toast'
 import { useToday, denverToday, mondayOf } from './dates'
 import { useHqData } from './hqData'
 import { useFleetSync } from './fleetSync'
-import { getMyName } from './fleetData'
+import { getMyName, trackWrite } from './fleetData'
 import { nextCompletion, applyCompletion, mergeCompletions, fetchAllRows, uniqueByName, splitForNewWeek } from './taskLogic'
 import { parseHash, buildHash, resolveRoute, sameRoute, defaultView, BOARD_FREE_VIEWS, PALETTE_TABS } from './nav'
 import { isMissingTable } from './feedbackLogic'
 import { archiveOrAsk, completionsFor } from './backupData'
-import { activeRows, softRemove } from './softDelete'
+import { activeRows, softRemove, confirmPermanent } from './softDelete'
 import Header from './components/Header'
 import ErrorBoundary from './components/ErrorBoundary'
 import ToastHost from './components/Toast'
@@ -43,7 +43,7 @@ const NotifyModal = lazyRetry(() => import('./components/NotifyModal'))
 import './App.css'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
-const MANAGER_PASSWORD = 'BOLT' // case-sensitive
+const MANAGER_PASSWORD = 'BOLT' // case-sensitive. Login only: never reuse it as the Gauntlet coach code.
 const LAST_ROUTE_KEY = 'last_route'
 const TEAM_KEY = 'active_team'
 
@@ -317,25 +317,25 @@ export default function App() {
 
   async function addTask(task) {
     const id = uid()
-    const { error } = await supabase.from('tasks').insert({
+    const { error } = await trackWrite(() => supabase.from('tasks').insert({
       id, name: task.name, description: task.description || '', member_id: task.memberId, days: task.days,
       priority: task.priority || null, due_date: task.due_date || null, reminder_time: task.reminder_time || null,
-    })
+    }))
     if (error) { saveFailed(error); return }
     setTasks(prev => [...prev, { ...task, id, completions: {} }])
   }
 
   async function updateTask(updated) {
-    const { error } = await supabase.from('tasks').update({
+    const { error } = await trackWrite(() => supabase.from('tasks').update({
       name: updated.name, description: updated.description || '', member_id: updated.memberId, days: updated.days,
       priority: updated.priority || null, due_date: updated.due_date || null, reminder_time: updated.reminder_time || null,
-    }).eq('id', updated.id)
+    }).eq('id', updated.id))
     if (error) { saveFailed(error); return }
     setTasks(prev => prev.map(t => t.id === updated.id ? { ...t, ...updated } : t))
   }
 
   async function deleteTask(id) {
-    const { error } = await supabase.from('tasks').delete().eq('id', id)
+    const { error } = await trackWrite(() => supabase.from('tasks').delete().eq('id', id))
     if (error) { saveFailed(error, 'delete'); return }
     setTasks(prev => prev.filter(t => t.id !== id))
   }
@@ -363,33 +363,36 @@ export default function App() {
   }
 
   async function updateMembers(updatedMembers) {
-    const removed = members.filter(m => m.team_id === activeTeamId && !updatedMembers.find(u => u.id === m.id))
+    const removed = members.filter(m => m.team_id === effTeamId && !updatedMembers.find(u => u.id === m.id))
     const removedIds = removed.map(m => m.id)
 
     if (removedIds.length > 0) {
       // Keep a copy before anyone is removed; stop if the copy fails and the manager does not confirm.
       const removedTasks = tasks.filter(t => removedIds.includes(t.memberId))
       let saved = []
-      try { saved = await completionsFor(removedTasks.map(t => t.id)) } catch (e) { console.error(e) }
+      try { saved = await completionsFor(removedTasks.map(t => t.id)) } catch (e) {
+        console.error(e); toast("Couldn't read the task history, so nothing was removed. Try again."); return
+      }
       const ok = await archiveOrAsk('member_removed', removed.map(m => m.name).join(', '), {
         members: removed, tasks: removedTasks.map(({ completions, ...t }) => t), completions: saved,
       })
       if (!ok) return
     }
 
-    const upserts = updatedMembers.map(m => ({ id: m.id, name: m.name, color: m.color, team_id: activeTeamId }))
+    const upserts = updatedMembers.map(m => ({ id: m.id, name: m.name, color: m.color, team_id: effTeamId }))
     const { error: uErr } = await supabase.from('members').upsert(upserts)
     if (uErr) { saveFailed(uErr); return }
 
     if (removedIds.length > 0) {
       // Soft delete (members.removed_at) when the column exists; a real delete otherwise.
-      const { error: dErr } = await softRemove(supabase, 'members', removedIds)
+      const { error: dErr, cancelled } = await softRemove(supabase, 'members', removedIds, undefined, confirmPermanent(removed.map(m => m.name).join(', ')))
+      if (cancelled) { toast('Nobody was removed.'); loadBoard(); return }
       if (dErr) { saveFailed(dErr, 'remove them'); return }
     }
 
     setMembers(prev => [
-      ...prev.filter(m => m.team_id !== activeTeamId),
-      ...updatedMembers.map(m => ({ ...m, team_id: activeTeamId })),
+      ...prev.filter(m => m.team_id !== effTeamId),
+      ...updatedMembers.map(m => ({ ...m, team_id: effTeamId })),
     ])
     setTasks(prev => prev.filter(t => !removedIds.includes(t.memberId)))
   }
@@ -411,24 +414,26 @@ export default function App() {
   async function resolveIssue(taskId, resolve) {
     const resolved_at = resolve ? new Date().toISOString() : null
     const resolved_by = resolve ? getMyName() || null : null
-    let { error } = await supabase.from('tasks').update({ resolved_at, resolved_by }).eq('id', taskId)
+    let { error } = await trackWrite(() => supabase.from('tasks').update({ resolved_at, resolved_by }).eq('id', taskId))
     // resolved_by is added by supabase/fleet_columns.sql; fall back if that was not run yet.
-    if (error && /resolved_by/i.test(error.message || '')) ({ error } = await supabase.from('tasks').update({ resolved_at }).eq('id', taskId))
+    if (error && /resolved_by/i.test(error.message || '')) ({ error } = await trackWrite(() => supabase.from('tasks').update({ resolved_at }).eq('id', taskId)))
     if (error) { saveFailed(error); return }
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, resolved_at, resolved_by } : t))
   }
 
   async function resetWeek() {
     // Only reset tasks belonging to the active team's members. Tasks dated today or later stay.
-    const teamMemberIds = members.filter(m => m.team_id === activeTeamId).map(m => m.id)
+    const teamMemberIds = members.filter(m => m.team_id === effTeamId).map(m => m.id)
     const teamTasks = tasks.filter(t => teamMemberIds.includes(t.memberId))
     const { clear } = splitForNewWeek(teamTasks, denverToday())
     const teamTaskIds = clear.map(t => t.id)
     if (teamTaskIds.length === 0) { toast('Nothing to clear. Tasks dated today or later are kept.'); return }
     // Save a copy first so a mistake can be undone.
     let saved = []
-    try { saved = await completionsFor(teamTaskIds) } catch (e) { console.error(e) }
-    const team = teams.find(t => t.id === activeTeamId)
+    try { saved = await completionsFor(teamTaskIds) } catch (e) {
+      console.error(e); toast("Couldn't read the task history, so nothing was cleared. Try again."); return
+    }
+    const team = teams.find(t => t.id === effTeamId)
     const okToDelete = await archiveOrAsk('new_week', `${team?.name || 'Task'} board`, {
       team: team || null,
       tasks: clear.map(({ completions, ...t }) => t),
@@ -443,7 +448,7 @@ export default function App() {
     setTasks(prev => prev.filter(t => !teamTaskIds.includes(t.id)))
     // Week start = Monday of the current Denver week.
     const [y, m, d] = mondayOf(denverToday()).split('-').map(Number)
-    setWeekStartForTeam(activeTeamId, new Date(y, m - 1, d))
+    setWeekStartForTeam(effTeamId, new Date(y, m - 1, d))
   }
 
   // Header passes the old tab names; "fleet" means the truck board, "dashboard" a people board.
@@ -478,7 +483,7 @@ export default function App() {
         if (!showHq) return null
         return profileId
           ? <Profile employeeId={profileId} isManager={isManager} board={boardProp} hq={hq} onBack={() => goBack({ view: 'hq' })} />
-          : <HQ onGoTab={goTab} isManager={isManager} board={boardProp} hq={hq} coachCode={MANAGER_PASSWORD} onViewProfile={id => navigate({ view: 'hq', profileId: id })} />
+          : <HQ onGoTab={goTab} isManager={isManager} board={boardProp} hq={hq} onViewProfile={id => navigate({ view: 'hq', profileId: id })} />
       case 'dayplan': return <DayPlanner teams={teams} members={members} />
       case 'slc': return <SlcCalendar isManager={isManager} />
       case 'shop': return <ShopManagement isManager={isManager} trucks={yardTrucks} setTasks={setTasks} />

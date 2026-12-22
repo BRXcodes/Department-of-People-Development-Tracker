@@ -94,6 +94,7 @@
 
 .att-search {
   flex: 1;
+  min-height: 44px;
   padding: 10px 14px;
   border: 1.5px solid var(--gray-200);
   border-radius: var(--radius-sm);
@@ -261,6 +262,7 @@
 }
 
 .btn-log {
+  min-height: 44px;
   padding: 5px 12px;
   border-radius: 6px;
   border: 1.5px solid var(--blue-accent);

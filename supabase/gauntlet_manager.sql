@@ -10,7 +10,8 @@
 --
 -- WHY A CODE: the app has no sign-in, so the public key cannot tell a coach from an operator. skills, overtime and dump counts of
 -- individual players are therefore NOT exposed by any view. They come out only through the functions, which check the code.
--- The code can be the same as the manager password (the app passes it along when a manager is logged in) but is stored only as a hash.
+-- Use a SEPARATE, long, random coach code. Do NOT reuse the manager password: it is shipped in the app bundle, so anyone could read it and call these functions.
+-- The manager types the coach code once per session; it is never bundled and is stored only as a hash.
 --
 -- SET OR CHANGE THE CODE (run once in the SQL editor; replace YOUR CODE; this file never contains it):
 --   INSERT INTO gauntlet_manager_key (id, code_hash) VALUES (1, encode(sha256(convert_to('YOUR CODE', 'UTF8')), 'hex'))
@@ -45,6 +46,33 @@ REVOKE ALL ON gauntlet_lessons FROM anon, authenticated;
 GRANT INSERT (player, lesson, seed, stars, passed) ON gauntlet_lessons TO anon, authenticated;
 GRANT USAGE, SELECT ON SEQUENCE gauntlet_lessons_id_seq TO anon, authenticated;
 
+-- Lesson hardening (NOT VALID so old rows are not re-checked; each added once): same roster-style name rule as gauntlet_scores,
+-- a plain seed format, and a flood guard: 30 runs per minute per player plus a loose global cap of 300 per minute.
+DO $$
+DECLARE c RECORD;
+BEGIN
+  FOR c IN SELECT * FROM (VALUES
+    ('gl_name_chars', 'CHECK (player ~ ''^[[:alpha:]][[:alpha:] .''''-]{0,39}$'')'),
+    ('gl_seed_chars', 'CHECK (seed ~ ''^[A-Za-z0-9:_.|/ -]{1,40}$'')')
+  ) AS t(name, def)
+  LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = c.name AND conrelid = 'gauntlet_lessons'::regclass) THEN
+      EXECUTE format('ALTER TABLE gauntlet_lessons ADD CONSTRAINT %I %s NOT VALID', c.name, c.def);
+    END IF;
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION gauntlet_lessons_flood() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF (SELECT count(*) FROM gauntlet_lessons WHERE player_key = lower(regexp_replace(NEW.player, E'[\\s\\u200B-\\u200D\\uFEFF]+', '', 'g')) AND created_at > NOW() - interval '1 minute') > 30
+     OR (SELECT count(*) FROM gauntlet_lessons WHERE created_at > NOW() - interval '1 minute') > 300 THEN
+    RAISE EXCEPTION 'slow down' USING ERRCODE = '54000';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION gauntlet_lessons_flood() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS gauntlet_lessons_flood_t ON gauntlet_lessons;
+CREATE TRIGGER gauntlet_lessons_flood_t BEFORE INSERT ON gauntlet_lessons FOR EACH ROW EXECUTE FUNCTION gauntlet_lessons_flood();
 -- ---- assigned challenges ("Coach picked") ----
 CREATE TABLE IF NOT EXISTS gauntlet_assignments (
   id BIGSERIAL PRIMARY KEY,
@@ -64,24 +92,28 @@ REVOKE ALL ON gauntlet_assignments FROM anon, authenticated;
 GRANT SELECT (id, kind, lesson, target_type, target, note, due, created_at, archived_at) ON gauntlet_assignments TO anon, authenticated;
 
 -- ---- code check (internal: not callable with the public key) ----
+-- Wrong guesses queue behind one database-wide advisory lock and each holds it for 1 second, so the database accepts
+-- at most one wrong guess per second however many connections an attacker opens. The right code never takes the lock,
+-- so a flood of wrong guesses cannot lock the coach out. A missing key gives the same 'forbidden' as a wrong code
+-- (no hint whether the coach view is set up). Use a long, unique coach code: it is stored as an unsalted SHA-256.
 CREATE OR REPLACE FUNCTION gauntlet_manager_ok(p_code TEXT) RETURNS VOID
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE h TEXT;
 BEGIN
   SELECT code_hash INTO h FROM gauntlet_manager_key WHERE id = 1;
-  IF h IS NULL THEN RAISE EXCEPTION 'gauntlet manager code not set' USING ERRCODE = 'P0001'; END IF;
-  IF p_code IS NULL OR encode(sha256(convert_to(p_code, 'UTF8')), 'hex') <> h THEN
-    PERFORM pg_sleep(1);                                   -- slows down guessing
-    RAISE EXCEPTION 'forbidden: wrong code' USING ERRCODE = '42501';
+  IF h IS NULL THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  IF p_code IS NULL OR length(p_code) > 200 OR encode(sha256(convert_to(p_code, 'UTF8')), 'hex') <> h THEN
+    PERFORM pg_advisory_xact_lock(727001);
+    PERFORM pg_sleep(1);
+    RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
   END IF;
 END $$;
 REVOKE ALL ON FUNCTION gauntlet_manager_ok(TEXT) FROM PUBLIC, anon, authenticated;
-
 -- ---- coach reads ----
 CREATE OR REPLACE FUNCTION gauntlet_manager_scores(p_code TEXT, p_days INT DEFAULT 70)
 RETURNS TABLE (player TEXT, day DATE, plan_over INT, curve_over INT, total_over INT, pct_over NUMERIC, stars INT, best_cost INT,
                skills TEXT[], overtime_min INT, dump_count INT)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM gauntlet_manager_ok(p_code);
   RETURN QUERY
@@ -92,7 +124,7 @@ BEGIN
 END $$;
 CREATE OR REPLACE FUNCTION gauntlet_manager_lessons(p_code TEXT, p_days INT DEFAULT 200)
 RETURNS TABLE (player TEXT, lesson INT, seed TEXT, stars INT, passed BOOLEAN, created_at TIMESTAMPTZ)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM gauntlet_manager_ok(p_code);
   RETURN QUERY
@@ -103,10 +135,11 @@ END $$;
 -- ---- coach writes ----
 CREATE OR REPLACE FUNCTION gauntlet_manager_assign(p_code TEXT, p_kind TEXT, p_lesson INT, p_target_type TEXT, p_target TEXT, p_note TEXT, p_due DATE)
 RETURNS BIGINT
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE new_id BIGINT;
 BEGIN
   PERFORM gauntlet_manager_ok(p_code);
+  IF p_target_type = 'person' AND coalesce(btrim(p_target), '') = '' THEN RAISE EXCEPTION 'target required' USING ERRCODE = '22023'; END IF;
   INSERT INTO gauntlet_assignments (kind, lesson, target_type, target, note, due)
   VALUES (p_kind, CASE WHEN p_kind = 'lesson' THEN p_lesson END, p_target_type,
           CASE WHEN p_target_type = 'person' THEN lower(regexp_replace(p_target, E'[\\s\\u200B-\\u200D\\uFEFF]+', '', 'g')) END,
@@ -115,7 +148,7 @@ BEGIN
   RETURN new_id;
 END $$;
 CREATE OR REPLACE FUNCTION gauntlet_manager_archive(p_code TEXT, p_id BIGINT) RETURNS VOID
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM gauntlet_manager_ok(p_code);
   UPDATE gauntlet_assignments SET archived_at = NOW() WHERE id = p_id AND archived_at IS NULL;

@@ -37,6 +37,7 @@ export default function NotifyModal({ members = [], people: peopleProp, onClose 
     if (result.ok) {
       setSubscribedPerson(chosen)
       setStatus('subscribed')
+      if (result.note) setInfo(result.note)
     } else {
       setStatus('idle')
       if (result.reason === 'denied') setError('Notification permission was denied. Please allow in your browser settings.')
@@ -101,7 +102,7 @@ export default function NotifyModal({ members = [], people: peopleProp, onClose 
               <button className="btn-cancel" style={{ width: '100%', marginTop: 8, minHeight: 44 }} onClick={handleDisable}>
                 Disable Reminders
               </button>
-              {info && <p className="pd-note" style={{ fontSize: 13, marginTop: 8 }}>{info}</p>}
+              {info && <p className="pd-note" role="status" style={{ fontSize: 13, marginTop: 8 }}>{info}</p>}
             </>
           ) : (
             <>

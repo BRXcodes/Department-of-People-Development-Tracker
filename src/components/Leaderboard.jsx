@@ -63,6 +63,8 @@ export default function Leaderboard() {
 
   // One row per person: ops' duplicate rows ("Silva1" + "Silva2") are combined.
   const rows = useMemo(() => mergeLeaderEntries(state.snapshot?.entries || []).map(leaderRow), [state.snapshot])
+  const hasRevenue = useMemo(() => rows.some(r => r.revenue), [rows])
+  const cols = useMemo(() => COLUMNS.filter(c => c.key !== 'revenue' || hasRevenue), [hasRevenue])
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -224,7 +226,7 @@ export default function Leaderboard() {
             <table className="lb-table">
               <thead>
                 <tr>
-                  {COLUMNS.map(c => (
+                  {cols.map(c => (
                     <th key={c.key} className={c.num ? 'num' : ''} aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
                       <button onClick={() => clickSort(c)} className={sort.key === c.key ? 'sorted' : ''}>
                         {c.label}{sort.key === c.key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
@@ -247,7 +249,7 @@ export default function Leaderboard() {
                       {r.title && <span className="lb-title">{r.title}</span>}
                     </td>
                     <td className="num">{r.jobs}<span className="lb-split">{r.resJobs} res · {r.comJobs} com</span></td>
-                    <td className="num lb-rev">{fmtMoney(r.revenue)}</td>
+                    {hasRevenue && <td className="num lb-rev">{fmtMoney(r.revenue)}</td>}
                     <td className="num">
                       <span className={`lb-ajs ${ajsClass(r)}`}>{fmtMoney(r.resAjs)}</span>
                       <TrendBadge trend={trendOf(r)} />
@@ -262,7 +264,7 @@ export default function Leaderboard() {
                   </tr>
                   {open && (
                     <tr className="lb-detail-row">
-                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} routes={routes} points={pointsOf(r)} /></td>
+                      <td colSpan={cols.length}><Breakdown r={r} total={rows.length} routes={routes} points={pointsOf(r)} /></td>
                     </tr>
                   )}
                   </Fragment>

@@ -81,6 +81,7 @@ export async function sendPush({ subscription, payload, vapid, ttl = 3600, urgen
     headers: { ...headers, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl), Urgency: urgency },
     body,
     redirect: 'error', // never follow a redirect to somewhere else
+    signal: AbortSignal.timeout(10000), // one hung push service cannot stall the whole run
   })
   return { status: res.status }
 }

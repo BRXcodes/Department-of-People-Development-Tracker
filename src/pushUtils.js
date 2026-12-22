@@ -1,6 +1,9 @@
 import { supabase } from './supabase'
 import { urlBase64ToUint8Array, subscriptionId } from './pushLogic'
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY
+// The RPC itself is absent (push_subscriptions.sql v2 not run): PostgREST PGRST202 / Postgres 42883.
+const functionMissing = e => e?.code === 'PGRST202' || e?.code === '42883' || /could not find the function|function .* does not exist/i.test(e?.message || '')
+export const LEGACY_NOTE = 'Reminders are on, but the server setup is old (run supabase/push_subscriptions.sql again). Switching phones or people may fail until then.'
 const missing = e => /does not exist|could not find the table|schema cache|column/i.test(e?.message || '')
 export function isPushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -42,12 +45,19 @@ export async function registerPush(memberId, attId = null) {
     }
     const subJson = subscription.toJSON()
     const id = await subscriptionId(subJson.endpoint)
-    // No SELECT is allowed on this table, so "upsert" is not possible: delete this device's row, then insert it.
+    const regRow = { p_id: id, p_member_id: memberId || attId, p_att_id: attId, p_sub: subJson }
+    const viaFn = await supabase.rpc('push_register', regRow)
+    if (!viaFn.error) return { ok: true }
+    if (!functionMissing(viaFn.error)) {
+      console.error('Failed to save push subscription:', viaFn.error)
+      return { ok: false, reason: missing(viaFn.error) ? 'needs-setup' : 'save-failed' }
+    }
+    // push_subscriptions.sql (v2) is not run yet: use the old direct delete + insert, and tell the caller so it can show a note.
     const del = await supabase.from('push_subscriptions').delete().eq('id', id)
     if (del.error && missing(del.error)) return { ok: false, reason: 'needs-setup' }
     const row = { id, member_id: memberId || attId, att_id: attId, subscription: subJson }
     let { error } = await supabase.from('push_subscriptions').insert(row)
-    if (error && /att_id/i.test(error.message || '')) { // push_subscriptions.sql not run yet: the old shape still works
+    if (error && /att_id/i.test(error.message || '')) { // older table shape still works
       const { att_id, ...old } = row
       ;({ error } = await supabase.from('push_subscriptions').insert(old))
     }
@@ -55,7 +65,7 @@ export async function registerPush(memberId, attId = null) {
       console.error('Failed to save push subscription:', error)
       return { ok: false, reason: missing(error) ? 'needs-setup' : 'save-failed' }
     }
-    return { ok: true }
+    return { ok: true, note: LEGACY_NOTE }
   } catch (err) {
     console.error('Push registration error:', err)
     return { ok: false, reason: 'error' }
@@ -68,7 +78,8 @@ export async function unregisterPush() {
     const sub = await currentSubscription()
     if (sub) {
       const id = await subscriptionId(sub.endpoint)
-      const { error } = await supabase.from('push_subscriptions').delete().eq('id', id)
+      let { error } = await supabase.rpc('push_unregister', { p_id: id })
+      if (error && functionMissing(error)) ({ error } = await supabase.from('push_subscriptions').delete().eq('id', id))  // legacy path
       if (error) serverCleaned = false
       await sub.unsubscribe()
     }

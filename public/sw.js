@@ -4,6 +4,17 @@ const BUILD = '__BUILD_ID__' // stamped by vite.config.js at build time
 let PRECACHE = ['/']
 try { PRECACHE = JSON.parse('__PRECACHE_LIST__') } catch (e) { /* dev: shell only */ }
 const CACHE = 'shell-' + BUILD
+const SHELL_MAX_AGE = 24 * 3600 * 1000 // a saved shell older than this is not served just because the network is slow
+// Pure helpers (tested in tests/unit/sw.test.mjs).
+// Only real files are cached: a SPA fallback can answer a missing /assets/ file with index.html and status 200.
+function isCacheableAsset(pathname, contentType) {
+  const ct = String(contentType || '').toLowerCase()
+  if (!ct || ct.includes('text/html')) return false
+  if (pathname.startsWith('/assets/')) return /javascript|ecmascript|text\/css|font|woff|image\//.test(ct)
+  return pathname.startsWith('/fonts/') || pathname.startsWith('/icons/')
+}
+function isHtml(contentType) { return String(contentType || '').toLowerCase().includes('text/html') }
+function shellUsableOnSlow(cachedAt, now) { return Number.isFinite(cachedAt) && now - cachedAt >= 0 && now - cachedAt < SHELL_MAX_AGE }
 
 self.addEventListener('install', (event) => {
   // No skipWaiting here: the page asks for it (tap "Refresh") so nobody loses a half-filled form.
@@ -33,10 +44,19 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith(
       new Promise((resolve) => {
-        const timer = setTimeout(() => caches.match('/index.html').then((r) => r && resolve(r)), 3000)
-        fetch(req).then((res) => {
+        // Slow network: show the saved shell only while it is recent. Otherwise keep waiting for the network.
+        const timer = setTimeout(() => caches.match('/index.html').then((r) => {
+          if (r && shellUsableOnSlow(Number(r.headers.get('x-sw-cached-at')), Date.now())) resolve(r)
+        }), 3000)
+        fetch(req).then(async (res) => {
           clearTimeout(timer)
-          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('/index.html', copy)) }
+          if (res.ok && isHtml(res.headers.get('content-type'))) {
+            const copy = res.clone()
+            caches.open(CACHE).then(async (c) => {
+              const headers = new Headers(copy.headers); headers.set('x-sw-cached-at', String(Date.now()))
+              c.put('/index.html', new Response(await copy.blob(), { status: 200, headers }))
+            }).catch(() => {})
+          }
           resolve(res)
         }).catch(() => { clearTimeout(timer); caches.match('/index.html').then((r) => resolve(r || Response.error())) })
       })
@@ -48,7 +68,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/fonts/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }
+        if (res.ok && isCacheableAsset(url.pathname, res.headers.get('content-type'))) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}) }
         return res
       }))
     )

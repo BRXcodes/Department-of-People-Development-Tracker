@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { mondayOf } from './dayPlanLogic'
 import { rosterBoardLinks } from './pdData'
 import * as store from './dayOpsStore'
+import { activeRows } from './softDelete'
 
 const missing = store.isMissingTable
 
@@ -11,11 +12,11 @@ export async function loadDay(date) {
     supabase.from('slc_schedule').select('week_start, data, created_at').eq('week_start', mondayOf(date)).order('created_at', { ascending: false }).limit(1),
     supabase.from('scenario_schedule').select('*').eq('date', date),
     supabase.from('pd_roster').select('*'),
-    supabase.from('attendance_members').select('id, name'),
+    activeRows('attendance_members', f => { const q = supabase.from('attendance_members').select('id, name'); return f ? q.is('removed_at', null) : q }),
     supabase.from('day_plans').select('day, plan, version, updated_at').eq('day', date).limit(1),
     // Standing chips. Soft reads: a missing table just means no chips.
     store.softSelect(supabase, 'attendance_incidents', 'id, employee_id, type, points, date'),
-    store.softSelect(supabase, 'safety_members', 'id, name'),
+    activeRows('safety_members', f => { const q = supabase.from('safety_members').select('id, name'); return f ? q.is('removed_at', null) : q }).then(r => (r.error ? [] : r.data || [])),
     store.softSelect(supabase, 'safety_incidents', 'employee_id, type'),
   ])
   const firstError = [slc, sched, att].find(r => r.error)?.error || null

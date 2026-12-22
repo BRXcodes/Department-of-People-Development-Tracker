@@ -77,7 +77,7 @@ CREATE INDEX IF NOT EXISTS gauntlet_scores_day ON gauntlet_scores (day);
 
 -- Server-side stamp: flags are computed here and the client cannot set them (or created_at).
 CREATE OR REPLACE FUNCTION gauntlet_scores_check() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE ref INT; n INT;
 BEGIN
   NEW.flags := '{}';
@@ -85,14 +85,15 @@ BEGIN
   -- everyone's best_cost for a date must agree (same seed, same best plan): compare with the most common value so far
   SELECT best_cost INTO ref FROM gauntlet_scores WHERE day = NEW.day AND cardinality(flags) = 0
     GROUP BY best_cost ORDER BY count(*) DESC, best_cost LIMIT 1;
-  IF ref IS NOT NULL AND abs(ref - NEW.best_cost) > 0 THEN NEW.flags := NEW.flags || 'bestcost'; END IF;
+  IF ref IS NOT NULL AND abs(ref - NEW.best_cost) > 0 THEN NEW.flags := array_append(NEW.flags, 'bestcost'::text); END IF;
   -- stars must follow the total (3 / 10 / 25 percent of best)
-  IF NEW.stars <> CASE WHEN NEW.total_over <= 0.03 * NEW.best_cost THEN 3 WHEN NEW.total_over <= 0.10 * NEW.best_cost THEN 2
-       WHEN NEW.total_over <= 0.25 * NEW.best_cost THEN 1 ELSE 0 END THEN NEW.flags := NEW.flags || 'stars'; END IF;
+  -- (the CASE is in parentheses: plpgsql ends an IF condition at the first THEN, so a bare CASE there is a syntax error)
+  IF NEW.stars <> (CASE WHEN NEW.total_over <= 0.03 * NEW.best_cost THEN 3 WHEN NEW.total_over <= 0.10 * NEW.best_cost THEN 2
+       WHEN NEW.total_over <= 0.25 * NEW.best_cost THEN 1 ELSE 0 END) THEN NEW.flags := array_append(NEW.flags, 'stars'::text); END IF;
   -- implausibly good: our best plan is a strong heuristic, so beating it by a few percent is possible but beating it by 10 percent is not
-  IF NEW.total_over < -0.05 * NEW.best_cost THEN NEW.flags := NEW.flags || 'too_good'; END IF;
+  IF NEW.total_over < -0.05 * NEW.best_cost THEN NEW.flags := array_append(NEW.flags, 'too_good'::text); END IF;
   -- plan present but empty, or no plan at all on a day that claims a near-perfect score
-  IF NEW.plan IS NULL AND NEW.total_over <= 0.03 * NEW.best_cost THEN NEW.flags := NEW.flags || 'no_plan'; END IF;
+  IF NEW.plan IS NULL AND NEW.total_over <= 0.03 * NEW.best_cost THEN NEW.flags := array_append(NEW.flags, 'no_plan'::text); END IF;
   -- flood guard: more than 30 inserts in the last minute
   SELECT count(*) INTO n FROM gauntlet_scores WHERE created_at > NOW() - interval '1 minute';
   IF n > 30 THEN RAISE EXCEPTION 'slow down' USING ERRCODE = '54000'; END IF;

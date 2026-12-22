@@ -10,6 +10,7 @@ import { denverToday } from '../dates'
 import { ATT_TYPE_LIST, ATT_NO_SHOW, ATT_YELLOW, ATT_RED, CLIP_LIMIT } from '../dayOpsRules'
 import { attendanceRow, alreadyLogged, ERR_TEXT } from '../dayOpsStore'
 import { uid } from '../store'
+import { toastError } from '../toast'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 import './DayPlanner.css'
@@ -95,10 +96,17 @@ export default function DayPlanner({ teams, members }) {
     const onHide = () => { if (document.visibilityState === 'hidden') flush() }
     document.addEventListener('visibilitychange', onHide)
     window.addEventListener('pagehide', flush)
+    // Closing the tab with an unsaved or conflicting plan asks first.
+    const onUnload = e => { if (dirty.current || blocked.current) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', onUnload)
     return () => {
       document.removeEventListener('visibilitychange', onHide)
       window.removeEventListener('pagehide', flush)
-      flush()
+      window.removeEventListener('beforeunload', onUnload)
+      // Leaving the planner: save, and if that did not work say so (the screen is gone, so use a sticky toast).
+      flush().then(() => {
+        if (dirty.current || blocked.current) toastError("Day Planner changes did not save. Open the Day Planner and check the day before you leave it again.", { sticky: true })
+      })
     }
   }, [flush])
   function update(next) {
