@@ -7,6 +7,7 @@ import {
   startCurveball, scoreCurveball, insertionDeltas, moveJob, cheapestSlot,
 } from '../../src/gauntlet/index.js'
 import { rng } from '../../src/gauntlet/rng.js'
+import { SKILLS } from '../../src/gauntlet/coach.js'
 // A believable imperfect plan: the best plan with a few on-time jobs moved to random places.
 function perturb(scenario, best, seed, moves) {
   const r = rng(seed)
@@ -33,13 +34,14 @@ function applyItem(scenario, plan, it) {
   }
   return { routes: plan.routes.map((r, i) => ({ teamId: r.teamId, jobIds: ids[i] })) }
 }
+const coachedBest = (c, scenario) => c.bestCost
 const coached = []
 for (let s = 1; s <= 14; s++) {
   const { scenario, best } = s % 2 ? practice(`coachlogic${s}`) : daily(`2028-01-${String(s).padStart(2, '0')}`)
   for (const moves of [1, 2, 4, 8]) {
     const plan = perturb(scenario, best, s * 31 + moves, moves)
     const c = coach(scenario, plan, best)
-    if (c.over > 0) coached.push({ scenario, best, plan, c })
+    if (c.over > 0) { c.bestCost = best.cost; coached.push({ scenario, best, plan, c }) }
   }
 }
 // ---------------------------------------------------------------- 12. unambiguous names
@@ -76,31 +78,37 @@ test('12. no coach line says "Swap X with X", and items carry job ids', () => {
   }
 })
 // ---------------------------------------------------------------- 13. independent, exact, ordered fixes
-test('13. each shown fix, applied alone to the player\'s ORIGINAL plan, saves exactly what the line says', () => {
+test('13. fixes are given one at a time: each saves exactly what its line says on the plan after the earlier fixes', () => {
   let checked = 0
   for (const { scenario, plan, c } of coached) {
-    const base = evaluate(scenario, plan)
-    for (const it of c.items) {
-      const after = evaluate(scenario, applyItem(scenario, plan, it))
+    let cur = plan
+    c.items.forEach((it, k) => {
+      assert.equal(it.step, k + 1)
+      const base = evaluate(scenario, cur)
+      cur = applyItem(scenario, cur, it)
+      const after = evaluate(scenario, cur)
       assert.equal(Math.round(base.minutes - after.minutes), it.minutesSaved, it.text)
       assert.equal(Math.round(base.totals.late - after.totals.late), it.lateFixed, it.text)
       assert.equal(base.totals.dumps - after.totals.dumps, it.dumpsSaved, it.text)
       if (it.lateFixed === 0) assert.match(it.text, new RegExp(`saves ${it.minutesSaved} min|but saves ${it.minutesSaved} min net`))
       assert.ok(it.minutesSaved >= 3 || it.lateFixed > 0)
       checked++
-    }
+    })
+    // after every shown fix the plan is exactly `remaining` over the best plan
+    if (c.items.length) assert.equal(Math.max(0, Math.round(evaluate(scenario, cur).cost - coachedBest(c, scenario))), c.remaining)
   }
   assert.ok(checked >= 30, `checked ${checked}`)
 })
-test('13. fixes touch different jobs, never repeat, are listed by saving (largest first)', () => {
+test('13. fixes touch different jobs and never repeat; every tip has a skill tag', () => {
   for (const { c } of coached) {
     assert.ok(c.items.length <= 3)
     const jobs = c.items.flatMap(it => [it.jobId, it.jobId2].filter(Boolean))
     assert.equal(new Set(jobs).size, jobs.length)
     assert.equal(new Set(c.items.map(it => it.text)).size, c.items.length)
-    const saved = c.items.map(it => it.lateFixed * 30 + it.minutesSaved)
-    assert.deepEqual([...saved].sort((a, b) => b - a), saved)
     assert.ok(c.remaining >= 0 && c.remaining <= c.over)
+    assert.equal(c.tips.length, c.lines.length)
+    c.tips.forEach((t, i) => { assert.equal(t.text, c.lines[i]); if (t.skill !== null) assert.ok(SKILLS.includes(t.skill), t.skill) })
+    for (const it of c.items) assert.ok(SKILLS.includes(it.skill), it.skill)
   }
 })
 // ---------------------------------------------------------------- 14. curveball line from exact parts
@@ -133,28 +141,28 @@ test('14. curveball line: the listed parts add up to the stated number of minute
   }
   assert.ok(n >= 8, `lines checked ${n}`)
 })
-test('14. curveball wording: player-best, worse, and better than the reference', () => {
-  let better = 0
+test('14. curveball wording: re-plan reference, the simplest placement, and a worse plan', () => {
+  let replanned = 0
   for (const { good, bad, re } of cases) {
-    assert.equal(good.over, 0)
-    assert.match(good.line, /^Best move: Truck \d/)
+    // the reference is a full re-plan: the best single placement is never cheaper, and the gap is what the re-plan saves
+    assert.ok(good.over >= 0)
+    assert.equal(good.over, good.replanSaves)
     assert.doesNotMatch(good.line, /cheapest place left|underway/)
     assert.doesNotMatch(bad.line, /underway/)
-    assert.ok(re.over <= 0)
-    if (re.over < 0) {
-      better++
-      assert.match(re.line, /^You beat our best placement \(Truck \d, [^)]+\) by \d+ min/)
-      assert.doesNotMatch(re.line, /cheapest place left|Best move/)
-      assert.equal(re.bonusLine, null) // the player already re-ordered: nothing left to claim
-    }
+    if (good.over === 0) assert.match(good.line, /^Best move: Truck \d/)
+    else { replanned++; assert.match(good.line, /^\d+ min more than the best move \(Truck \d, [^)]+\)/) }
+    // playing the reference plan itself scores 0 and says so
+    assert.equal(re.over, 0)
+    assert.match(re.line, /^Best move: Truck \d/)
+    assert.equal(good.skill, 'curveball')
   }
-  assert.ok(better >= 1, `better-than-reference cases ${better}`)
+  assert.ok(replanned >= 1, `cases where a re-plan beat the simplest placement ${replanned}`)
 })
-test('14. bonusLine never claims savings the player already made', () => {
+test('14. bonusLine is only for a player who already found the re-plan, and never overclaims', () => {
   for (const { sc2, plan, frozen, good, re } of cases) {
-    assert.equal(re.bonusLine, null)
-    if (good.replanSaves >= 5) assert.match(good.bonusLine, new RegExp(`could have saved ${good.replanSaves} more min`))
-    else assert.equal(good.bonusLine, null)
+    assert.equal(good.bonusLine, null) // over > 0 whenever the re-plan saves something
+    if (re.replanSaves >= 5) assert.match(re.bonusLine, new RegExp(`saved ${re.replanSaves} min over the simplest placement`))
+    else assert.equal(re.bonusLine, null)
     assert.ok(sc2 && plan && frozen)
   }
 })

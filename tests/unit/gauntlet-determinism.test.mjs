@@ -23,9 +23,9 @@ function withSort(sortImpl, fn) {
   }
   try { return fn() } finally { Array.prototype.sort = native }
 }
-test('SCENARIO_VERSION is 3 so cached days from the old engine are ignored', () => {
-  assert.equal(SCENARIO_VERSION, 3)
-  assert.equal(daily('2026-12-01').scenario.v, 3)
+test('SCENARIO_VERSION is 4 so cached days from the old engine are ignored', () => {
+  assert.equal(SCENARIO_VERSION, 4)
+  assert.equal(daily('2026-12-01').scenario.v, 4)
 })
 test('the Daily (scenario, best plan, best cost, curveball) does not depend on the sort algorithm', () => {
   const dates = ['2026-12-01', '2026-12-03', '2026-12-12', '2026-12-15', '2027-01-09', '2027-02-02']

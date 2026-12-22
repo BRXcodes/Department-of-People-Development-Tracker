@@ -8,7 +8,7 @@ Times are minutes since midnight, sizes are eighths of a truck, costs are whole 
 import { daily, practice, lesson, evaluate, insertionDeltas, moveJob, unassign, issues, canLockIn,
   scorePlan, coach, startCurveball, scoreCurveball, scoreDaily, mountainDate } from './index.js'
 
-const { scenario, best } = daily(mountainDate())  // also practice(seed), lesson(1..4, seed)
+const { scenario, best } = daily(mountainDate())  // also practice(seed), lesson(1..8, seed)
 // best = { plan, result, cost, kind: 'optimal' | 'best-found' }  (about 200 ms for a Daily; run it after first paint)
 
 let plan = { routes: [{ teamId: 'T1', jobIds: [] }, { teamId: 'T2', jobIds: [] }] }  // dumps are added by the engine

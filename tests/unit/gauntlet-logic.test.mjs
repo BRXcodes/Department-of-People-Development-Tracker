@@ -71,7 +71,7 @@ function allFlagSets(ctx, seq) {
     const f = Array.from({ length: n }, (_, i) => !!((m >> i) & 1))
     let load = 0, ok = true
     for (let i = 0; i < n && ok; i++) {
-      if (ctx.jo[seq[i]] > 0) { if (load > 0) ok = false; load = ctx.jo[seq[i]] } else load += ctx.js[seq[i]]
+      if (ctx.jo[seq[i]] > 0) { if (load > 0) ok = false; load = ctx.jr[seq[i]] } else load += ctx.js[seq[i]]
       if (load > ctx.cap + 1e-6) ok = false
       if (f[i]) load = 0
     }
@@ -187,7 +187,8 @@ test('7. day windows come from the booking mix (8-10 most common), not from a pl
   }
   assert.ok(count.every(c => c > 0))
   assert.ok(count[0] > count[1] && count[0] > count[2] && count[0] > count[3], count.join(','))
-  count.forEach((c, k) => assert.ok(Math.abs(c / n - DAY_WINDOW_MIX[k]) < 0.1, `window ${k}: ${c / n}`))
+  count.forEach((c, k) => assert.ok(Math.abs(c / n - DAY_WINDOW_MIX[k]) < 0.13, // dispatch caps each window (WINDOW_ROOM), so the early share is a little below the raw mix
+     `window ${k}: ${c / n}`))
   // windows keep their promise through regeneration: some plan is on time, and a window-blind plan is not cheaper by much
   const { scenario, best } = daily('2027-09-03')
   assert.equal(best.result.totals.late, 0)
@@ -281,29 +282,30 @@ test('10. scoreDaily: the curveball never subtracts from planning mistakes', () 
   assert.equal(scoreDaily(0, 0, 500).headline, 'Matched the best day!')
 })
 // ---------------------------------------------------------------- 11. weekly board
-test('11. weekly score: missing days count 60, so playing another day below 60 never hurts', () => {
-  assert.equal(WEEK_PAD, 60)
-  assert.deepEqual(weeklyScore([0]), { score: 40, days: 1 })
-  assert.deepEqual(weeklyScore([0, 40]), { score: 33.3, days: 2 })
+test('11. weekly score: mean of the best 3 percents, no penalty for missing days, so playing more never hurts', () => {
+  assert.equal(WEEK_PAD, 0) // compatibility export: missing days are free now
+  assert.deepEqual(weeklyScore([4]), { score: 4, days: 1, qualified: false, counted: 1 })
+  assert.deepEqual(weeklyScore([0, 10]), { score: 5, days: 2, qualified: true, counted: 2 })
   let seed = 7
   const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296 }
   for (let t = 0; t < 300; t++) {
-    const totals = Array.from({ length: Math.floor(rnd() * 5) }, () => Math.round(rnd() * 200 - 20))
-    const x = Math.round(rnd() * (WEEK_PAD + 20) - 20)
-    if (!totals.length) continue
-    if (x <= WEEK_PAD) assert.ok(weeklyScore([...totals, x]).score <= weeklyScore(totals).score, `${totals} + ${x}`)
+    const pcts = Array.from({ length: 1 + Math.floor(rnd() * 5) }, () => Math.round(rnd() * 250) / 10)
+    const x = Math.round(rnd() * 250) / 10
+    // an extra Daily can only lower (or keep) the score: the best 3 can only get better
+    if (pcts.length >= 2) assert.ok(weeklyScore([...pcts, x]).score <= weeklyScore(pcts).score + 1e-9, `${pcts} + ${x}`)
   }
 })
-test('11. the weekly board: one lucky day does not beat steady play; ties break by days then name, same on every device', () => {
+test('11. the weekly board: steady play beats one lucky day; one Daily is not qualified; no rank numbers', () => {
   const rows = [
-    { player: 'Cy', total_over: -5 },
-    ...[10, 12, 30, 20].map(t => ({ player: 'Bob', total_over: t })),
-    { player: 'émile', total_over: 20 }, { player: 'Zed', total_over: 20 }, { player: 'adam', total_over: 20 },
+    { player: 'Cy', day: '2026-12-16', pct_over: 0 },
+    ...[10, 12, 30, 20].map((t, i) => ({ player: 'Bob', day: `2026-12-1${6 + i}`, pct_over: t })),
+    { player: 'émile', day: '2026-12-16', pct_over: 5 }, { player: 'Zed', day: '2026-12-16', pct_over: 5 }, { player: 'adam', day: '2026-12-16', pct_over: 5 },
   ]
   const b = buildBoard(rows, 'Cy')
-  assert.equal(b.rows[0].player, 'Bob') // (10 + 12 + 20) / 3 = 14 beats Cy's (-5 + 60 + 60) / 3 = 38.3
-  assert.equal(b.me.rank, 2)
-  assert.deepEqual(b.rows.slice(2).map(r => r.player), ['adam', 'Zed', 'émile']) // equal score and days: by name, code-point order
+  assert.equal(b.rows[0].player, 'Bob')     // qualified: (10 + 12 + 20) / 3 = 14
+  assert.ok(b.rows.slice(1).every(r => !r.qualified))
+  assert.deepEqual(b.rows.slice(1).map(r => r.player), ['adam', 'Cy', 'émile', 'Zed'] .sort((x, y) => (x.toLowerCase() < y.toLowerCase() ? -1 : 1)))
+  assert.ok(b.me && !('rank' in b.me))
 })
 // ---------------------------------------------------------------- 17. data notes
 test('17. suspect GPS entries are tracked (report to the owner, do not edit)', () => {

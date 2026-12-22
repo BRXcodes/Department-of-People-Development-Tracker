@@ -1,6 +1,5 @@
 // Curveball: part-way through the day a new job arrives. Everything already driven is frozen.
-import { compile, evalRoute, autoDumps, evaluate, planToIdx } from './engine.js'
-import { driveMinutes as d } from './data.js'
+import { compile, evalRoute, autoDumps, evaluate, planToIdx, legMinutes } from './engine.js'
 import { insertionDeltas, moveJob, cheapestSlot, findJob } from './plan.js'
 import { solveScenario } from './solve.js'
 
@@ -39,7 +38,7 @@ export function freezePlan(scenario, plan, at) {
     frozen.dumpsAfter[id] = autoDumps(ctx, seq)
     // Done with every stop and already back at the shop (from the last dump, or straight from the last job)?
     const lastStop = det.stops[det.stops.length - 1]
-    frozen.atShop[id] = L > 0 && L === seq.length && !!lastStop && lastStop.depart + d(lastStop.city, ctx.sc.shop.city) <= at
+    frozen.atShop[id] = L > 0 && L === seq.length && !!lastStop && lastStop.depart + legMinutes(ctx.sc, lastStop.city, ctx.sc.shop.city) <= at
   })
   return frozen
 }
@@ -74,10 +73,10 @@ const where = s => (s.prevCity && s.nextCity ? `between ${s.prevCity} and ${s.ne
     : s.nextCity ? `before ${s.nextCity}` : 'as a new trip from the shop')
 /**
  * Score the curveball stage. `planBefore` is the locked-in plan (new job unassigned), `planAfter` the player's edit.
- * The reference is the cheapest single placement of the new job from the player's own frozen state (exact: every
- * slot is tried). Re-ordering the free stops is allowed and can beat it (over < 0); scoreDaily never refunds that
- * against planning mistakes. What a full re-sequence of the free stops could still have saved is reported separately
- * as replanSaves/bonusLine.
+ * The reference is the best plan found from the player's own frozen state: every stop already driven stays where it is, and
+ * everything else (the new job and the stops not yet driven) may be re-planned across all trucks. It starts from the best
+ * single placement of the new job and from the player's own plan, so it is never worse than either (`over` is 0 or more).
+ * `bestInsertion` is still the best single placement, and `replanSaves` is what the full re-plan saves on top of it.
  * Throws if the locked stops were changed or the new job is not placed.
  */
 export function scoreCurveball(sc2, planBefore, planAfter, frozen, opts = {}) {
@@ -94,21 +93,29 @@ export function scoreCurveball(sc2, planBefore, planAfter, frozen, opts = {}) {
   const slots = insertionDeltas(sc2, planBefore, cbJob.id, { frozen })
   const slot = cheapestSlot(slots)
   const init = moveJob(planBefore, cbJob.id, slot.teamId, slot.index, { frozen })
-  const best = { plan: init, result: evaluate(sc2, init, { frozen }) }
-  best.cost = best.result.cost
+  const insertion = { plan: init, result: evaluate(sc2, init, { frozen }) }
+  insertion.cost = insertion.result.cost
+  // the reference: re-plan everything not yet driven, from the best single placement and from the player's own plan
+  let best = insertion
+  if (opts.replan !== false) {
+    const iters = opts.iters ?? 8
+    for (const start of [init, planAfter]) {
+      const r = solveScenario(sc2, { init: start, frozen, iters, seed: 7 })
+      if (r.cost < best.cost - 1e-9) best = { plan: r.plan, result: r.result, cost: r.cost }
+    }
+    if (player.cost < best.cost - 1e-9) best = { plan: planAfter, result: player, cost: player.cost }
+  }
   const over = Math.round(player.cost - best.cost)
-  // bonus: what re-sequencing the stops that are not locked could still have saved, measured from the better of the two plans
-  const replan = opts.replan === false ? null : solveScenario(sc2, { init, frozen, iters: opts.iters ?? 10, seed: 7 })
-  const replanSaves = replan ? Math.max(0, Math.round(Math.min(best.cost, player.cost) - replan.cost)) : 0
+  const replanSaves = Math.max(0, Math.round(insertion.cost - best.cost))
   const lockedStops = Object.values(frozen.locked).reduce((a, b) => a + b, 0)
   const bp = placement(sc2, best.plan, cbJob.id, frozen), pp = placement(sc2, planAfter, cbJob.id, frozen)
   return {
-    over, kind: 'optimal', replanSaves, replanPlan: replan?.plan ?? null,
+    over, kind: 'best-found', skill: 'curveball', replanSaves, replanPlan: best.plan,
     playerCost: player.cost, bestCost: best.cost, playerResult: player, bestResult: best.result, bestPlan: best.plan,
-    bestInsertion: { teamId: slot.teamId, index: slot.index, delta: slot.delta },
+    bestInsertion: { teamId: slot.teamId, index: slot.index, delta: slot.delta, cost: insertion.cost },
     playerSlot: pp, bestSlot: bp, lockedStops,
     line: curveballLine({ over, player, best: best.result, pp, bp }),
-    bonusLine: replanSaves >= 5 ? `Re-ordering the stops that were not yet driven could have saved ${replanSaves} more min.` : null,
+    bonusLine: replanSaves >= 5 && over <= 0 ? `Re-planning the stops that were not yet driven saved ${replanSaves} min over the simplest placement.` : null,
   }
 }
 /** The exact parts of `over` (player minus best placement), in minutes: they add up to `over`. */
@@ -125,8 +132,8 @@ export function curveballParts(player, best) {
 const signed = n => (n > 0 ? '+' : n < 0 ? '-' : '') + Math.abs(n)
 function curveballLine({ over, player, best, pp, bp }) {
   const locked = 'Stops already driven are locked.'
-  if (over === 0) return `Best move: ${pp.teamName}, ${where(pp)}. No other single spot for the new job is cheaper. ${locked}`
-  if (over < 0) return `You beat our best placement (${bp.teamName}, ${where(bp)}) by ${-over} min by also re-ordering stops that were not yet driven. ${locked}`
+  if (over === 0) return `Best move: ${pp.teamName}, ${where(pp)}. We found no cheaper way to fit it in. ${locked}`
+  if (over < 0) return `You beat our best move by ${-over} min. ${locked}`
   const late = player.teams.flatMap(t => t.stops).find(s => s.kind === 'job' && s.late > 0)
   if (player.totals.late > best.totals.late && late) {
     return `${over} min more than the best move (${bp.teamName}, ${where(bp)}): it reaches ${late.city} ${late.late} min after the window closes. ${locked}`

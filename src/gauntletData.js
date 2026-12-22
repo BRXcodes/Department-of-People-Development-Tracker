@@ -1,8 +1,10 @@
 import { supabase } from './supabase'
 import { mountainDate, weekStart } from './gauntlet/index.js'
-import { normName } from './gauntlet/hubLogic.js'
+import { normName, buildScoreRow, classifySaveError } from './gauntlet/hubLogic.js'
 
-const missing = error => /relation .* does not exist|could not find the table|schema cache/i.test(error?.message || '')
+const missing = error => classifySaveError(error) === 'missing'
+// Reads go through a view that hides created_at and flagged rows (see supabase/gauntlet_tables.sql); writes go to the table.
+const READ = 'gauntlet_scores_public'
 
 /** Operator names for the "Who's playing?" chips. Returns { names, error }. */
 export async function loadRoster() {
@@ -18,42 +20,49 @@ export async function loadRoster() {
 }
 
 /**
- * Save one Daily result. Returns { status }: 'saved', 'duplicate' (already saved: counts as success),
- * 'missing' (table not created yet) or 'error'.
+ * Save one Daily result (fields in buildScoreRow). Returns { status, error? }:
+ * 'saved', 'duplicate' (already saved: counts as success), 'missing' (table not created: 404), 'rejected' (the database refused it: do not retry)
+ * or 'error' (network or server trouble: keep it on the device and retry later). Never throws.
  */
 export async function saveDailyScore(player, s) {
-  const row = {
-    player: normName(player), mode: 'daily', day: s.day,
-    plan_over: Math.round(s.planOver), curve_over: Math.round(s.curveOver), total_over: Math.round(s.totalOver),
-    stars: s.stars, plan_cost: Math.round(s.planCost), best_cost: Math.round(s.bestCost),
+  try {
+    const { error, status } = await supabase.from('gauntlet_scores').insert(buildScoreRow(player, s))
+    const kind = classifySaveError(error ? { ...error, status: error.status ?? status } : null)
+    return kind === 'saved' || kind === 'duplicate' ? { status: kind } : { status: kind, error }
+  } catch (error) {
+    return { status: 'error', error }
   }
-  const { error } = await supabase.from('gauntlet_scores').insert(row)
-  if (!error) return { status: 'saved' }
-  if (error.code === '23505' || /duplicate key|unique/i.test(error.message || '')) return { status: 'duplicate' }
-  if (missing(error)) return { status: 'missing' }
-  return { status: 'error', error }
 }
-
+const COLS = 'player, day, total_over, plan_over, curve_over, pct_over, stars, best_cost'
 /** Daily rows for the week containing `today` (week starts Tuesday 00:00 Mountain). Returns { rows, error, missingTable }. */
 export async function loadWeekScores(today = mountainDate()) {
-  const { data, error } = await supabase
-    .from('gauntlet_scores')
-    .select('player, day, total_over, plan_over, curve_over, stars')
-    .eq('mode', 'daily')
-    .gte('day', weekStart(today))
-    .lte('day', today)
-    .limit(2000)
-  if (error) return { rows: [], error, missingTable: missing(error) }
-  return { rows: data || [], error: null, missingTable: false }
+  return loadRows(q => q.gte('day', weekStart(today)).lte('day', today))
 }
-
+/** Daily rows of the last `days` days (enough for the week board and every player's last 10 Dailies). Returns { rows, error, missingTable }. */
+export async function loadRecentScores(today = mountainDate(), days = 70) {
+  const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - days)
+  return loadRows(q => q.gte('day', d.toISOString().slice(0, 10)).lte('day', today))
+}
+async function loadRows(filter) {
+  try {
+    const { data, error } = await filter(supabase.from(READ).select(COLS).eq('mode', 'daily')).order('day', { ascending: false }).limit(3000)
+    if (error) return { rows: [], error, missingTable: missing(error) }
+    return { rows: data || [], error: null, missingTable: false }
+  } catch (error) {
+    return { rows: [], error, missingTable: false }
+  }
+}
 /** A player's most recent Daily results. Returns { rows, error }. */
 export async function loadMyResults(player, limit = 7) {
-  const { data, error } = await supabase
-    .from('gauntlet_scores')
-    .select('day, total_over, plan_over, curve_over, stars')
-    .eq('mode', 'daily').eq('player', normName(player))
-    .order('day', { ascending: false }).limit(limit)
-  if (error) return { rows: [], error }
-  return { rows: data || [], error: null }
+  try {
+    const { data, error } = await supabase
+      .from(READ)
+      .select('day, total_over, plan_over, curve_over, pct_over, stars, best_cost')
+      .eq('mode', 'daily').eq('player', normName(player))
+      .order('day', { ascending: false }).limit(limit)
+    if (error) return { rows: [], error }
+    return { rows: data || [], error: null }
+  } catch (error) {
+    return { rows: [], error }
+  }
 }

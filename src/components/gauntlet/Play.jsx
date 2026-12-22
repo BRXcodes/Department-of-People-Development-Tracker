@@ -56,6 +56,7 @@ const Coach = ({ lines }) => lines?.length ? (
 
 export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLocked }) {
   const isDay = scenario.kind !== 'lesson'
+  const hasCurve = isDay || !!scenario.curveball   // lesson 7 trains the curveball too
   // A scored Daily reveals nothing (no best plan, no coaching) until the very end, so it can't be scouted.
   const scoredDaily = scenario.kind === 'daily' && mode === 'daily'
   const [run, setRun] = useState(0)
@@ -79,7 +80,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
       setCb(startCurveball(scenario, plan))
       setStage('curve')
     } else setStage('planRes')
-    if (!isDay) fire({ planOver: score.over, stars: score.stars, planCost: result.cost })
+    if (!hasCurve) fire({ planOver: score.over, stars: score.stars, planCost: result.cost })
   }
   const startCurve = () => { setCb(startCurveball(scenario, round.plan)); setStage('curve') }
   const lockCurve = plan => {
@@ -87,7 +88,14 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
     const daily = scoreDaily(round.score.over, c.over, best.cost)
     setCurve({ plan, c, daily })
     setStage('final')
-    fire({ planOver: round.score.over, curveOver: daily.curveOver, totalOver: daily.totalOver, stars: daily.stars, planCost: round.result.cost })
+    const t = round.result.totals || {}
+    const skills = (round.coach?.items || []).map(i => i.skill).filter(Boolean)
+    // plan.p = planning routes, plan.c = routes after the curveball (jobIds per truck): audit evidence saved with the score
+    const routes = pl => (pl?.routes || []).map(r => r.jobIds)
+    fire({
+      planOver: isDay ? round.score.over : daily.totalOver, curveOver: daily.curveOver, totalOver: daily.totalOver, stars: daily.stars, planCost: round.result.cost,
+      overtime: t.overtime || 0, dumps: t.dumps || 0, skills, plan: { p: routes(round.plan), c: routes(plan) },
+    })
   }
   function fire(part) {
     // Lessons report every completed run (so a replay can earn the stars that unlock the next lesson); days report once.
@@ -96,7 +104,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
     const summary = {
       mode, kind: scenario.kind, seed: scenario.seed, bestCost: best.cost, ...part,
       ...(scenario.kind === 'daily' ? { day: String(scenario.seed).replace(/^daily-/, '') } : {}),
-      ...(!isDay ? { lessonN: scenario.lesson?.n } : {}),
+      ...(!isDay ? { lessonN: scenario.lesson?.n, pass: scenario.lesson?.pass } : {}),
     }
     onFinish?.(summary)
   }
@@ -124,6 +132,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
               <p>{mode === 'practice' || run > 0 ? 'This run is practice and isn\'t scored. Play as many as you like.' : 'This is your scored run for today. Once you lock in, it counts, even if you leave.'}</p>
             </>
           )}
+          {scenario.condition && <p className="gx-note gx-note--tip"><b>{scenario.condition.label}: </b>{scenario.condition.note}</p>}
           <div className="gx-facts">
             <span>{scenario.teams.length} truck{scenario.teams.length > 1 ? 's' : ''}</span><span>{jobsN} jobs</span>
             <span>Start {timeLabel(scenario.startMin)}</span><span>Done by {timeLabel(scenario.shiftEnd)}</span>
@@ -156,12 +165,12 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
             <div className="gx-compare">
               <span>You <b>{result.cost} min</b></span><span>{score.referenceLabel} <b>{best.cost} min</b></span><span>Efficiency <b>{score.efficiency}%</b></span>
             </div>
-            {!isDay && <p className="gx-empty">{score.stars >= 2 ? 'Two stars or more unlocks the next lesson.' : 'Two stars unlocks the next lesson. Try again.'}</p>}
+            {!isDay && !hasCurve && <p className="gx-empty">Pass this lesson twice, on two different days, to unlock the next.</p>}
           </div>
           <Coach lines={co.lines} />
           <MapPair scenario={scenario} left={result} right={best.result} leftLabel="Your plan" rightLabel={score.referenceLabel} />
           <div className="gx-actions">
-            {isDay
+            {hasCurve
               ? <button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={startCurve}>Next: the curveball</button>
               : <>
                 <button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={restart}>Play again</button>
