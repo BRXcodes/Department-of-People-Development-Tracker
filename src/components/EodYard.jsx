@@ -20,7 +20,7 @@ const FILTERS = [
   { key: 'ortiz', label: 'Ortiz' },
   { key: 'metal', label: 'Nelson' },
   { key: 'transfer', label: 'Transfer' },
-  { key: 'none', label: 'Not in yet' },
+  { key: 'none', label: 'No EOD' },
 ]
 const SLOT_LABEL = Object.fromEntries(PHOTO_SLOTS.map(s => [s.key, s.label]))
 // Color follows the truck's current status (last EOD or manager update), however old.

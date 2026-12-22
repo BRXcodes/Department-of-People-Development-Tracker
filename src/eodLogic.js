@@ -168,12 +168,12 @@ export function ageLabel(iso, now = Date.now()) {
   return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`
 }
 // Which rows a filter chip keeps. Status filters look at the truck's current status, however old;
-// 'none' means no End of Day in the last ~20 hours.
+// 'none' means no End of Day or update on record at all (an older End of Day still counts as one).
 export function matchesFilter(filter, st, fresh, down) {
   if (filter === 'all') return true
   if (filter === 'down') return !!down
   if (down) return false // can't-drive trucks only show under All and Can't drive
-  if (filter === 'none') return !fresh
+  if (filter === 'none') return !st
   if (!st) return false
   if (filter === 'mt') return st.load === 'mt'
   if (filter === 'partial') return st.load === 'partial'
