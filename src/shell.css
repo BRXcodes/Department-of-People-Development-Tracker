@@ -215,3 +215,10 @@ html, body { overflow-x: hidden; }
 :focus-visible { outline: 2px solid var(--blue-accent); outline-offset: 2px; }
 
 .sb-search { min-height: 44px; }
+
+/* Tap targets on phones (QA3) */
+@media (max-width: 700px) {
+  .dp-zone-select, .shop-status-select, .slc-search, .slc-filter-select { min-height: 44px; }
+  .slc-day-filter-btn { min-width: 44px; min-height: 44px; }
+  .fl-link, .pd-days-edit { min-height: 44px; }
+}
