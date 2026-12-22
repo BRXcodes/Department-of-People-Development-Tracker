@@ -17,7 +17,27 @@ export const CONFIG = Object.freeze({
 
 const EPS = 1e-6
 const NO_LIMIT = 1e9
-const d = (a, b) => MATRIX[a * CITY_COUNT + b]
+/** Drive-time matrix for a scenario: the base table, or the table with a day condition applied (canyon storm). */
+const matrixCache = new Map()
+export function matrixFor(condition) {
+  if (!condition || !(condition.mult > 1)) return MATRIX
+  const key = `${condition.mult}|${(condition.cities || []).join(',')}`
+  let m = matrixCache.get(key)
+  if (m) return m
+  m = new Int16Array(MATRIX)
+  const hit = new Set((condition.cities || []).map(cityIndex))
+  for (let a = 0; a < CITY_COUNT; a++) for (let b = 0; b < CITY_COUNT; b++) {
+    if (a !== b && (hit.has(a) || hit.has(b))) m[a * CITY_COUNT + b] = Math.round(MATRIX[a * CITY_COUNT + b] * condition.mult)
+  }
+  matrixCache.set(key, m)
+  return m
+}
+/** Drive minutes between two city names under the scenario's day condition. */
+export function legMinutes(scenario, a, b) {
+  return matrixFor(scenario.condition)[cityIndex(a) * CITY_COUNT + cityIndex(b)]
+}
+/** Mid-job dump trips a job needs: a job of 9.5/8 needs 1, a job over 16/8 needs 2. A job that fits a truck needs none. */
+export const midTrips = (size, cap = CONFIG.CAP) => (size > cap ? Math.ceil(size / cap - 1e-9) - 1 : 0)
 
 export function serviceMinutes(size, type) {
   return Math.round(CONFIG.SVC_BASE + CONFIG.SVC_PER_EIGHTH * size + (type === 'commercial' ? CONFIG.SVC_COMMERCIAL : 0))
@@ -41,6 +61,12 @@ export function compile(scenario) {
     jc: jobs.map(j => cityIndex(j.city)),
     js: jobs.map(j => Math.min(j.size, scenario.cap ?? CONFIG.CAP)),
     jo: jobs.map(j => Math.max(0, j.size - (scenario.cap ?? CONFIG.CAP))), // part of a job that does not fit one truck (TP)
+    jt: jobs.map(j => midTrips(j.size, scenario.cap ?? CONFIG.CAP)), // mid-job dump trips (TP: 1, a job over two loads: 2)
+    jr: jobs.map(j => { const cap = scenario.cap ?? CONFIG.CAP; return j.size > cap ? j.size - cap * midTrips(j.size, cap) : 0 }), // what is left on the truck after the last mid-job dump
+    jsz: jobs.map(j => j.size),
+    keyBase: jobs.length + 1,
+    keyLen: Math.max(0, Math.floor(52 * Math.LN2 / Math.log(jobs.length + 1))),
+    M: matrixFor(scenario.condition),
     jsv: jobs.map(j => j.svc ?? serviceMinutes(j.size, j.type)),
     ja: jobs.map(j => (j.window ? j.window[0] : 0)),
     jb: jobs.map(j => (j.window ? j.window[1] : NO_LIMIT)),
@@ -65,6 +91,7 @@ export function compile(scenario) {
 //   atShop: the truck has already finished its last dump and is driving home (or is home).
 // ---------------------------------------------------------------------------
 function dumpDetour(ctx, c, nx) {
+  const d = (a, b) => ctx.M[a * CITY_COUNT + b]
   const ds = ctx.ds
   if (ds.length === 1) return [0, d(c, ds[0]) + d(ds[0], nx) - d(c, nx)]
   let bs = 0, bv = Infinity
@@ -76,6 +103,7 @@ function dumpDetour(ctx, c, nx) {
   return [bs, bv]
 }
 function nearestDump(ctx, c) {
+  const d = (a, b) => ctx.M[a * CITY_COUNT + b]
   let bs = 0, bv = Infinity
   for (let k = 0; k < ctx.ds.length; k++) { const v = d(c, ctx.ds[k]); if (v < bv) { bv = v; bs = k } }
   return bs
@@ -115,6 +143,7 @@ function putLabel(node, cost, time, pos, prev) {
  *  consolidation handle that), so the last stop only dumps when it is cheaper. */
 const HOME_LOADED = -2 // marks a final label that drove home without dumping
 export function autoDumps(ctx, seq, fix = null) {
+  const d = (a, b) => ctx.M[a * CITY_COUNT + b]
   const n = seq.length
   const flags = new Array(n).fill(false)
   if (!n) return flags
@@ -146,8 +175,9 @@ export function autoDumps(ctx, seq, fix = null) {
         if (ctx.jo[job] > 0) {
           if (q > j) break // a job bigger than a truck needs an empty truck: dump before it
           const dl = d(c, ctx.ds[nearestDump(ctx, c)])
-          cost += 2 * dl + CONFIG.DUMP_SERVICE; time += 2 * dl + CONFIG.DUMP_SERVICE
-          load = ctx.jo[job]
+          const trips = ctx.jt[job]
+          cost += trips * (2 * dl + CONFIG.DUMP_SERVICE); time += trips * (2 * dl + CONFIG.DUMP_SERVICE)
+          load = ctx.jr[job]
         } else {
           load += ctx.js[job]
           if (load > ctx.cap + EPS) break
@@ -199,7 +229,9 @@ export function evalRoute(ctx, seq, fix = null, detail = false) {
   if (!detail && !fix) { // the solver asks about the same routes again and again: remember the answers
     let memo = ctx.memo
     if (!memo) memo = ctx.memo = new Map()
-    const key = seq.join(',')
+    // a number key is much cheaper than seq.join(',') (this is the solver's hottest line); long routes fall back to a string
+    let key
+    if (n <= ctx.keyLen) { key = 0; for (let i = 0; i < n; i++) key = key * ctx.keyBase + seq[i] + 1 } else key = seq.join(',')
     let v = memo.get(key)
     if (v === undefined) {
       v = evalWithFlags(ctx, seq, autoDumps(ctx, seq, null), null, false)
@@ -212,6 +244,7 @@ export function evalRoute(ctx, seq, fix = null, detail = false) {
 }
 /** Evaluate a route with an explicit dump decision per stop (used by evalRoute, and by tests that try every choice). */
 export function evalWithFlags(ctx, seq, flags, fix = null, detail = false) {
+  const d = (a, b) => ctx.M[a * CITY_COUNT + b]
   const n = seq.length
   let time = ctx.start, pos = ctx.shop, drive = 0, late = 0, wait = 0, load = 0, dumps = 0
   const Lk = fix ? (fix.L ?? -1) : -1, at = fix ? (fix.at ?? 0) : 0
@@ -229,17 +262,19 @@ export function evalWithFlags(ctx, seq, flags, fix = null, detail = false) {
     late += lt; wait += w
     const startWork = time
     time += ctx.jsv[j]; pos = c
-    let mid = null
-    if (ctx.jo[j] > 0) { // bigger than a truck: fill it, round trip to the dump, finish with the rest
-      const k = nearestDump(ctx, c), dl = d(c, ctx.ds[k])
-      const part = Math.round(ctx.jsv[j] * ctx.js[j] / (ctx.js[j] + ctx.jo[j]))
-      drive += 2 * dl; time += 2 * dl + CONFIG.DUMP_SERVICE; dumps++
-      load = ctx.jo[j]
-      if (stops) mid = { kind: 'dump', siteId: ctx.sc.dumpSites[k].id, name: ctx.sc.dumpSites[k].name, city: ctx.sc.dumpSites[k].city, driveMin: 2 * dl, arrive: startWork + part + dl, depart: startWork + part + dl + CONFIG.DUMP_SERVICE, load: ctx.cap, midJob: true, jobId: ctx.jobIds[j] }
+    const mid = []
+    if (ctx.jo[j] > 0) { // bigger than a truck: fill it, round trip to the dump, repeat, finish with the rest
+      const k = nearestDump(ctx, c), dl = d(c, ctx.ds[k]), trips = ctx.jt[j]
+      for (let m = 1; m <= trips; m++) {
+        const part = Math.round(ctx.jsv[j] * m * ctx.cap / ctx.jsz[j])
+        if (stops) mid.push({ kind: 'dump', siteId: ctx.sc.dumpSites[k].id, name: ctx.sc.dumpSites[k].name, city: ctx.sc.dumpSites[k].city, driveMin: 2 * dl, arrive: startWork + part + (m - 1) * (2 * dl + CONFIG.DUMP_SERVICE) + dl, depart: startWork + part + (m - 1) * (2 * dl + CONFIG.DUMP_SERVICE) + dl + CONFIG.DUMP_SERVICE, load: ctx.cap, midJob: true, jobId: ctx.jobIds[j] })
+      }
+      drive += 2 * dl * trips; time += trips * (2 * dl + CONFIG.DUMP_SERVICE); dumps += trips
+      load = ctx.jr[j]
     } else load += ctx.js[j]
     if (stops) {
       stops.push({ kind: 'job', jobId: ctx.jobIds[j], city: ctx.sc.jobs[j].city, driveMin: leg, arrive, wait: w, late: lt, start: startWork, depart: time, load: Math.round(load * 100) / 100 })
-      if (mid) stops.push(mid)
+      for (const m of mid) stops.push(m)
     }
     if (flags[i]) {
       const nx = i + 1 < n ? ctx.jc[seq[i + 1]] : ctx.shop

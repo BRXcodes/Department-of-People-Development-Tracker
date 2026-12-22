@@ -88,9 +88,10 @@ test('curveball scoring: best insertion scores 0, the worst slot is charged and 
     const slots = insertionDeltas(sc2, plan, 'cb1', { frozen })
     const bestSlot = cheapestSlot(slots)
     const good = scoreCurveball(sc2, plan, moveJob(plan, 'cb1', bestSlot.teamId, bestSlot.index, { frozen }), frozen)
-    assert.equal(good.over, 0)
-    assert.equal(good.kind, 'optimal')
-    assert.match(good.line, /^Best move: Truck \d/)
+    assert.ok(good.over >= 0)
+    assert.equal(good.over, good.replanSaves) // the reference is a full re-plan; the gap to the simplest placement is what it saves
+    assert.equal(good.kind, 'best-found') // the reference is a full re-plan from the frozen state, no longer an exact single insertion
+    assert.match(good.line, good.over === 0 ? /^Best move: Truck \d/ : /^\d+ min more than the best move/)
     const worst = [...slots].sort((a, b) => (b.delta + 30 * b.lateAdded) - (a.delta + 30 * a.lateAdded))[0]
     const bad = scoreCurveball(sc2, plan, moveJob(plan, 'cb1', worst.teamId, worst.index, { frozen }), frozen)
     assert.ok(bad.over >= 0)
@@ -110,7 +111,7 @@ test('curveball: the reference is the best single placement, and re-sequencing t
   const slot = cheapestSlot(insertionDeltas(sc2, plan, 'cb1', { frozen }))
   const placed = moveJob(plan, 'cb1', slot.teamId, slot.index, { frozen })
   const r = scoreCurveball(sc2, plan, placed, frozen)
-  assert.equal(r.bestCost, evaluate(sc2, placed, { frozen }).cost)
+  assert.ok(r.bestCost <= evaluate(sc2, placed, { frozen }).cost) // the reference is a full re-plan, never worse than the best single placement
   assert.ok(r.replanSaves >= 0)
   // a reorder of unlocked stops that only changes free stops is accepted
   const team = placed.routes.find(t => t.jobIds.length - frozen.locked[t.teamId] >= 2)
@@ -212,14 +213,14 @@ test('stars and headlines follow the agreed thresholds', () => {
   assert.equal(day.totalOver, 15); assert.equal(day.stars, 3)
 })
 
-test('week resets Tuesday 00:00 Mountain; weekly score is the mean of the best 3 days', () => {
+test('week resets Tuesday 00:00 Mountain; weekly score is the mean of the best 3 Dailies', () => {
   assert.equal(weekStart('2026-12-15'), '2026-12-15')  // Tuesday
   assert.equal(weekStart('2026-12-16'), '2026-12-15')
   assert.equal(weekStart('2026-12-21'), '2026-12-15')  // Monday
   assert.equal(weekStart('2026-12-22'), '2026-12-22')  // next Tuesday
-  assert.deepEqual(weeklyScore([40, 10, 30, 20, 90]), { score: 20, days: 5 })
-  assert.deepEqual(weeklyScore([]), { score: null, days: 0 })
-  assert.deepEqual(weeklyScore([-4, 6]), { score: 20.7, days: 2 }) // (-4 + 6 + 60) / 3: a missing day counts +60
+  assert.deepEqual(weeklyScore([25, 10, 20, 15, 25]), { score: 12.5, days: 5, qualified: true, counted: 2 })
+  assert.deepEqual(weeklyScore([]), { score: null, days: 0, qualified: false, counted: 0 })
+  assert.deepEqual(weeklyScore([-4, 6]), { score: 3, days: 2, qualified: true, counted: 2 }) // beating the best counts 0; a missing day costs nothing
   assert.match(mountainDate(new Date('2026-12-16T05:30:00Z')), /^2026-12-15$/)
   assert.equal(driveMinutes('Provo', 'Lehi'), 25)
 })

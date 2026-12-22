@@ -210,7 +210,7 @@ export function solveHeuristic(ctx, opts = {}) {
       // rand() visits pairs in an engine-specific order (V8 TimSort vs JavaScriptCore merge sort), which made the
       // Daily differ between phones. This sort gives the same answer in every engine.
       removed = free
-        .map(x => [d(ctx.jc[seedJob], ctx.jc[x]) + (rand() - 0.5) * 10, x])
+        .map(x => [ctx.M[ctx.jc[seedJob] * CITY_COUNT + ctx.jc[x]] + (rand() - 0.5) * 10, x])
         .sort((p, q) => p[0] - q[0] || p[1] - q[1])
         .slice(0, k)
         .map(p => p[1])
@@ -265,6 +265,25 @@ export function solveHeuristic(ctx, opts = {}) {
   return { routes: best, cost: bestC }
 }
 
+/**
+ * Several starts: the first is the regret-insertion start, the others are random-order cheapest-insertion starts
+ * (seeds seed..seed+starts-1). Returns the cheapest { routes, cost } (first wins ties), or null if `firstCheck`
+ * rejects the first result (the day generator uses that to throw bad days away early).
+ */
+export function solveMulti(ctx, opts = {}) {
+  const starts = Math.max(1, opts.starts ?? 6)
+  let best = null
+  for (let k = 0; k < starts; k++) {
+    const res = solveHeuristic(ctx, { init: opts.init, L: opts.L, fix: opts.fix, iters: opts.iters ?? DEFAULT_ITERS, seed: (opts.seed ?? 1) + k, diversify: k > 0 && !opts.init })
+    if (!best || res.cost < best.cost - EPS) best = res
+    if (k === 0 && opts.firstCheck && !opts.firstCheck(res)) return null
+  }
+  if (opts.polish > 0 && best) { // a last stretch of search from the best plan of all starts
+    const res = solveHeuristic(ctx, { init: best.routes, L: opts.L, fix: opts.fix, iters: opts.polish, seed: (opts.seed ?? 1) + starts })
+    if (res.cost < best.cost - EPS) best = res
+  }
+  return best
+}
 // ---------------------------------------------------------------------------
 // Public entry
 // ---------------------------------------------------------------------------
@@ -284,7 +303,9 @@ export function solveScenario(scenario, opts = {}) {
   }
   const { L, fix } = frozenToCtx(ctx, opts.frozen)
   const init = opts.init ? planToIdx(ctx, opts.init).routes : null
-  const r = solveHeuristic(ctx, { init, L, fix, iters: opts.iters ?? DEFAULT_ITERS, seed: opts.seed ?? 1 })
+  const r = opts.starts > 1
+    ? solveMulti(ctx, { init, L, fix, starts: opts.starts, iters: opts.iters ?? DEFAULT_ITERS, seed: opts.seed ?? 1 })
+    : solveHeuristic(ctx, { init, L, fix, iters: opts.iters ?? DEFAULT_ITERS, seed: opts.seed ?? 1 })
   const plan = idxToPlan(ctx, r.routes)
   return { plan, result: evaluate(scenario, plan, { frozen: opts.frozen }), cost: r.cost, kind: 'best-found', iters: opts.iters ?? DEFAULT_ITERS }
 }

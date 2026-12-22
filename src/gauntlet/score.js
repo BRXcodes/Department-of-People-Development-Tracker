@@ -46,8 +46,20 @@ export function scoreDaily(planOver, curveOver, planBestCost) {
     headline: headline(total, false, 'day'),
   }
 }
-// ---- weekly leaderboard: average of each player's best 3 Daily totals this week (missing days count as +60), week resets Tuesday 00:00 Mountain
-
+// ---- Daily percent score, weekly score and rank bands.
+// A Daily is scored as percent over the best (reference) cost, capped at DAY_CAP_PCT; lower is better. Beating the reference counts as 0.
+// Weekly score = average of a player's best 3 Dailies that week. Missing days cost nothing, so playing more can never hurt.
+// A player needs WEEK_MIN_DAYS Dailies in the week to be listed as qualified. The week resets Tuesday 00:00 America/Denver.
+export const DAY_CAP_PCT = 25
+export const WEEK_BEST_N = 3
+export const WEEK_MIN_DAYS = 2
+const round1 = x => Math.round(x * 10) / 10
+/** Percent over the best cost for one Daily, 0..25, one decimal. (totalOver minutes, bestCost minutes) */
+export function dayPct(totalOver, bestCost) {
+  const o = Number(totalOver), b = Number(bestCost)
+  if (!Number.isFinite(o) || !(b > 0)) return o <= 0 ? 0 : DAY_CAP_PCT
+  return round1(Math.min(DAY_CAP_PCT, Math.max(0, (o / b) * 100)))
+}
 /** Today's date in Mountain time as "YYYY-MM-DD" (the Daily seed). */
 export function mountainDate(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
@@ -62,12 +74,60 @@ export function weekStart(dateStr) {
   return dt.toISOString().slice(0, 10)
 }
 
-/** A day a player has not played counts as this many minutes over in the weekly score, so playing more never hurts. */
-export const WEEK_PAD = 60
-/** { score, days } from a player's Daily totals this week: mean of the best 3, with missing days counted as WEEK_PAD (null if none). */
-export function weeklyScore(totals) {
-  if (!totals.length) return { score: null, days: 0 }
-  const best = [...totals].sort((a, b) => a - b).slice(0, 3)
-  while (best.length < 3) best.push(WEEK_PAD)
-  return { score: Math.round((best.reduce((a, b) => a + b, 0) / best.length) * 10) / 10, days: totals.length }
+/**
+ * Weekly score from a player's Daily percents this week: { score, days, qualified, counted }.
+ * score = mean of the best 3 Dailies. With no pad for missing days a weak 3rd Daily would raise a 2-Daily average, so once a player has
+ * 2 Dailies the score is the lower of the best-2 and best-3 means: playing another Daily can never make the score worse.
+ * null with no Dailies; with 1 the score is that Daily (not yet qualified).
+ */
+export function weeklyScore(pcts) {
+  const list = (pcts || []).map(Number).filter(Number.isFinite).map(p => Math.min(DAY_CAP_PCT, Math.max(0, p)))
+  if (!list.length) return { score: null, days: 0, qualified: false, counted: 0 }
+  const sorted = [...list].sort((a, b) => a - b)
+  const mean = k => sorted.slice(0, k).reduce((a, b) => a + b, 0) / k
+  let counted = Math.min(sorted.length, WEEK_BEST_N)
+  if (sorted.length >= WEEK_MIN_DAYS) counted = [WEEK_MIN_DAYS, WEEK_BEST_N].filter(k => k <= sorted.length).reduce((bk, k) => (mean(k) < mean(bk) ? k : bk))
+  return { score: round1(mean(counted)), days: list.length, qualified: list.length >= WEEK_MIN_DAYS, counted }
+}
+/** Compatibility: the old weekly pad no longer exists (missing days are free now). Kept so old imports still resolve. */
+export const WEEK_PAD = 0
+// ---- Rank bands: from the MEDIAN percent over best of the last 10 Dailies (bands, not numbers, are shown).
+// Thresholds are starting values (game-designer R2: typical players sit near 10-15%); retune after two weeks of real data.
+// A band also needs a minimum number of Dailies so one lucky day cannot award it. The highest band met wins.
+export const RANK_WINDOW = 10
+export const BANDS = [
+  { name: 'Rookie', minDays: 0, maxMedian: Infinity },
+  { name: 'Driver', minDays: 3, maxMedian: Infinity },        // 3 Dailies played
+  { name: 'Dispatcher', minDays: 5, maxMedian: 15 },
+  { name: 'Senior Dispatcher', minDays: 7, maxMedian: 8 },
+  { name: 'Route Master', minDays: 10, maxMedian: 4 },
+]
+export function median(list) {
+  const a = [...list].sort((x, y) => x - y)
+  if (!a.length) return null
+  const m = a.length >> 1
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2
+}
+/** Band from Daily percents, newest first (only the first RANK_WINDOW count): { band, index, median, days, next }. next = what the next band needs. */
+export function rankBand(pctsNewestFirst) {
+  const list = (pctsNewestFirst || []).map(Number).filter(Number.isFinite).slice(0, RANK_WINDOW).map(p => Math.min(DAY_CAP_PCT, Math.max(0, p)))
+  const med = median(list)
+  let index = 0
+  BANDS.forEach((b, i) => { if (list.length >= b.minDays && med != null && med <= b.maxMedian) index = i })
+  if (med == null) index = 0
+  const nb = BANDS[index + 1]
+  let next = null
+  if (nb) {
+    const needDays = Math.max(0, nb.minDays - list.length)
+    next = { band: nb.name, needDays, maxMedian: Number.isFinite(nb.maxMedian) ? nb.maxMedian : null }
+  }
+  return { band: BANDS[index].name, index, median: med == null ? null : round1(med), days: list.length, next }
+}
+/** One plain sentence on how to reach the next band. */
+export function nextBandLine(r) {
+  if (!r.next) return 'You are at the top band. Keep your median low.'
+  const parts = []
+  if (r.next.needDays > 0) parts.push(`play ${r.next.needDays} more Daily${r.next.needDays === 1 ? '' : ' days'}`)
+  if (r.next.maxMedian != null && (r.median == null || r.median > r.next.maxMedian)) parts.push(`get your typical day under ${r.next.maxMedian}% over best`)
+  return parts.length ? `${r.next.band}: ${parts.join(' and ')}.` : `${r.next.band}: one more good Daily.`
 }

@@ -128,14 +128,45 @@ export const DUMP_SITES = [
 export const NORTH_CITIES = ['Bountiful', 'Layton', 'Ogden']
 export const SOUTH_CITIES = ['Draper', 'Lehi', 'American Fork', 'Orem', 'Pleasant Grove', 'Provo']
 
-// Placeholder weights for where jobs land until the extension syncs real cities.
+// Where jobs land: share of 1,286 real stops with a city (50 working days, Nov-Dec 2026), with nearby towns folded into the
+// closest of the 23 customer cities (Holladay -> Murray, Millcreek -> Salt Lake City, Kaysville -> Layton, ...). City level only.
 export const CITY_WEIGHT = {
-  'Salt Lake City': 14, Sandy: 8, 'West Jordan': 8, 'South Jordan': 8, Murray: 6, Draper: 6, Riverton: 5,
-  Herriman: 5, Lehi: 5, Orem: 5, Provo: 3, Bountiful: 4, Layton: 4, Ogden: 3, 'Park City': 2,
-  'American Fork': 3, 'Pleasant Grove': 2, 'Saratoga Springs': 2, 'Eagle Mountain': 2, Springville: 1,
-  Payson: 1, Tooele: 2, 'Heber City': 1,
+  'Salt Lake City': 324, Murray: 111, Sandy: 85, Ogden: 83, 'Park City': 72, 'South Jordan': 70, 'West Jordan': 69,
+  Layton: 65, Bountiful: 58, Draper: 46, Orem: 35, Riverton: 33, Lehi: 32, 'American Fork': 30, Herriman: 28, Provo: 28,
+  Springville: 26, 'Saratoga Springs': 25, 'Eagle Mountain': 20, Tooele: 15, 'Heber City': 14, 'Pleasant Grove': 11, Payson: 6,
 }
-
+/** A city this many drive minutes or more from the shop is a "far city" (Provo, Orem, Ogden, Park City, Heber City, Eagle Mountain...). */
+export const FAR_MINUTES = 44
+// The canyon cities: legs that touch them are slower on a canyon storm day.
+export const CANYON_CITIES = ['Park City', 'Heber City']
+// Day shape by weekday (0 = Sunday ... 6 = Saturday, America/Denver). teams = trucks on the road (owner's numbers, a bit below the
+// route count in the data, which splits some trucks into pairs); perTeam = real jobs per team that weekday (50 days: Sun 5.1,
+// Mon 4.8, Tue 4.3, Wed 4.1, Thu 4.1, Fri 4.2, Sat 5.7), kept inside 3.6-5.3 so a Daily stays playable on a phone.
+export const WEEKDAY_SHAPE = [
+  { teams: 3, perTeam: 5.05 }, { teams: 6, perTeam: 4.84 }, { teams: 5, perTeam: 4.26 }, { teams: 5, perTeam: 4.1 },
+  { teams: 5, perTeam: 4.07 }, { teams: 6, perTeam: 4.21 }, { teams: 5, perTeam: 5.3 },
+]
+/** Share of jobs that are commercial or national accounts (14% of the real stops). */
+export const COMMERCIAL_SHARE = 0.14
+// Job size mix by customer type, from the clipboard prices of the real stops (price -> the size row with the nearest
+// price at or below it). Residential n=1,139, commercial n=194.
+export const PRICE_MIX = {
+  residential: { '<Min': 0.145, Min: 0.176, '1/8': 0.09, '1/6': 0.065, '1/4': 0.1, '1/3': 0.052, '3/8': 0.025, '1/2': 0.076, '5/8': 0.04, '2/3': 0.028, '3/4': 0.027, '5/6': 0.018, '7/8': 0.005, Full: 0.032, TP: 0.122 },
+  commercial: { '<Min': 0.098, Min: 0.139, '1/8': 0.067, '1/6': 0.113, '1/4': 0.057, '1/3': 0.041, '3/8': 0.026, '1/2': 0.062, '5/8': 0.041, '2/3': 0.015, '3/4': 0.015, '5/6': 0.015, '7/8': 0.021, Full: 0.077, TP: 0.211 },
+}
+// Prices of the real TP jobs ($824 and up), as 10 evenly spaced quantiles per customer type. Under $1,500 a TP job needs one or
+// two loads (9.5 to 16 eighths, one mid-job dump trip); $1,500 and up (a third of the real TP jobs) needs three (16.5 to 20,
+// two mid-job dump trips).
+export const TP_PRICES = {
+  residential: [831, 868, 898, 946, 1056, 1176, 1356, 1604, 1796, 2734],
+  commercial: [838, 907, 938, 1058, 1266, 1496, 1725, 2074, 2340, 3399],
+}
+export const TP_MAX_EIGHTHS = 20
+/** Size in eighths of a TP-or-bigger job from its price: 9.5 at $824, 16 at $1,499, then up to 20 for $2,500 and more. */
+export function tpEighths(price) {
+  const e = price < 1500 ? 9.5 + 6.5 * (price - 824) / 676 : 16.5 + 3.5 * Math.min(1, (price - 1500) / 1000)
+  return Math.max(9.5, Math.min(TP_MAX_EIGHTHS, Math.round(e * 2) / 2))
+}
 // Job sizes in eighths of a truck, clipboard price, and share of real jobs (46-day measurement).
 // "TP" (truckload plus) is bigger than one truck: 9.5 eighths (its $824 price is about 1.5/8 above Full). The truck fills up,
 // drives to the dump mid-job, comes back, and finishes with 1.5/8 left on board. "<Min" has no known price.

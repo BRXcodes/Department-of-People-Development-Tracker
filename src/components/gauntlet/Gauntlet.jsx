@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { daily, practice, lesson, mountainDate, SCENARIO_VERSION, LESSON_TITLES } from '../../gauntlet/index.js'
+import { daily, practice, lesson, mountainDate, weekStart as weekStartOf, SCENARIO_VERSION, LESSON_TITLES } from '../../gauntlet/index.js'
 import {
-  normName, sameName, buildBoard, lessonStars, isUnlocked, recordLesson, safeParse, LESSON_COUNT, UNLOCK_STARS,
+  normName, sameName, buildBoard, lessonStars, lessonPasses, isUnlocked, recordLesson, lessonPassed, safeParse, LESSON_COUNT, PASSES_NEEDED,
+  DEFAULT_PASS_PCT, bandOf, myWeek, pendingScores, pruneDone, playerKey,
 } from '../../gauntlet/hubLogic.js'
-import { loadRoster, saveDailyScore, loadWeekScores, loadMyResults } from '../../gauntletData.js'
+import { nextBandLine } from '../../gauntlet/score.js'
+import { loadRoster, saveDailyScore, loadRecentScores, loadMyResults } from '../../gauntletData.js'
 import Play from './Play.jsx'
 import { signed } from './gxShared.js'
 import './Gauntlet.css'
@@ -79,6 +81,10 @@ export default function Gauntlet() {
   const playRef = useRef(null)
   playRef.current = play
   const savingRef = useRef(new Set())
+  const doneRef = useRef(done)
+  doneRef.current = done
+  const progressRef = useRef(progress)
+  progressRef.current = progress
 
   // Keep the play bar below the app's sticky top bar.
   useLayoutEffect(() => {
@@ -124,7 +130,7 @@ export default function Gauntlet() {
 
   const refreshWeek = useCallback(() => {
     const day = mountainDate()
-    loadWeekScores(day).then(r => setWeek({ loading: false, ...r }))
+    loadRecentScores(day).then(r => setWeek({ loading: false, ...r }))
   }, [])
   useEffect(() => { if (!play) refreshWeek() }, [play, refreshWeek])
   useEffect(() => {
@@ -139,50 +145,61 @@ export default function Gauntlet() {
     try { localStorage.setItem(K_PLAYER, name) } catch { /* ignore */ }
   }
 
-  // ---- saving the Daily (once; a retry later is safe because the database refuses a second row)
-  const persist = useCallback(async (name, s) => {
+  // ---- saving the Daily. The result is kept on this device first and marked saved only when the database confirms it
+  // (a retry is safe: the database refuses a second row for the same player and day).
+  const persist = useCallback(async (name, s, silent = false) => {
     const key = doneKey(s.day, name)
     if (savingRef.current.has(key)) return
     savingRef.current.add(key)
     const r = await saveDailyScore(name, s)
     savingRef.current.delete(key)
-    setSaveNote({ status: r.status })
-    if (r.status === 'saved' || r.status === 'duplicate') {
-      setDone(d => { const n = { ...d, [key]: { ...(d[key] || s), saved: true } }; write(K_DONE, n); return n })
-      refreshWeek()
-    }
+    if (!silent || r.status === 'saved') setSaveNote({ status: r.status })
+    const mark = patch => setDone(d => { const n = { ...d, [key]: { ...(d[key] || s), ...patch } }; write(K_DONE, pruneDone(n)); return n })
+    if (r.status === 'saved' || r.status === 'duplicate') { mark({ saved: true }); refreshWeek() }
+    else if (r.status === 'rejected') mark({ rejected: true })   // the database refused it (e.g. played after midnight): keep it here, stop retrying
   }, [refreshWeek])
-
-  // Retry a result that couldn't be saved earlier (offline).
-  useEffect(() => {
-    if (!player || play) return
-    for (const [k, v] of Object.entries(done)) {
-      if (v && v.saved === false && k.endsWith(`|${player.toLowerCase()}`)) persist(player, { ...v, day: k.split('|')[0] })
+  // Retry unsent scores: when the app opens, when the phone comes back online, when the tab becomes visible again, and after each game.
+  const flushPending = useCallback(() => {
+    for (const { key, rec } of pendingScores(doneRef.current)) {
+      const name = rec.player || key.split('|')[1]
+      if (name && rec.day) persist(name, rec, true)
     }
-  }, [player, play]) // eslint-disable-line react-hooks/exhaustive-deps
-
+  }, [persist])
+  useEffect(() => {
+    flushPending()
+    const onVisible = () => { if (document.visibilityState === 'visible') flushPending() }
+    window.addEventListener('online', flushPending)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { window.removeEventListener('online', flushPending); document.removeEventListener('visibilitychange', onVisible) }
+  }, [flushPending])
+  useEffect(() => { if (!play) flushPending() }, [play]) // eslint-disable-line react-hooks/exhaustive-deps
   const onFinish = s => {
     const p = playRef.current
     if (!p) return
     if (s.kind === 'lesson') {
-      setProgress(prev => {
-        const next = recordLesson(prev, s.lessonN, s.stars)
-        write(K_LESSONS, next)
-        if (s.stars >= UNLOCK_STARS && s.lessonN < LESSON_COUNT && !isUnlocked(prev, s.lessonN + 1)) {
-          setNotice(`Lesson ${s.lessonN + 1} unlocked: ${LESSON_TITLES[s.lessonN + 1].title}.`)
-        }
-        return next
-      })
+      const prev = progressRef.current
+      const next = recordLesson(prev, s.lessonN, s.stars, { seed: s.seed, over: s.planOver, bestCost: s.bestCost, pass: s.pass })
+      progressRef.current = next
+      setProgress(next); write(K_LESSONS, next)
+      const limit = Number.isFinite(Number(s.pass)) && s.pass != null ? Number(s.pass) : DEFAULT_PASS_PCT
+      const passed = lessonPassed(s.planOver, s.bestCost, s.pass)
+      const got = lessonPasses(next, s.lessonN)
+      if (!passed) setNotice(`Not passed yet: finish within ${limit}% of the best plan. Try a new one.`)
+      else if (got >= PASSES_NEEDED && lessonPasses(prev, s.lessonN) < PASSES_NEEDED) {
+        setNotice(s.lessonN < LESSON_COUNT ? `Lesson ${s.lessonN + 1} unlocked: ${LESSON_TITLES[s.lessonN + 1].title}.` : 'All lessons passed. Nice work.')
+      } else if (got < PASSES_NEEDED) setNotice('Passed! Pass one more, on a different day, to finish this lesson.')
       return
     }
     if (s.kind === 'daily' && p.scored && s.day) {
-      const rec = { day: s.day, planOver: s.planOver, curveOver: s.curveOver, totalOver: s.totalOver, stars: s.stars, planCost: s.planCost, bestCost: s.bestCost, saved: false }
+      const rec = {
+        player: normName(player), day: s.day, planOver: s.planOver, curveOver: s.curveOver, totalOver: s.totalOver, stars: s.stars,
+        planCost: s.planCost, bestCost: s.bestCost, overtime: s.overtime, dumps: s.dumps, skills: s.skills, plan: s.plan, saved: false,
+      }
       const key = doneKey(s.day, player)
       setDone(d => { const n = { ...d, [key]: rec }; write(K_DONE, pruneDone(n)); return n })
       persist(player, rec)
     }
   }
-
   const exitPlay = () => {
     setPlay(null)
     const d = mountainDate()
@@ -229,6 +246,17 @@ export default function Gauntlet() {
     const row = week.rows.find(r => r.day === today && sameName(r.player, player))
     return row ? { totalOver: row.total_over, stars: row.stars, saved: true } : null
   }
+  // Database rows plus Dailies that are only on this device yet, so the hub counts everything you played.
+  function allRows() {
+    const rows = [...week.rows]
+    for (const [k, v] of Object.entries(done)) {
+      const [day] = k.split('|')
+      if (v && !v.rejected && playerKey(v.player || k.split('|')[1]) === playerKey(player) && !rows.some(r => r.day === day && sameName(r.player, player))) {
+        rows.push({ player, day, total_over: v.totalOver, best_cost: v.bestCost, stars: v.stars })
+      }
+    }
+    return rows
+  }
 
   if (needName) {
     return (
@@ -248,7 +276,11 @@ export default function Gauntlet() {
   }
 
   const my = myToday()
-  const board = buildBoard(week.rows, player)
+  const rows = allRows()
+  const thisWeek = rows.filter(r => r.day >= weekStartOf(today) && r.day <= today)
+  const board = buildBoard(thisWeek, player, 30, rows)
+  const rank = bandOf(rows, player)
+  const wk = myWeek(thisWeek, player)
   const ready = dayState.status === 'ready'
   const sc = dayState.scenario
   return (
@@ -271,6 +303,12 @@ export default function Gauntlet() {
 
         <div className="gx-hubgrid">
           <div className="gx-col">
+            <article className="gx-card gx-rank" aria-labelledby="gx-rank-h">
+              <p className="gx-eyebrow">Gauntlet rank</p>
+              <h3 id="gx-rank-h"><span className="gx-chip gx-chip--size">{rank.band}</span></h3>
+              <p className="gx-sub">{rank.days ? `Typical day: ${rank.median}% over the best plan (last ${rank.days}).` : 'Play your first Daily to get a rank.'} {nextBandLine(rank)}</p>
+              <p className="gx-sub"><b>This week:</b> {wk.line}</p>
+            </article>
             <article className="gx-card gx-daily" aria-labelledby="gx-daily-h">
               <p className="gx-eyebrow">Daily Day · {prettyDay(today)}</p>
               <h3 id="gx-daily-h">Today's day</h3>
@@ -299,19 +337,21 @@ export default function Gauntlet() {
 
             <article className="gx-card" aria-labelledby="gx-train-h">
               <h3 id="gx-train-h">Training</h3>
-              <p className="gx-sub">Short lessons, one idea each. Two stars unlocks the next.</p>
+              <p className="gx-sub">Short lessons, one idea each. Pass a lesson twice, on two different days, to unlock the next.</p>
               <ol className="gx-lessons">
-                {[1, 2, 3, 4].map(n => {
+                {Array.from({ length: LESSON_COUNT }, (_, i) => i + 1).map(n => {
                   const open = isUnlocked(progress, n)
-                  const st = lessonStars(progress, n)
+                  const got = lessonPasses(progress, n)
                   const info = LESSON_TITLES[n]
+                  const limit = Number.isFinite(Number(info.pass)) ? Number(info.pass) : DEFAULT_PASS_PCT
+                  const lockText = `Pass lesson ${n - 1} twice first`
                   return (
                     <li key={n}>
                       <button type="button" className={'gx-lesson' + (open ? '' : ' is-locked')} disabled={!open || building}
-                        onClick={() => startLesson(n)} aria-label={`Lesson ${n}: ${info.title}. ${open ? `${st} of 3 stars` : `Locked. Get ${UNLOCK_STARS} stars on lesson ${n - 1}`}`}>
+                        onClick={() => startLesson(n)} aria-label={`Lesson ${n}: ${info.title}. ${open ? `Passed ${got} of ${PASSES_NEEDED} times. Pass means within ${limit}% of the best plan` : `Locked. ${lockText}`}`}>
                         <span className="gx-lesson-n" aria-hidden="true">{open ? n : '🔒'}</span>
-                        <span className="gx-lesson-t"><b>{info.title}</b><small>{open ? (st ? 'Replay to improve' : 'New') : `Get ${UNLOCK_STARS} stars on lesson ${n - 1}`}</small></span>
-                        {open && <Stars n={st} />}
+                        <span className="gx-lesson-t"><b>{info.title}</b><small>{open ? `Passed ${got} of ${PASSES_NEEDED} · within ${limit}% of best` : lockText}</small></span>
+                        {open && <Stars n={lessonStars(progress, n)} />}
                       </button>
                     </li>
                   )
@@ -331,24 +371,16 @@ export default function Gauntlet() {
           <div className="gx-col">
             <article className="gx-card" aria-labelledby="gx-lb-h">
               <h3 id="gx-lb-h">This week</h3>
-              <p className="gx-sub">Average of each player's best 3 Dailies. Days you have not played count as +60 min, so playing more never hurts. Lower is better. New week every Tuesday at midnight (Mountain). Names are on the honor system.</p>
+              <p className="gx-sub">Percent over the best plan, averaged over your best 3 Dailies. Lower is better. Missing a day costs nothing; play 2 Dailies to qualify. New week every Tuesday at midnight (Mountain). Names are on the honor system.</p>
               {week.loading ? <p className="gx-empty" role="status">Loading the board...</p>
-                : week.missingTable ? <p className="gx-empty">Scores aren't being saved yet. The game works, but nothing is recorded until the table is set up.</p>
+                : week.missingTable ? <p className="gx-empty">Scores aren't being saved yet. The game works, but nothing is recorded until the table is set up. Your results are kept on this device.</p>
                 : week.error ? <p className="gx-empty">Couldn't load the board right now.</p>
                 : board.rows.length === 0 ? <p className="gx-empty">No Daily scores yet this week. Be the first.</p>
                 : (
                   <div className="gx-tablewrap">
                     <table className="gx-board-table">
-                      <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col" className="num">Avg min over</th><th scope="col" className="num">Days</th></tr></thead>
-                      <tbody>
-                        {board.top.map(r => <Row key={r.player} r={r} />)}
-                        {board.me && !board.top.includes(board.me) && (
-                          <>
-                            <tr className="gx-gap" aria-hidden="true"><td colSpan="4">...</td></tr>
-                            <Row r={board.me} />
-                          </>
-                        )}
-                      </tbody>
+                      <thead><tr><th scope="col">Player</th><th scope="col">Rank</th><th scope="col" className="num">Week</th></tr></thead>
+                      <tbody>{board.top.map(r => <Row key={r.player} r={r} />)}</tbody>
                     </table>
                   </div>
                 )}
@@ -382,26 +414,19 @@ export default function Gauntlet() {
 function Row({ r }) {
   return (
     <tr className={r.isMe ? 'is-me' : ''}>
-      <td>{r.rank}</td>
       <th scope="row">{r.player}{r.isMe ? ' (you)' : ''}</th>
-      <td className="num">{signed(r.score)}</td>
-      <td className="num">{r.days}</td>
+      <td>{r.band}</td>
+      <td className="num">{r.qualified ? `${r.score}%` : 'Not qualified yet'}</td>
     </tr>
   )
 }
-
 function SaveNote({ status }) {
   const text = status === 'saved' ? 'Score saved to the weekly board.'
     : status === 'duplicate' ? 'Your score for today is already saved.'
+    : status === 'rejected' ? "The scores table refused this result (it only accepts today's Daily). It is kept on this device."
     : status === 'missing' ? "Scores aren't being saved yet (the scores table isn't set up). Your result is kept on this device."
     : 'Couldn\'t save your score right now. It is kept on this device and will be retried.'
   return <p className={'gx-savenote' + (status === 'saved' || status === 'duplicate' ? '' : ' is-warn')} role="status">{text}</p>
-}
-
-// Keep the device record small: the last 14 days.
-function pruneDone(map) {
-  const keys = Object.keys(map).sort().slice(-14)
-  return Object.fromEntries(keys.map(k => [k, map[k]]))
 }
 
 // Database rows plus anything only stored on this device (not saved yet), newest first.

@@ -8,6 +8,7 @@ import {
   daily, practice, lesson, makeDay, solveScenario, solveExact, DAY_WINDOWS, windowLabel, timeLabel,
 } from '../../src/gauntlet/index.js'
 import { evalRoute, compile, CONFIG } from '../../src/gauntlet/engine.js'
+import { dayShape } from '../../src/gauntlet/generate.js'
 
 const hand = (jobs, teams = 1, extra = {}) => ({
   v: 3, kind: 'test', seed: 'hand', shop: { city: 'Salt Lake City' }, startMin: 480, shiftEnd: 1080, cap: 8,
@@ -111,16 +112,18 @@ test('same seed gives the identical day; different seed differs', () => {
   assert.notDeepEqual(lesson(2, 5).scenario.jobs, lesson(2, 6).scenario.jobs)
 })
 
-test('Daily Day is calibrated: 5 trucks, 20-24 jobs, real size mix, 2-hour windows, a curveball', () => {
-  let jobs = 0, commercial = 0, small = 0, dumps = 0, n = 0
-  for (let i = 1; i <= 20; i++) {
-    const { scenario, best } = daily(`2027-03-${String(i).padStart(2, '0')}`)
-    assert.equal(scenario.teams.length, 5)
-    assert.ok(scenario.jobs.length >= 20 && scenario.jobs.length <= 24, `${scenario.jobs.length} jobs`)
+test('Daily Day is calibrated: trucks and jobs follow the weekday, real size mix, 2-hour windows, a curveball', () => {
+  let jobs = 0, commercial = 0, small = 0, dumps = 0, n = 0, perTruck = 0, trucks = 0
+  for (let i = 1; i <= 21; i++) { // three of each weekday
+    const date = `2027-03-${String(i).padStart(2, '0')}`
+    const { scenario, best } = daily(date)
+    const shape = dayShape(date)
+    assert.equal(scenario.teams.length, shape.teams)
+    assert.ok(scenario.jobs.length >= shape.jobsMin && scenario.jobs.length <= shape.jobsMax, `${date}: ${scenario.jobs.length} jobs`)
     for (const j of scenario.jobs) {
       assert.ok(DAY_WINDOWS.some(w => w[0] === j.window[0] && w[1] === j.window[1]))
       assert.ok(CITIES.includes(j.city))
-      assert.ok(j.size > 0 && j.size <= 9.5) // TP is 9.5 eighths: bigger than one truck
+      assert.ok(j.size > 0 && j.size <= 20) // TP and bigger: 9.5 to 20 eighths (one to three loads)
       assert.equal(j.svc, Math.round(15 + 8 * j.size + (j.type === 'commercial' ? 10 : 0)))
     }
     const cb = scenario.curveball
@@ -128,15 +131,16 @@ test('Daily Day is calibrated: 5 trucks, 20-24 jobs, real size mix, 2-hour windo
     assert.ok(cb.job.size <= 8 / 3 + 1e-9)
     assert.equal(best.kind, 'best-found')
     jobs += scenario.jobs.length; n++
+    perTruck += scenario.jobs.length; trucks += scenario.teams.length
     commercial += scenario.jobs.filter(j => j.type === 'commercial').length
     small += scenario.jobs.filter(j => j.size <= 2).length
     dumps += best.result.totals.dumps
   }
-  const meanJobs = jobs / n, comm = commercial / jobs, smallShare = small / jobs, meanDumps = dumps / n
-  assert.ok(meanJobs > 21 && meanJobs < 23.5, `mean jobs ${meanJobs}`)
-  assert.ok(comm > 0.08 && comm < 0.22, `commercial ${comm}`)
-  assert.ok(smallShare > 0.45 && smallShare < 0.75, `small share ${smallShare}`) // real: <Min..1/4 is about 57%
-  assert.ok(meanDumps > 4 && meanDumps < 18, `dumps per day ${meanDumps}`) // every truck dumps on the way home, TP jobs dump mid-job
+  const comm = commercial / jobs, smallShare = small / jobs, meanDumps = dumps / n
+  assert.ok(perTruck / trucks > 3.6 && perTruck / trucks < 5.3, `jobs per truck ${perTruck / trucks}`)
+  assert.ok(comm > 0.07 && comm < 0.24, `commercial ${comm}`)
+  assert.ok(smallShare > 0.4 && smallShare < 0.75, `small share ${smallShare}`) // real: <Min..1/4 is about 57%
+  assert.ok(meanDumps > 4 && meanDumps < 24, `dumps per day ${meanDumps}`) // TP jobs dump mid-job, big loads add dumps
 })
 
 test('the best plan is on time and complete on 50+ seeds (daily, practice, lessons)', () => {
@@ -167,7 +171,7 @@ test('lessons have the shape the plan asks for', () => {
   assert.ok(l4.best.result.totals.dumps >= 1)
   assert.ok(l4.scenario.jobs.every(j => j.price === null || j.price > 0))
   for (let n = 1; n <= 4; n++) assert.ok(lesson(n).scenario.lesson.tip.length > 20)
-  assert.throws(() => lesson(5))
+  assert.throws(() => lesson(9))
 })
 
 // ---------------------------------------------------------------- exact solver vs brute force
