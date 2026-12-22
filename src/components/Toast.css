@@ -1,0 +1,15 @@
+.toast-host {
+  position: fixed; left: 0; right: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  bottom: calc(env(safe-area-inset-bottom) + 16px); padding: 0 12px; pointer-events: none;
+}
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: 520px; width: 100%;
+  background: var(--blue-dark, #0B1024); color: #fff; border-radius: 12px; padding: 8px 8px 8px 16px;
+  box-shadow: var(--shadow-lg); font-size: 14px; line-height: 1.35; animation: toastIn 0.2s ease;
+}
+.toast-error { background: #9F1239; }
+.toast-msg { flex: 1; }
+.toast-btn, .toast-x { min-height: 44px; border: 0; border-radius: 9px; cursor: pointer; color: #fff; background: rgba(255,255,255,0.16); font-weight: 600; font-size: 14px; padding: 0 14px; }
+.toast-x { min-width: 44px; padding: 0; background: none; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 900px) { .toast-host { bottom: calc(env(safe-area-inset-bottom) + 76px); } }

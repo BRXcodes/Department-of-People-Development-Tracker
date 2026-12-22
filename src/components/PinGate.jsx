@@ -47,7 +47,7 @@ export default function PinGate({ children }) {
 
   return (
     <div className="gate" role="dialog" aria-modal="true" aria-label="Enter code">
-      <div className="gate-box">
+      <div className="gate-box"><h1 className="sr-only">Enter code</h1>
         <div className="gate-brand">
           <span className="gate-title">Salt Lake City</span>
           <span className="gate-sub">1-800-GOT-JUNK</span>

@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { daily, practice, lesson, mountainDate, weekStart as weekStartOf, SCENARIO_VERSION, LESSON_TITLES } from '../../gauntlet/index.js'
+import { practice, lesson, mountainDate, weekStart as weekStartOf, SCENARIO_VERSION, LESSON_TITLES } from '../../gauntlet/index.js'
+import { buildDaily } from '../../gauntlet/buildDaily.js'
+import { validDailyCache } from '../../gauntlet/dailyCache.js'
+import { RUN_KEY, encodeRun, decodeRun, hasProgress } from '../../gauntlet/runStore.js'
+import { appliesTo, assignmentText } from '../../gauntlet/managerLogic.js'
 import {
   normName, sameName, buildBoard, lessonStars, lessonPasses, isUnlocked, recordLesson, lessonPassed, safeParse, LESSON_COUNT, PASSES_NEEDED,
   DEFAULT_PASS_PCT, bandOf, myWeek, pendingScores, pruneDone, playerKey,
 } from '../../gauntlet/hubLogic.js'
 import { nextBandLine } from '../../gauntlet/score.js'
-import { loadRoster, saveDailyScore, loadRecentScores, loadMyResults } from '../../gauntletData.js'
+import { loadRoster, saveDailyScore, loadRecentScores, loadMyResults, saveLessonRun, loadAssignments } from '../../gauntletData.js'
 import Play from './Play.jsx'
+import RunBoundary from './RunBoundary.jsx'
 import { signed } from './gxShared.js'
 import './Gauntlet.css'
+import './gxv2.css'
 
 const K_PLAYER = 'gx_player'
 const K_LESSONS = 'gx_lessons'
@@ -69,6 +75,9 @@ export default function Gauntlet() {
   const [roster, setRoster] = useState({ loading: false, names: [], error: null })
   const [today, setToday] = useState(() => mountainDate())
   const [dayState, setDayState] = useState({ status: 'building' })   // 'building' | 'ready' | 'error'
+  const [tries, setTries] = useState(0)
+  const [picks, setPicks] = useState([])          // coach-picked challenges (supabase/gauntlet_manager.sql; empty when not set up)
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false))
   const [progress, setProgress] = useState(() => read(K_LESSONS, {}))
   const [done, setDone] = useState(() => read(K_DONE, {}))
   const [week, setWeek] = useState({ loading: true, rows: [], missingTable: false, error: null })
@@ -107,26 +116,26 @@ export default function Gauntlet() {
     return () => { alive = false }
   }, [needName]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Build today's Daily after first paint (about 200 ms), cached per date on this device.
+  // Today's Daily: from the device cache when it checks out, else built in a Web Worker (the screen stays smooth; falls back to the main thread).
   useEffect(() => {
     const cached = read(K_DAILY, null)
-    if (cached?.day === today && cached.v === SCENARIO_VERSION && cached.scenario && cached.best) {
+    if (validDailyCache(cached, today, SCENARIO_VERSION)) {
       setDayState({ status: 'ready', day: today, scenario: cached.scenario, best: cached.best })
       return
     }
+    let alive = true
     setDayState({ status: 'building' })
-    const t = setTimeout(() => {
-      try {
-        const { scenario, best } = daily(today)
-        write(K_DAILY, { v: SCENARIO_VERSION, day: today, scenario, best })
-        setDayState({ status: 'ready', day: today, scenario, best })
-      } catch (e) {
-        console.warn('Gauntlet: could not build the Daily', e)
-        setDayState({ status: 'error' })
-      }
-    }, 30)
-    return () => clearTimeout(t)
-  }, [today])
+    const job = buildDaily(today)
+    job.promise.then(({ scenario, best }) => {
+      if (!alive) return
+      write(K_DAILY, { v: SCENARIO_VERSION, day: today, scenario, best })
+      setDayState({ status: 'ready', day: today, scenario, best })
+    }).catch(e => {
+      console.warn('Gauntlet: could not build the Daily', e)
+      if (alive) setDayState({ status: 'error' })
+    })
+    return () => { alive = false; job.cancel() }
+  }, [today, tries])
 
   const refreshWeek = useCallback(() => {
     const day = mountainDate()
@@ -139,6 +148,13 @@ export default function Gauntlet() {
     loadMyResults(player).then(r => { if (alive) setMine({ rows: r.rows, loaded: true }) })
     return () => { alive = false }
   }, [player, play, week])
+
+  useEffect(() => {
+    if (!player || play) return
+    let alive = true
+    loadAssignments().then(r => { if (alive) setPicks(r.status === 'ok' ? r.rows : []) })
+    return () => { alive = false }
+  }, [player, play])
 
   const pickPlayer = name => {
     setPlayer(name); setPicking(false)
@@ -167,10 +183,18 @@ export default function Gauntlet() {
   }, [persist])
   useEffect(() => {
     flushPending()
-    const onVisible = () => { if (document.visibilityState === 'visible') flushPending() }
-    window.addEventListener('online', flushPending)
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      flushPending()
+      // A phone left open overnight must not keep showing yesterday's Daily.
+      const d = mountainDate()
+      setToday(t => (!playRef.current && d !== t ? d : t))
+    }
+    const on = () => { setOnline(true); flushPending() }, off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
     document.addEventListener('visibilitychange', onVisible)
-    return () => { window.removeEventListener('online', flushPending); document.removeEventListener('visibilitychange', onVisible) }
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); document.removeEventListener('visibilitychange', onVisible) }
   }, [flushPending])
   useEffect(() => { if (!play) flushPending() }, [play]) // eslint-disable-line react-hooks/exhaustive-deps
   const onFinish = s => {
@@ -183,6 +207,7 @@ export default function Gauntlet() {
       setProgress(next); write(K_LESSONS, next)
       const limit = Number.isFinite(Number(s.pass)) && s.pass != null ? Number(s.pass) : DEFAULT_PASS_PCT
       const passed = lessonPassed(s.planOver, s.bestCost, s.pass)
+      saveLessonRun(player, { lesson: s.lessonN, seed: s.seed, stars: s.stars, passed })   // for the coach view; fails soft
       const got = lessonPasses(next, s.lessonN)
       if (!passed) setNotice(`Not passed yet: finish within ${limit}% of the best plan. Try a new one.`)
       else if (got >= PASSES_NEEDED && lessonPasses(prev, s.lessonN) < PASSES_NEEDED) {
@@ -195,6 +220,7 @@ export default function Gauntlet() {
         player: normName(player), day: s.day, planOver: s.planOver, curveOver: s.curveOver, totalOver: s.totalOver, stars: s.stars,
         planCost: s.planCost, bestCost: s.bestCost, overtime: s.overtime, dumps: s.dumps, skills: s.skills, plan: s.plan, saved: false,
       }
+      try { localStorage.removeItem(RUN_KEY) } catch { /* ignore */ }
       const key = doneKey(s.day, player)
       setDone(d => { const n = { ...d, [key]: rec }; write(K_DONE, pruneDone(n)); return n })
       persist(player, rec)
@@ -211,6 +237,8 @@ export default function Gauntlet() {
     if (dayState.status !== 'ready') return
     const again = !!myToday() || startedToday()
     setNotice(''); setSaveNote(null)
+    const resume = resumableRun()
+    if (resume) { setPlay({ scenario: dayState.scenario, best: dayState.best, mode: 'daily', scored: true, resume, key: Date.now() }); return }
     setPlay({ scenario: dayState.scenario, best: dayState.best, mode: again ? 'practice' : 'daily', scored: !again, key: Date.now() })
   }
   const startLesson = n => {
@@ -228,6 +256,19 @@ export default function Gauntlet() {
     }, 30)
   }
 
+  // A scored Daily that was started on this device and not finished (reload, phone sleep, app switch).
+  function resumableRun() {
+    if (dayState.status !== 'ready' || myToday()) return null
+    try {
+      const r = decodeRun(dayState.scenario, 'daily', localStorage.getItem(RUN_KEY), player)
+      return hasProgress(r) ? r : null
+    } catch { return null }
+  }
+  const saveRun = state => {
+    const p = playRef.current
+    if (!p) return
+    try { if (!state) localStorage.removeItem(RUN_KEY); else localStorage.setItem(RUN_KEY, encodeRun(p.scenario, p.mode, state, player)) } catch { /* storage full or blocked: the run just can't be resumed */ }
+  }
   function startedToday() {
     try { return (JSON.parse(localStorage.getItem(K_STARTED) || '[]')).includes(doneKey(today, player)) } catch { return false }
   }
@@ -269,7 +310,10 @@ export default function Gauntlet() {
   if (play) {
     return (
       <div className="gx-shell" ref={rootRef}>
-        <Play key={play.key} scenario={play.scenario} best={play.best} mode={play.mode} onFinish={onFinish} onExit={exitPlay} onPlanLocked={play.scored ? markStarted : undefined} />
+        <RunBoundary key={play.key} resumed={!!play.resume} onExit={exitPlay}>
+          <Play scenario={play.scenario} best={play.best} mode={play.mode} onFinish={onFinish} onExit={exitPlay} onPlanLocked={play.scored ? markStarted : undefined}
+            resume={play.resume} onRunState={play.scored ? saveRun : undefined} />
+        </RunBoundary>
         {saveNote && <SaveNote status={saveNote.status} />}
       </div>
     )
@@ -282,6 +326,11 @@ export default function Gauntlet() {
   const rank = bandOf(rows, player)
   const wk = myWeek(thisWeek, player)
   const ready = dayState.status === 'ready'
+  const resume = resumableRun()
+  // The first coach pick for this player that is not done yet.
+  const pick = picks.filter(a => appliesTo(a, player)).find(a => (a.kind === 'lesson' ? lessonPasses(progress, a.lesson) < 1 : !my)) || null
+  const pickOpen = pick && (pick.kind !== 'lesson' || isUnlocked(progress, pick.lesson))
+  const nowLesson = Array.from({ length: LESSON_COUNT }, (_, i) => i + 1).find(n => isUnlocked(progress, n) && lessonPasses(progress, n) < PASSES_NEEDED)
   const sc = dayState.scenario
   return (
     <div className="gx-shell" ref={rootRef}>
@@ -300,6 +349,13 @@ export default function Gauntlet() {
         </header>
 
         {notice && <div className="gx-notice" role="status">{notice}</div>}
+        {!online && <p className="gx-chip-off" role="status">Offline: practice works, scores are kept on this device and sent later.</p>}
+        {pick && (
+          <div className="gx-pick" role="status">
+            <span>{assignmentText(pick)}{pick.note && <small>{pick.note}</small>}{pick.kind === 'lesson' && !pickOpen && <small>Pass the earlier lessons first to unlock it.</small>}</span>
+            {pickOpen && <button type="button" className="gx-btn gx-btn--primary" disabled={building || (pick.kind !== 'lesson' && !ready)} onClick={() => (pick.kind === 'lesson' ? startLesson(pick.lesson) : startDaily())}>{pick.kind === 'lesson' ? 'Start' : 'Play'}</button>}
+          </div>
+        )}
 
         <div className="gx-hubgrid">
           <div className="gx-col">
@@ -312,8 +368,11 @@ export default function Gauntlet() {
             <article className="gx-card gx-daily" aria-labelledby="gx-daily-h">
               <p className="gx-eyebrow">Daily Day · {prettyDay(today)}</p>
               <h3 id="gx-daily-h">Today's day</h3>
-              {dayState.status === 'building' && <p className="gx-building" role="status"><span className="gx-spin" aria-hidden="true" />Building today's day...</p>}
-              {dayState.status === 'error' && <p className="gx-empty" role="alert">Couldn't build today's day. Reload the page to try again.</p>}
+              {dayState.status === 'building' && <div className="gx-skel" role="status" aria-label="Building today's day"><i /><i /><i /></div>}
+              {dayState.status === 'error' && (
+                <div className="gx-error" role="alert">Couldn't build today's day.{' '}
+                  <button type="button" className="gx-link" onClick={() => setTries(n => n + 1)}>Try again</button></div>
+              )}
               {ready && (
                 <div className="gx-facts">
                   <span>{sc.teams.length} trucks</span><span>{sc.jobs.length} jobs</span><span>+ a curveball</span>
@@ -323,13 +382,14 @@ export default function Gauntlet() {
                 <div className="gx-played">
                   <Stars n={my.stars} />
                   <p><b>Played today: {my.totalOver === 0 ? 'matched the best day' : `${signed(my.totalOver)} min`}</b>{my.totalOver > 0 ? ' over the best day.' : my.totalOver < 0 ? ' vs the best day.' : '.'}</p>
-                  {my.saved === false && <p className="gx-empty">Saving your score...</p>}
+                  {my.saved === false && <p className="gx-empty">{week.missingTable ? 'Saved on this device only.' : 'Saving your score...'}</p>}
                 </div>
-              ) : startedToday() ? <p className="gx-sub">You locked in today's day but didn't finish, so it can't be scored again. Replays are practice.</p>
+              ) : resume ? <p className="gx-sub">Your run is saved. Pick it up where you left off; it still counts.</p>
+                : startedToday() ? <p className="gx-sub">You locked in today's day but didn't finish, so it can't be scored again. Replays are practice.</p>
                 : <p className="gx-sub">Same day for everyone. Your first run counts once you lock in. Plan for about 5 to 10 minutes.</p>}
               <div className="gx-actions">
                 <button type="button" className="gx-btn gx-btn--primary gx-btn--big" disabled={!ready || week.loading} onClick={startDaily}>
-                  {my || startedToday() ? 'Practice today again' : 'Play today\'s day'}
+                  {resume ? 'Continue today\'s day' : my || startedToday() ? 'Practice today again' : 'Play today\'s day'}
                 </button>
               </div>
               {my && <p className="gx-empty">Another run is practice and isn't saved.</p>}
@@ -338,7 +398,7 @@ export default function Gauntlet() {
             <article className="gx-card" aria-labelledby="gx-train-h">
               <h3 id="gx-train-h">Training</h3>
               <p className="gx-sub">Short lessons, one idea each. Pass a lesson twice, on two different days, to unlock the next.</p>
-              <ol className="gx-lessons">
+              <ol className="gx-lessons gx-path">
                 {Array.from({ length: LESSON_COUNT }, (_, i) => i + 1).map(n => {
                   const open = isUnlocked(progress, n)
                   const got = lessonPasses(progress, n)
@@ -346,10 +406,10 @@ export default function Gauntlet() {
                   const limit = Number.isFinite(Number(info.pass)) ? Number(info.pass) : DEFAULT_PASS_PCT
                   const lockText = `Pass lesson ${n - 1} twice first`
                   return (
-                    <li key={n}>
+                    <li key={n} className={(got >= PASSES_NEEDED ? 'is-done ' : '') + (n === nowLesson ? 'is-now' : '')}>
                       <button type="button" className={'gx-lesson' + (open ? '' : ' is-locked')} disabled={!open || building}
                         onClick={() => startLesson(n)} aria-label={`Lesson ${n}: ${info.title}. ${open ? `Passed ${got} of ${PASSES_NEEDED} times. Pass means within ${limit}% of the best plan` : `Locked. ${lockText}`}`}>
-                        <span className="gx-lesson-n" aria-hidden="true">{open ? n : '🔒'}</span>
+                        <span className="gx-lesson-n" aria-hidden="true">{!open ? <Lock /> : got >= PASSES_NEEDED ? '✓' : n}</span>
                         <span className="gx-lesson-t"><b>{info.title}</b><small>{open ? `Passed ${got} of ${PASSES_NEEDED} · within ${limit}% of best` : lockText}</small></span>
                         {open && <Stars n={lessonStars(progress, n)} />}
                       </button>
@@ -411,6 +471,9 @@ export default function Gauntlet() {
   )
 }
 
+const Lock = () => (
+  <svg className="gx-lock-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /><rect x="3" y="7" width="10" height="7" rx="2" fill="currentColor" /></svg>
+)
 function Row({ r }) {
   return (
     <tr className={r.isMe ? 'is-me' : ''}>

@@ -1,21 +1,8 @@
 // Pure logic shared by HQ, Profile and Insights. No React, no network.
-
-export const ATT_TYPES = {
-  ncns: { label: 'No Call No Show', points: 10 },
-  same_day: { label: 'Same Day Call Out', points: 4 },
-  late_30: { label: '30+ Min Late', points: 2 },
-  late: { label: 'Late', points: 1 },
-}
-
-export const CLIP_TYPES = [
-  { value: 'seatbelt', label: 'Seatbelt Violation', short: 'Seatbelt' },
-  { value: 'distracted', label: 'Distracted Driving', short: 'Distracted' },
-  { value: 'backing', label: 'Backing Without a Spotter', short: 'Backing' },
-]
-
-export const ATT_YELLOW = 6
-export const ATT_RED = 8
-export const CLIP_LIMIT = 3
+// Point rules (types, thresholds, attPoints, clip helpers) live in dayOpsRules.js: one place for every page.
+import { denverWall } from './dates.js'
+import { ATT_TYPES, CLIP_TYPES, ATT_YELLOW, ATT_RED, CLIP_LIMIT, attPoints, clipCounts, clipMax, attColor, clipColor, matchSafetyMember } from './dayOpsRules.js'
+export { ATT_TYPES, CLIP_TYPES, ATT_YELLOW, ATT_RED, CLIP_LIMIT, attPoints, clipCounts, clipMax, attColor, clipColor, matchSafetyMember }
 
 // ---------- dates (all local, date-only strings 'YYYY-MM-DD') ----------
 export function parseDay(str) {
@@ -23,7 +10,7 @@ export function parseDay(str) {
   return new Date(y, m - 1, d)
 }
 export function todayStart() {
-  const n = new Date()
+  const n = denverWall() // Salt Lake calendar day, whatever zone the device is in
   return new Date(n.getFullYear(), n.getMonth(), n.getDate())
 }
 export function toDayStr(d) {
@@ -37,34 +24,6 @@ export function daysSince(str) {
 }
 export function daysUntil(str) {
   return -daysSince(str)
-}
-
-// ---------- scoring ----------
-export function attPoints(incs) {
-  return incs.reduce((s, i) => s + (ATT_TYPES[i.type]?.points ?? i.points ?? 0), 0)
-}
-
-export function clipCounts(incs) {
-  const counts = {}
-  for (const t of CLIP_TYPES) counts[t.value] = 0
-  for (const i of incs) if (counts[i.type] != null) counts[i.type]++
-  return counts
-}
-
-export function clipMax(incs) {
-  return Math.max(0, ...Object.values(clipCounts(incs)))
-}
-
-export function attColor(pts) {
-  if (pts >= ATT_RED) return 'red'
-  if (pts >= ATT_YELLOW) return 'yellow'
-  return 'green'
-}
-
-export function clipColor(count) {
-  if (count >= CLIP_LIMIT) return 'red'
-  if (count === CLIP_LIMIT - 1) return 'yellow'
-  return 'green'
 }
 
 export function worstColor(...colors) {
@@ -82,8 +41,10 @@ export function riskScore(pts, maxClip) {
 
 // Days since the most recent incident of any kind. Infinity = never had one.
 export function streakDays(incs) {
-  if (!incs.length) return Infinity
-  return Math.max(0, Math.min(...incs.map(i => daysSince(i.date))))
+  // Future-dated rows (a typo) are ignored so they can't show "Incident today".
+  const past = incs.map(i => daysSince(i.date)).filter(d => d >= 0)
+  if (!past.length) return Infinity
+  return Math.min(...past)
 }
 
 export const STREAK_MILESTONES = [14, 30, 60, 90, 180, 365]
@@ -130,7 +91,7 @@ export function detectPatterns(attIncs, windowDays = 60) {
   }
   const last14 = days(attIncs.filter(i => daysSince(i.date) <= 14)).size
   if (last14 >= PATTERN_MIN) flags.push(`${last14} incidents in the last 14 days`)
-  const now = new Date()
+  const now = todayStart()
   const thisKey = toDayStr(new Date(now.getFullYear(), now.getMonth(), 1)).slice(0, 7)
   const lastKey = toDayStr(new Date(now.getFullYear(), now.getMonth() - 1, 1)).slice(0, 7)
   const thisMonth = days(attIncs.filter(i => String(i.date).slice(0, 7) === thisKey)).size
@@ -143,7 +104,7 @@ export function detectPatterns(attIncs, windowDays = 60) {
 
 // ---------- chart buckets ----------
 export function monthlyBuckets(incs, n = 6) {
-  const now = new Date()
+  const now = todayStart()
   const out = []
   for (let k = n - 1; k >= 0; k--) {
     const d = new Date(now.getFullYear(), now.getMonth() - k, 1)
@@ -165,19 +126,30 @@ export function weekdayBuckets(incs) {
   return labels.map((label, idx) => ({ label, count: counts[idx] }))
 }
 
-// Find the safety_members row for an attendance member: same id first, then same name.
-export function matchSafetyMember(att, safetyMembers) {
-  return (
-    safetyMembers.find(s => s.id === att.id) ||
-    safetyMembers.find(s => s.name.trim().toLowerCase() === att.name.trim().toLowerCase()) ||
-    null
-  )
-}
-
 export function initials(name) {
   return name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
+// Task progress for the current week, counting only days that have happened (today included).
+// Returns { tasksThisWeek, dueSoFar, done, missed, pct } where pct is null when nothing was due yet.
+export function weekProgress(tasks, today = todayStart()) {
+  const { start, end } = weekBounds(today)
+  const todayStr = toDayStr(today)
+  const dated = d => /^\d{4}-\d{2}-\d{2}$/.test(d)
+  let tasksThisWeek = 0, dueSoFar = 0, done = 0, missed = 0
+  for (const t of tasks || []) {
+    const days = (t.days || []).filter(dated).filter(d => d >= start && d <= end)
+    if (days.length) tasksThisWeek++
+    for (const d of days) {
+      if (d > todayStr) continue
+      dueSoFar++
+      const st = t.completions?.[d]
+      if (st === 'done') done++
+      else if (st === 'missed') missed++
+    }
+  }
+  return { tasksThisWeek, dueSoFar, done, missed, pct: dueSoFar ? Math.round((done / dueSoFar) * 100) : null }
+}
 // ---------- task boards ----------
 const firstName = s => s.trim().toLowerCase().split(/\s+/)[0]
 
@@ -292,6 +264,7 @@ export function leaderRow(e) {
   const needed = ajs == null ? null : Math.ceil(RES_AJS_STANDARD * (resJobs + 1) - ajs * resJobs)
   return {
     key: e.serviceResourceId || cleanLeaderName(e.firstName, e.lastName),
+    ids: e.mergedIds || (e.serviceResourceId ? [e.serviceResourceId] : []),
     name: cleanLeaderName(e.firstName, e.lastName),
     title: e.title || '',
     role: e.roleCode || null, // CEL crew, CSL crew lead, SSL senior
@@ -395,7 +368,10 @@ export function priceDistribution(prices) {
 
 // ---------- per-person prices from synced routes (route_days rows) ----------
 export const isResidentialJob = j => /resi/i.test(`${j?.t ?? ''} ${j?.rt ?? ''}`)
-export const isCompletedJob = j => /complete/i.test(String(j?.s ?? ''))
+// Ops status strings seen in synced data: 'Completed', 'completed', 'cannot_complete', 'scheduled'.
+// "cannot_complete" and "Incomplete" contain the word "complete" but are NOT sold jobs (same words as extension/stops.js NOT_DONE).
+const NOT_COMPLETED = /incomplete|not.?complete|cannot|cancel|no.?show/i
+export const isCompletedJob = j => { const s = String(j?.s ?? ''); return /complete/i.test(s) && !NOT_COMPLETED.test(s) }
 const nameKey = n => String(n).toLowerCase().replace(/\s+/g, ' ').trim()
 
 // Ops records two kinds of discount on a job:
@@ -461,9 +437,13 @@ export function discountSummary(jobs) {
 // else same first name + first 3 letters of the last name (only if that's unique).
 export function pricesForRow(index, row) {
   if (!index || !row) return []
-  if (row.key && index.byId.has(row.key)) return index.byId.get(row.key)
+  // A merged person ("Silva1" + "Silva2") has several ops ids: union the jobs of all of them plus the exact name match.
+  // The same job object is shared by every crew member on it, so a Set removes repeats.
+  const found = new Set()
+  for (const id of new Set([row.key, ...(row.ids || [])])) if (id && index.byId.has(id)) index.byId.get(id).forEach(j => found.add(j))
   const k = nameKey(row.name)
-  if (index.byName.has(k)) return index.byName.get(k)
+  if (index.byName.has(k)) index.byName.get(k).forEach(j => found.add(j))
+  if (found.size) return [...found]
   const [first, ...rest] = k.split(' ')
   const pre = rest.join(' ').slice(0, 3)
   if (!pre) return []
@@ -497,7 +477,7 @@ function combine(rows) {
   const main = [...rows].sort((a, b) => (b.jobCount || 0) - (a.jobCount || 0))[0]
   const sum = f => rows.reduce((t, e) => t + (f(e) || 0), 0)
   const has = k => rows.some(e => typeof e[k] === 'number')
-  const out = { ...main, mergedFrom: rows.map(e => `${e.firstName} ${e.lastName}`.trim()) }
+  const out = { ...main, mergedFrom: rows.map(e => `${e.firstName} ${e.lastName}`.trim()), mergedIds: rows.map(e => e.serviceResourceId).filter(Boolean) }
   out.jobCount = sum(e => e.jobCount)
   out.residentialJobCount = sum(e => e.residentialJobCount)
   for (const k of ['revenue', 'residentialRevenue']) out[k] = has(k) ? sum(e => e[k]) : undefined

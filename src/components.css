@@ -153,3 +153,22 @@
   .hq-toolbar { flex-wrap: wrap; }
   .hq-search { flex-basis: 100%; }
 }
+
+/* ---------- Ghost buttons on page surfaces (light mode contrast) ----------
+   Header.css makes .btn-ghost white-on-translucent for the dark chrome. On a page surface that is
+   unreadable in light mode, so outside the sidebar/top bar use the surface tokens instead. */
+.main .btn-ghost, .modal .btn-ghost, .err-card .btn-ghost, .install-card .btn-ghost, .fb .btn-ghost {
+  background: var(--surface); color: var(--gray-700); border: 1px solid var(--gray-300);
+}
+.main .btn-ghost:hover, .modal .btn-ghost:hover, .err-card .btn-ghost:hover, .fb .btn-ghost:hover {
+  background: var(--surface-2); color: var(--gray-900); border-color: var(--blue-accent); transform: none;
+}
+.main .btn, .modal .btn { min-height: 44px; justify-content: center; }
+/* ---------- Shell states: crash card, offline bar, inline loading ---------- */
+.err-card { max-width: 460px; margin: 40px auto; padding: 24px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.err-card h2 { font-family: var(--font-display); font-size: 20px; margin-bottom: 8px; color: var(--gray-900); }
+.err-card p { color: var(--gray-600); font-size: 14px; margin-bottom: 16px; }
+.err-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.net-bar { position: sticky; top: 0; z-index: 50; background: var(--warn-bg); color: var(--warn-fg); border-bottom: 1px solid var(--warn-line); text-align: center; font-size: 13px; font-weight: 600; padding: 6px 12px; }
+.net-bar button { margin-left: 10px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--warn-line); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.main-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 60px 0; color: var(--gray-500); font-size: 14px; }

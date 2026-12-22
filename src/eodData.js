@@ -1,5 +1,12 @@
 import { supabase } from './supabase'
-import { expiredFolders } from './eodLogic'
+// SHARED STATUS LOADER (for FleetBoard and anything else that shows a truck's EOD status):
+//   import { loadYardStatus } from './eodData'            // path as seen from src/
+//   const y = await loadYardStatus(trucks.map(t => t.id)) // trucks = [{ id, name }]
+//   y.byTruck[truckId]  -> currentStatus(): { load, dump, at, by, note, source:'eod'|'update', report } or null
+//   y.reports / y.updates / y.latest / y.latestUpd, y.error, y.missingTable, y.updatesMissing, y.partial (older statuses failed to load)
+// Print it with statusLabel(st) from eodLogic; use isFreshStatus(st) to decide if it is "last night's".
+// Gas and photos come from st.report (only trust them when isFresh(st.report)).
+import { expiredFolders, yardStatus } from './eodLogic'
 
 const BUCKET = 'eod-photos'
 const MAX_SIDE = 1280
@@ -72,10 +79,13 @@ export async function fetchRecentReports(days = 8) {
 }
 
 // The newest report for each of these trucks, however old (so a truck that sat unused for two weeks still shows its status).
+// One query for all of them; the newest per truck is picked here. Throws on error.
 export async function fetchLatestReports(truckIds) {
-  const rows = await Promise.all(truckIds.map(id =>
-    supabase.from('eod_reports').select('*').eq('truck_id', id).order('submitted_at', { ascending: false }).limit(1).then(r => r.data?.[0] || null)))
-  return rows.filter(Boolean)
+  if (!truckIds.length) return []
+  const { data, error } = await supabase.from('eod_reports').select('*').in('truck_id', truckIds).order('submitted_at', { ascending: false }).limit(500)
+  if (error) throw new Error(error.message)
+  const seen = new Set()
+  return (data || []).filter(r => (seen.has(r.truck_id) ? false : (seen.add(r.truck_id), true)))
 }
 // Manager status updates. { updates, missingTable }
 export async function fetchStatusUpdates(days = 120) {
@@ -126,3 +136,19 @@ export function loadDraft(truckId) {
   } catch { return null }
 }
 export function clearDraft() { localStorage.removeItem(DRAFT_KEY) }
+
+// Draft for the truck picker: lets the form offer "Continue Truck N" instead of jumping into it.
+export function peekDraft() { return loadDraft(null) }
+// Everything a screen needs to show truck status. truckIds: ids of the trucks to cover.
+// Never throws. { reports, updates, latest, latestUpd, byTruck, error, missingTable, updatesMissing, partial }
+export async function loadYardStatus(truckIds, days = 8) {
+  const r = await fetchRecentReports(days)
+  const u = await fetchStatusUpdates()
+  let older = [], partial = false
+  if (!r.error) {
+    const have = new Set(r.reports.map(x => x.truck_id))
+    try { older = await fetchLatestReports(truckIds.filter(id => !have.has(id))) } catch { partial = true }
+  }
+  const reports = [...r.reports, ...older]
+  return { ...yardStatus(reports, u.updates, truckIds), reports, updates: u.updates, error: r.error, missingTable: r.missingTable, updatesMissing: u.missingTable, partial }
+}

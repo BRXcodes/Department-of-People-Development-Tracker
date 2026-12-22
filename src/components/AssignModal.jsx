@@ -397,7 +397,7 @@ export default function AssignModal({ members, task, onSave, onClose, weekStart 
             weekStart={weekStart}
           />
 
-          <label className="field-label">Reminder</label>
+          <label className="field-label">Reminder <span style={{ fontWeight: 400, color: 'var(--gray-500)' }}>(Salt Lake time, sent to the assignee's phone if they turned on Reminders)</span></label>
           <div className="day-selector">
             {REMINDER_OPTIONS.map(opt => (
               <button

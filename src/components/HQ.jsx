@@ -1,18 +1,30 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react'
+import React, { Suspense, useState, useEffect, useMemo, useRef } from 'react'
+import { lazyRetry } from '../lazy'
+import ErrorBoundary from './ErrorBoundary'
+import { buildFleet, fleetDigest } from '../fleetLogic'
 import { supabase } from '../supabase'
 import { uid } from '../store'
 import Spark from './Spark'
 import Insights from './Insights'
 import HQHero from './HQHero'
-import { buildNeeds } from '../hqBrief'
-import { fetchLatestLeaderboard } from '../leaderboardData'
+import HQToday from './HQToday'
+import HQFocus from './HQFocus'
+import DigestCard from './DigestCard'
+import { buildNeeds, splitNeeds, headlineParts, staleList } from '../hqBrief'
+import { useHqData, timeAgo } from '../hqData'
+import { useHqExtras } from '../hqExtras'
+import { buildPdFocus, belowAjsList, ajsNote, perfByPerson, leaderIsStale } from '../hqPd'
+import { syncedAgo } from '../leaderboardData'
+import { LbSyncBadge } from './LbParts'
+import { syncStatus } from '../lbLogic'
 import {
   ATT_TYPES, CLIP_TYPES, attPoints, clipCounts, clipMax, attColor, clipColor, worstColor,
   riskScore, streakDays, nextMilestone, riskNotes, detectPatterns, monthlyBuckets,
   matchSafetyMember, daysSince, daysUntil, toDayStr, todayStart, CLIP_LIMIT, initials,
-  linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, ajsGapText, mergeLeaderEntries,
+  linkTaskMembers, taskStats,
 } from '../hqLogic'
 import './HQ.css'
+const GauntletManager = lazyRetry(() => import('./gauntlet/GauntletManager.jsx'))
 
 const RANK = { red: 0, yellow: 1, green: 2 }
 
@@ -22,6 +34,9 @@ function streakLabel(days) {
   return `${days}d clean`
 }
 
+function streakPhrase(days) {
+  return days === Infinity ? 'no incidents on record' : `${days} days with no incidents`
+}
 function dueLabel(days) {
   if (days < 0) return `Overdue ${-days}d`
   if (days === 0) return 'Due today'
@@ -42,16 +57,19 @@ function useMedia(query) {
 }
 
 // onGoTab is optional: when the parent passes it, "See Leaderboard" becomes a button.
-export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
-  const [attMembers, setAttMembers] = useState([])
-  const [attIncidents, setAttIncidents] = useState([])
-  const [safetyMembers, setSafetyMembers] = useState([])
-  const [safetyIncidents, setSafetyIncidents] = useState([])
-  const [coachingLogs, setCoachingLogs] = useState([])
-  const [wins, setWins] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState(null)
-
+// `hq` is optional: when the parent passes the result of useHqData() the data is shared and survives
+// profile and tab switches. Without it HQ loads (and caches) its own.
+export default function HQ({ isManager, onViewProfile, board, onGoTab, hq: hqProp, coachCode }) {
+  const own = useHqData({ enabled: !hqProp })
+  const hq = hqProp || own
+  const { attMembers, attIncidents, safetyMembers, safetyIncidents, coachingLogs, wins, leader, loading, loadError } = hq
+  const setAttIncidents = f => hq.set('attIncidents', f)
+  const setSafetyMembers = f => hq.set('safetyMembers', f)
+  const setSafetyIncidents = f => hq.set('safetyIncidents', f)
+  const setCoachingLogs = f => hq.set('coachingLogs', f)
+  const setWins = f => hq.set('wins', f)
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(t) }, [])
   const [filter, setFilter] = useState('all') // all | attention | green
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState('risk') // risk | name | streak
@@ -59,6 +77,13 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   const [showInsights, setShowInsights] = useState(false)
   const [moreId, setMoreId] = useState(null) // row in "Needs you today" showing its extra actions
   const [needsAll, setNeedsAll] = useState(false)
+  const [checkinsOpen, setCheckinsOpen] = useState(false)
+  const [resolveSheet, setResolveSheet] = useState(null) // { emp, log }
+  const [resolveText, setResolveText] = useState('')
+  const [resolveNext, setResolveNext] = useState('')
+  const [resolveError, setResolveError] = useState(null)
+  const [undo, setUndo] = useState(null) // { logId, newLogId, prevOutcome }
+  const [actionError, setActionError] = useState(null)
   const [thanksOpen, setThanksOpen] = useState(false)
   const [thanksAll, setThanksAll] = useState(false)
   const [rosterAll, setRosterAll] = useState(false)
@@ -66,7 +91,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   const needsRef = useRef(null)
   const searchRef = useRef(null)
 
-  const [coachModal, setCoachModal] = useState(null) // { emp, title }
+  const [coachModal, setCoachModal] = useState(null) // { emp, title, trigger? }
   const [coachOutcome, setCoachOutcome] = useState('')
   const [coachAction, setCoachAction] = useState('')
   const [coachFollowUp, setCoachFollowUp] = useState('')
@@ -82,50 +107,9 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   const [qError, setQError] = useState(null)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => { loadAll() }, [])
-
-  // Latest synced leaderboard (optional: HQ works without it)
-  const [leader, setLeader] = useState(null)
-  useEffect(() => { fetchLatestLeaderboard('this_month').then(r => setLeader(r.snapshot)) }, [])
-  const perfById = useMemo(() => {
-    if (!leader) return {}
-    const entries = mergeLeaderEntries(leader.entries) // one row per person
-    const { byEntry } = linkLeaderboard(entries, attMembers)
-    const out = {}
-    for (const e of entries) {
-      const id = byEntry[e.serviceResourceId || `${e.firstName} ${e.lastName}`]
-      // Two rows that clean to different names can still link to one person: keep the bigger one.
-      if (id && (!out[id] || (e.jobCount || 0) > out[id].jobs)) out[id] = leaderRow(e)
-    }
-    return out
-  }, [leader, attMembers])
-
-  async function loadAll() {
-    setLoading(true)
-    setLoadError(null)
-    const results = await Promise.all([
-      supabase.from('attendance_members').select('*').order('name'),
-      supabase.from('attendance_incidents').select('*'),
-      supabase.from('safety_members').select('*').order('name'),
-      supabase.from('safety_incidents').select('*'),
-      supabase.from('coaching_logs').select('*').order('created_at', { ascending: false }),
-      supabase.from('employee_wins').select('*').order('date', { ascending: false }),
-    ])
-    const [am, ai, sm, si, cl, ew] = results
-    // Attendance + safety are required. HQ tables are optional until the SQL has been run.
-    const hardErr = [am, ai, sm, si].find(r => r.error)
-    const hqErr = [cl, ew].find(r => r.error)
-    if (hardErr) setLoadError(`Could not load team data: ${hardErr.error.message}`)
-    else if (hqErr) setLoadError('Coaching and wins tables are missing. Run supabase/hq_tables.sql in the Supabase SQL editor.')
-    setAttMembers(am.data || [])
-    setAttIncidents(ai.data || [])
-    setSafetyMembers(sm.data || [])
-    setSafetyIncidents(si.data || [])
-    setCoachingLogs(cl.data || [])
-    setWins(ew.data || [])
-    setLoading(false)
-  }
-
+  const { pd, routeDays } = useHqExtras({ enabled: !loading && isManager !== false, leaderDate: leader?.period_date })
+  const perfById = useMemo(() => perfByPerson(leader, attMembers), [leader, attMembers])
+  const pdModel = useMemo(() => (pd && !pd.rosterMissing && pd.snapshots?.length ? buildPdFocus(pd) : null), [pd])
   // Task boards (Operations, People Development...) list people by first name. Link them to Attendance.
   const taskLink = useMemo(() => {
     const truckId = board?.teams.find(t => t.name === board.truckTeamName)?.id
@@ -190,6 +174,17 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     patterns: employees.filter(e => e.patterns.length > 0).length,
   }), [employees])
 
+  // One line on the fleet (trucks that can't drive, oldest open issue). Empty when there is nothing to say.
+  const fleetLine = useMemo(() => {
+    if (!isManager || !board) return ''
+    try {
+      const truckId = (board.teams || []).find(t => t.name === board.truckTeamName)?.id
+      if (!truckId) return ''
+      const trucks = (board.members || []).filter(m => m.team_id === truckId)
+      const ids = new Set(trucks.map(m => m.id))
+      return fleetDigest(buildFleet(trucks, (board.tasks || []).filter(t => ids.has(t.memberId)))).line || ''
+    } catch { return '' }
+  }, [isManager, board])
   // Morning brief: everything that needs a decision today.
   const brief = useMemo(() => {
     const followUps = coachingLogs
@@ -202,15 +197,11 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
       .filter(e => e.risk.length > 0)
       .sort((a, b) => b.score - a.score)
 
-    const stale = employees
-      .filter(e => e.color !== 'green')
-      .map(e => ({ emp: e, days: e.lastCoaching ? daysSince(e.lastCoaching) : null }))
-      .filter(x => x.days === null || x.days >= 30)
-      .sort((a, b) => (b.days ?? 9999) - (a.days ?? 9999))
+    const stale = staleList(employees, daysSince)
 
     const recognize = employees
-      .filter(e => e.streak !== Infinity && e.streak >= 30 && !e.myWins.some(w => daysSince(w.date) <= 30))
-      .sort((a, b) => b.streak - a.streak)
+      .filter(e => e.streak >= 30 && !e.myWins.some(w => daysSince(w.date) <= 30))
+      .sort((a, b) => (a.streak === b.streak ? 0 : b.streak - a.streak || (b.streak === Infinity ? 1 : -1)))
 
     const missedTasks = employees
       .filter(e => e.tasks.missed30 > 0)
@@ -220,13 +211,13 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
       .filter(e => e.tasks.dueToday.some(d => !d.done))
       .map(e => ({ emp: e, open: e.tasks.dueToday.filter(d => !d.done) }))
 
-    const belowAjs = employees
-      .map(e => ({ emp: e, perf: perfById[e.id] }))
-      .filter(x => x.perf && x.perf.resJobs > 0 && !x.perf.aboveStandard)
-      .sort((a, b) => a.perf.resAjs - b.perf.resAjs)
-
-    return { critical, followUps, nearLimit, stale, recognize, missedTasks, dueToday, belowAjs }
-  }, [employees, coachingLogs, byId, perfById])
+    const ajs = belowAjsList(perfById)
+    // People Dev red flags (below standard several months running) become one check-in reason.
+    const pdFlags = (pdModel?.focus || [])
+      .filter(f => f.redFlags.length && byId[f.attId])
+      .map(f => ({ emp: byId[f.attId], text: f.redFlags[0].text.replace(/ \(.*$/, '') }))
+    return { critical, followUps, nearLimit, stale, recognize, missedTasks, dueToday, belowAjs: ajs.below, ajsCounted: ajs.counted, pdFlags }
+  }, [employees, coachingLogs, byId, perfById, pdModel])
 
   const filtered = useMemo(() => {
     return employees
@@ -247,9 +238,11 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   }, [employees, filter, search, sortBy])
 
   // ---------- actions ----------
-  function openCoach(emp, title) {
-    setCoachModal({ emp, title: title || `1-on-1 with ${emp.name}` })
-    setCoachOutcome(''); setCoachAction(''); setCoachFollowUp('')
+  // draft (optional): { title, action, followUp, trigger } prefill, e.g. from the AJS coach.
+  function openCoach(emp, title, draft) {
+    setCoachModal({ emp, title: draft?.title || title || `1-on-1 with ${emp.name}`, trigger: draft?.trigger || 'manual' })
+    setCoachOutcome(''); setCoachAction(draft?.action || ''); setCoachFollowUp(draft?.followUp || '')
+    setActionError(null)
   }
 
   async function saveCoaching(e) {
@@ -259,34 +252,93 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     const row = {
       id: uid(),
       employee_id: coachModal.emp.id,
-      trigger: 'manual',
+      trigger: coachModal.trigger || 'manual',
       title: coachModal.title.trim() || '1-on-1',
       outcome: coachOutcome.trim() || null,
       action_required: coachAction.trim() || null,
       follow_up_date: coachFollowUp || null,
     }
+    setActionError(null)
     const { error } = await supabase.from('coaching_logs').insert(row)
     setSaving(false)
-    if (error) { console.error(error); alert("Couldn't save. Check your connection and try again."); return }
+    if (error) { console.error(error); setActionError("Couldn't save. Check your connection and try again."); return }
     setCoachingLogs(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
     setCoachModal(null)
   }
 
-  async function resolveCoaching(logId) {
-    const completed_at = new Date().toISOString()
-    const { error } = await supabase.from('coaching_logs').update({ completed_at }).eq('id', logId)
-    if (error) { console.error(error); return }
-    setCoachingLogs(prev => prev.map(c => (c.id === logId ? { ...c, completed_at } : c)))
+  // Resolve opens a small sheet: what happened, optional next follow-up, then Done (or close without notes).
+  function openResolve(emp, log) {
+    setResolveSheet({ emp, log }); setResolveText(''); setResolveNext(''); setResolveError(null)
   }
-
+  const inDays = n => { const d = todayStart(); d.setDate(d.getDate() + n); return toDayStr(d) }
+  async function submitResolve(e, quick = false) {
+    e?.preventDefault?.()
+    if (saving || !resolveSheet) return
+    setSaving(true); setResolveError(null)
+    const { emp, log } = resolveSheet
+    const completed_at = new Date().toISOString()
+    const note = quick ? '' : resolveText.trim()
+    const outcome = note ? [log.outcome, `Closed: ${note}`].filter(Boolean).join('\n') : log.outcome ?? null
+    const { error } = await supabase.from('coaching_logs').update({ completed_at, outcome }).eq('id', log.id)
+    if (error) { console.error(error); setSaving(false); setResolveError("Couldn't save. Check your connection and try again."); return }
+    setCoachingLogs(prev => prev.map(c => (c.id === log.id ? { ...c, completed_at, outcome } : c)))
+    let newLogId = null
+    if (!quick && resolveNext) {
+      const row = { id: uid(), employee_id: emp.id, trigger: 'manual', title: log.title, outcome: null, action_required: log.action_required ?? null, follow_up_date: resolveNext }
+      const r = await supabase.from('coaching_logs').insert(row)
+      if (r.error) {
+        console.error(r.error)
+        setSaving(false)
+        setResolveSheet(null)
+        setActionError('Closed the follow-up, but the next one was not saved. Add it with +1-on-1.')
+        setUndo({ logId: log.id, newLogId: null, prevOutcome: log.outcome ?? null })
+        return
+      }
+      newLogId = row.id
+      setCoachingLogs(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
+    }
+    setSaving(false)
+    setResolveSheet(null)
+    setUndo({ logId: log.id, newLogId, prevOutcome: log.outcome ?? null })
+  }
+  // Undo within 8 seconds: reopen the log and delete the follow-up created with it.
+  useEffect(() => {
+    if (!undo) return
+    const t = setTimeout(() => setUndo(null), 8000)
+    return () => clearTimeout(t)
+  }, [undo])
+  async function doUndo() {
+    const u = undo
+    if (!u) return
+    const a = await supabase.from('coaching_logs').update({ completed_at: null, outcome: u.prevOutcome }).eq('id', u.logId)
+    if (a.error) { setActionError("Couldn't undo. Check your connection."); setUndo(null); return }
+    setCoachingLogs(prev => prev.map(c => (c.id === u.logId ? { ...c, completed_at: null, outcome: u.prevOutcome } : c)))
+    if (u.newLogId) {
+      const d = await supabase.from('coaching_logs').delete().eq('id', u.newLogId)
+      if (!d.error) setCoachingLogs(prev => prev.filter(c => c.id !== u.newLogId))
+      else setActionError("Reopened the follow-up, but couldn't remove the new one.")
+    }
+    setUndo(null)
+  }
+  // Used by "Send shout-out": logs a win once. Returns true when saved (or it was already there).
+  async function shoutOut(emp, win) {
+    const exists = wins.some(w => w.employee_id === emp.id && String(w.title).trim().toLowerCase() === win.title.toLowerCase() && String(w.date).slice(0, 7) === toDayStr(todayStart()).slice(0, 7))
+    if (exists) return true
+    const row = { id: uid(), employee_id: emp.id, title: win.title, note: win.note || null, date: toDayStr(todayStart()) }
+    const { error } = await supabase.from('employee_wins').insert(row)
+    if (error) { console.error(error); return false }
+    setWins(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
+    return true
+  }
   function openWin(emp, title = '') {
-    setWinModal(emp); setWinTitle(title); setWinNote('')
+    setWinModal(emp); setWinTitle(title); setWinNote(''); setActionError(null)
   }
 
   async function saveWin(e) {
     e.preventDefault()
     if (saving) return
     setSaving(true)
+    setActionError(null)
     const row = {
       id: uid(),
       employee_id: winModal.id,
@@ -296,7 +348,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     }
     const { error } = await supabase.from('employee_wins').insert(row)
     setSaving(false)
-    if (error) { console.error(error); alert("Couldn't save. Check your connection and try again."); return }
+    if (error) { console.error(error); setActionError("Couldn't save. Check your connection and try again."); return }
     setWins(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
     setWinModal(null)
   }
@@ -347,7 +399,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     }
   }
 
-  if (loading) {
+  if (loading && !attMembers.length) {
     return (
       <div className="hq-loading">
         <div className="loading-spinner" />
@@ -357,10 +409,11 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   }
 
   const needs = buildNeeds(brief)
+  const { urgent, checkin } = splitNeeds(needs)
   const needLimit = isPhone ? 5 : 8
-  const needsShown = needsAll ? needs : needs.slice(0, needLimit)
-  const ajsTotal = employees.filter(e => perfById[e.id]?.resJobs > 0).length
-  const ajsBelow = brief.belowAjs.length
+  const urgentShown = needsAll ? urgent : urgent.slice(0, needLimit)
+  const ajsLine = ajsNote({ counted: brief.ajsCounted, below: brief.belowAjs })
+  const leaderStale = leaderIsStale(leader)
   const searching = search.trim().length > 0
   const rosterLimit = isPhone && !rosterAll && !searching ? 8 : Infinity
   const rosterShown = filtered.slice(0, rosterLimit)
@@ -381,6 +434,21 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     el.focus({ preventScroll: true })
   }
 
+  const renderNeed = n => (
+    <NeedRow
+      key={n.emp.id}
+      need={n}
+      maxChips={2}
+      isManager={isManager}
+      open={moreId === n.emp.id}
+      onToggle={() => setMoreId(cur => (cur === n.emp.id ? null : n.emp.id))}
+      onProfile={() => onViewProfile(n.emp.id)}
+      onResolve={() => openResolve(n.emp, n.primary.log)}
+      onCoach={openCoach}
+      onQuick={openQuick}
+      onWin={openWin}
+    />
+  )
   const filterChips = [
     ['all', 'All', stats.total],
     ['attention', 'Needs attention', stats.red + stats.yellow],
@@ -389,16 +457,29 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
 
   return (
     <div className="hq">
-      <HQHero needCount={needs.length} onJump={jumpToNeeds} onFind={findSomeone} />
-
-      {loadError && <div className="hq-banner">{loadError}</div>}
+      <HQHero parts={headlineParts({ urgent, checkin })} done={needs.length === 0} onJump={jumpToNeeds} onFind={findSomeone}
+        updatedText={hq.updatedAt ? `Updated ${timeAgo(hq.updatedAt)}` : ''} refreshing={hq.refreshing} onRefresh={() => hq.reload({ silent: true })} />
+      {loadError && <div className="hq-banner" role="alert">{loadError}{hq.updatedAt ? ` Showing data from ${new Date(hq.updatedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.` : ''}</div>}
+      {hq.hqTablesMissing && <div className="hq-banner" role="alert">Coaching and wins tables are missing. Run supabase/hq_tables.sql in the Supabase SQL editor.</div>}
+      {actionError && <div className="hq-banner" role="alert">{actionError} <button type="button" className="hq-link" onClick={() => setActionError(null)}>Dismiss</button></div>}
+      {isManager && <HQToday board={board} onGoTab={onGoTab} />}
+      {fleetLine && (
+        <p className="hq-teamnote">
+          {fleetLine}{onGoTab && <> <button type="button" className="hq-link" onClick={() => onGoTab('fleet')}>Open Fleet</button></>}
+        </p>
+      )}
+      {isManager && (
+        <ErrorBoundary resetKey="gauntlet-mgr" title="Coach view hit a problem" message="The rest of HQ still works.">
+          <Suspense fallback={null}><GauntletManager accessCode={coachCode} /></Suspense>
+        </ErrorBoundary>
+      )}
 
       <div className="hq-top">
         {/* ---------- Needs you today ---------- */}
         <section className="hq-panel hq-needs" aria-labelledby="hq-needs-h">
           <header className="hq-panel-head">
             <h3 id="hq-needs-h" ref={needsRef} tabIndex={-1} className="hq-label">Needs you today</h3>
-            <span className="hq-count">{needs.length}</span>
+            <span className="hq-count">{urgent.length}</span>
           </header>
           {needs.length === 0 ? (
             <div className="hq-clear">
@@ -407,46 +488,57 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
               </span>
               <div>
                 <strong>Nobody needs you right now.</strong>
-                {brief.recognize[0] && <span>Next: say thanks to {brief.recognize[0].name} ({brief.recognize[0].streak} days with no incidents).</span>}
+                {brief.recognize[0] && <span>Next: say thanks to {brief.recognize[0].name} ({streakPhrase(brief.recognize[0].streak)}).</span>}
               </div>
             </div>
           ) : (
-            <ul className="hq-need-list">
-              {needsShown.map(n => (
-                <NeedRow
-                  key={n.emp.id}
-                  need={n}
-                  maxChips={2}
-                  isManager={isManager}
-                  open={moreId === n.emp.id}
-                  onToggle={() => setMoreId(cur => (cur === n.emp.id ? null : n.emp.id))}
-                  onProfile={() => onViewProfile(n.emp.id)}
-                  onResolve={resolveCoaching}
-                  onCoach={openCoach}
-                  onQuick={openQuick}
-                  onWin={openWin}
-                />
-              ))}
-            </ul>
-          )}
-          {needs.length > needLimit && (
-            <button type="button" className="hq-more" onClick={() => setNeedsAll(v => !v)} aria-expanded={needsAll}>
-              {needsAll ? 'Show fewer' : `Show ${needs.length - needLimit} more`}
-            </button>
+            <>
+              {urgent.length === 0 && <p className="hq-sub hq-pad">Nothing urgent today.</p>}
+              {urgent.length > 0 && (
+                <ul className="hq-need-list">
+                  {urgentShown.map(n => renderNeed(n))}
+                </ul>
+              )}
+              {urgent.length > needLimit && (
+                <button type="button" className="hq-more" onClick={() => setNeedsAll(v => !v)} aria-expanded={needsAll}>
+                  {needsAll ? 'Show fewer' : `Show ${urgent.length - needLimit} more`}
+                </button>
+              )}
+              {checkin.length > 0 && (
+                <>
+                  <button type="button" className="hq-more hq-checkin-toggle" onClick={() => setCheckinsOpen(v => !v)} aria-expanded={checkinsOpen}>
+                    {checkinsOpen ? 'Hide check-ins' : `Show ${checkin.length} check-in${checkin.length === 1 ? '' : 's'}`}
+                  </button>
+                  {checkinsOpen && (
+                    <ul className="hq-need-list" aria-label="Check-ins">
+                      {checkin.map(n => renderNeed(n))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </>
           )}
         </section>
 
         <div className="hq-side">
           {/* ---------- Team note: res AJS ---------- */}
-          {ajsTotal > 0 && (
+          {leader?.captured_at && syncStatus(leader.captured_at).level !== 'ok' && <LbSyncBadge capturedAt={leader.captured_at} />}
+          {ajsLine && (
             <p className="hq-teamnote">
-              {ajsBelow === 0
-                ? `Everyone is at or above $${RES_AJS_STANDARD} res AJS this month`
-                : `${ajsBelow} of ${ajsTotal} are under $${RES_AJS_STANDARD} res AJS this month`}
+              {ajsLine}
+              {leader?.captured_at && <span className={leaderStale ? 'hq-stale' : ''}> · Leaderboard synced {syncedAgo(leader.captured_at)}</span>}
               {onGoTab
                 ? <> · <button type="button" className="hq-link" onClick={() => onGoTab('leaderboard')}>See Leaderboard</button></>
                 : ' · Details are on the Leaderboard'}
             </p>
+          )}
+          {isManager && (
+            <HQFocus employees={employees} perfById={perfById} pdModel={pdModel} pd={pd} routeDays={routeDays} onGoTab={onGoTab}
+              onLog={(emp, draft) => openCoach(emp, null, draft)} onShout={shoutOut} />
+          )}
+          {isManager && (
+            <DigestCard board={board} attMembers={attMembers} attIncidents={attIncidents} safetyMembers={safetyMembers}
+              safetyIncidents={safetyIncidents} coachingLogs={coachingLogs} wins={wins} />
           )}
 
           {/* ---------- Worth a thank-you ---------- */}
@@ -465,10 +557,10 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
                         <div className="hq-need-main">
                           <div className="hq-need-body">
                             <button type="button" className="hq-name" onClick={() => onViewProfile(e.id)}>{e.name}</button>
-                            <span className="hq-sub">{e.streak} days with no incidents, no win logged in 30 days</span>
+                            <span className="hq-sub">{streakPhrase(e.streak)}, no win logged in 30 days</span>
                           </div>
                           {isManager && (
-                            <button type="button" className="hq-btn positive" aria-label={`Recognize ${e.name}`} onClick={() => openWin(e, `${e.streak} days incident-free`)}>
+                            <button type="button" className="hq-btn positive" aria-label={`Recognize ${e.name}`} onClick={() => openWin(e, e.streak === Infinity ? 'Clean record, no incidents' : `${e.streak} days incident-free`)}>
                               <Trophy /> Recognize
                             </button>
                           )}
@@ -636,7 +728,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
                               {c.action_required && <span className="hq-coaching-action">Action: {c.action_required}</span>}
                               {c.follow_up_date && <span className="hq-coaching-followup">Follow-up: {c.follow_up_date}</span>}
                             </div>
-                            {isManager && <button type="button" className="hq-btn positive" aria-label={`Resolve ${c.title} for ${emp.name}`} onClick={() => resolveCoaching(c.id)}>Resolve</button>}
+                            {isManager && <button type="button" className="hq-btn positive" aria-label={`Resolve ${c.title} for ${emp.name}`} onClick={() => openResolve(emp, c)}>Resolve</button>}
                           </div>
                         ))}
                       </div>
@@ -699,7 +791,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
                       ))}
                 </div>
                 <label className="field-label">Date</label>
-                <input className="field-input" type="date" value={qDate} onChange={e => setQDate(e.target.value)} />
+                <input className="field-input" type="date" max={toDayStr(todayStart())} value={qDate} onChange={e => setQDate(e.target.value)} />
                 <label className="field-label">Note (optional)</label>
                 <input className="field-input" value={qNote} onChange={e => setQNote(e.target.value)} placeholder="What happened..." />
                 {qError && <p className="error-msg">{qError}</p>}
@@ -734,6 +826,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
                 <input className="field-input" value={coachAction} onChange={e => setCoachAction(e.target.value)} />
                 <label className="field-label">Follow-up date (optional)</label>
                 <input className="field-input" type="date" value={coachFollowUp} onChange={e => setCoachFollowUp(e.target.value)} />
+                {actionError && <p className="error-msg">{actionError}</p>}
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-cancel" onClick={() => setCoachModal(null)}>Cancel</button>
@@ -761,6 +854,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
                 <input className="field-input" value={winTitle} onChange={e => setWinTitle(e.target.value)} placeholder="e.g. Best AJS week, Google review..." autoFocus />
                 <label className="field-label">Notes (optional)</label>
                 <input className="field-input" value={winNote} onChange={e => setWinNote(e.target.value)} />
+                {actionError && <p className="error-msg">{actionError}</p>}
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-cancel" onClick={() => setWinModal(null)}>Cancel</button>
@@ -768,6 +862,42 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {/* ---------- Close a follow-up ---------- */}
+      {resolveSheet && (
+        <div className="modal-overlay" onClick={() => setResolveSheet(null)}>
+          <div className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()} role="dialog" aria-label={`Close follow-up with ${resolveSheet.emp.name}`}>
+            <div className="modal-header">
+              <h2>Close follow-up with {resolveSheet.emp.name}</h2>
+              <button className="modal-close" onClick={() => setResolveSheet(null)} aria-label="Cancel">✕</button>
+            </div>
+            <form onSubmit={submitResolve}>
+              <div className="modal-body">
+                <p className="hq-sub">{resolveSheet.log.title}</p>
+                <label className="field-label">What happened (optional)</label>
+                <textarea className="field-input" rows={3} value={resolveText} onChange={e => setResolveText(e.target.value)} autoFocus />
+                <label className="field-label">Next follow-up (optional)</label>
+                <div className="hq-quick">
+                  <button type="button" className={`hq-btn ${resolveNext === inDays(7) ? 'solid' : ''}`} onClick={() => setResolveNext(inDays(7))}>In 1 week</button>
+                  <button type="button" className={`hq-btn ${resolveNext === inDays(14) ? 'solid' : ''}`} onClick={() => setResolveNext(inDays(14))}>In 2 weeks</button>
+                  <button type="button" className={`hq-btn ${resolveNext === '' ? 'solid' : ''}`} onClick={() => setResolveNext('')}>No more</button>
+                </div>
+                <input className="field-input" type="date" min={toDayStr(todayStart())} value={resolveNext} onChange={e => setResolveNext(e.target.value)} aria-label="Next follow-up date" />
+                {resolveError && <p className="error-msg" role="alert">{resolveError}</p>}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn-cancel" disabled={saving} onClick={e => submitResolve(e, true)}>Close without notes</button>
+                <button type="submit" className="btn-confirm" disabled={saving}>{saving ? 'Saving...' : 'Done'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {undo && (
+        <div className="hq-toast" role="status">
+          <span>Follow-up closed.</span>
+          <button type="button" className="hq-toast-btn" onClick={doUndo}>Undo</button>
         </div>
       )}
     </div>
@@ -805,7 +935,7 @@ function NeedRow({ maxChips, need, isManager, open, onToggle, onProfile, onResol
         </div>
         <div className="hq-need-actions">
           {isManager && (primary.type === 'resolve' ? (
-            <button type="button" className="hq-btn solid" aria-label={`Resolve follow-up for ${emp.name}`} onClick={() => onResolve(primary.log.id)}>Resolve</button>
+            <button type="button" className="hq-btn solid" aria-label={`Resolve follow-up for ${emp.name}`} onClick={onResolve}>Resolve</button>
           ) : (
             <button type="button" className="hq-btn solid" aria-label={`Start 1-on-1 with ${emp.name}`} onClick={() => onCoach(emp, primary.title)}>Start 1-on-1</button>
           ))}

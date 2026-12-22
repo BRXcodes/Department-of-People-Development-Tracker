@@ -442,3 +442,16 @@
     justify-content: flex-end;
   }
 }
+
+/* Day-ops: buttons as cards, error banner, undo toast, bigger tap targets */
+button.att-stat { font: inherit; color: inherit; width: 100%; min-height: 44px; }
+.att-stat[aria-pressed="true"] { outline: 3px solid var(--accent-solid); outline-offset: 1px; }
+.btn-log { min-height: 44px; padding: 0 14px; }
+.att-incident-remove { min-width: 44px; min-height: 44px; font-size: 15px; }
+.att-remove-emp { min-height: 44px; }
+.att-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: var(--bad-bg); color: var(--bad-fg); border: 1px solid var(--bad); font-size: 13.5px; }
+.att-error button { min-width: 44px; min-height: 44px; background: none; border: 0; color: inherit; font-size: 15px; }
+.att-confirm-remove { min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--bad-fg); color: #fff; font-weight: 700; }
+.att-confirm-remove:disabled { opacity: 0.5; }
+.att-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1200; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--gray-900); color: var(--surface); box-shadow: var(--shadow-md); font-size: 14px; }
+.att-toast button { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--surface); color: var(--gray-900); font-weight: 700; }

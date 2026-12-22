@@ -108,3 +108,15 @@
 .pd-slot.raffle { background: rgba(249,115,22,0.10); border-color: rgba(249,115,22,0.35); }
 .pd-add-form { display: flex; flex-direction: column; gap: 6px; }
 .pd-add-form .field-label { margin-top: 6px; }
+
+/* How did it go? (one tap per scheduled scenario) */
+.pd-result { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+.pd-result-q { flex-basis: 100%; font-size: 11px; font-weight: 700; color: var(--gray-500); }
+.pd-result-btn { min-height: 44px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); color: var(--gray-700); font-size: 12.5px; font-weight: 700; cursor: pointer; flex: 1 1 auto; }
+.pd-result-btn.on { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-line); }
+.pd-result-btn.on.stuck { background: var(--warn-bg, var(--surface-2)); color: var(--warn-fg); border-color: var(--warn-line, var(--line)); }
+.pd-result-btn.on.no_show { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-line); }
+.pd-impact { display: block; font-size: 12px; margin-top: 2px; color: var(--gray-500); }
+.pd-impact.up { color: var(--ok-fg); }
+.pd-impact.down { color: var(--bad-fg); }
+.pd-impact-tile { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; color: var(--gray-700); }

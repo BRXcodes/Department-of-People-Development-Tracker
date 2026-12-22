@@ -1,22 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../store'
-import { LOADS, DUMPS, GAS, LOW_GAS, PHOTO_SLOTS, missingForSubmit, buildReport, photoPath, statusLabel, gasLabel } from '../eodLogic'
-import { compressImage, uploadPhoto, photoUrl, insertReport, saveDraft, loadDraft, clearDraft } from '../eodData'
+import { LOADS, DUMPS, GAS, LOW_GAS, GAS_REASONS, PHOTO_SLOTS, missingForSubmit, buildReport, photoPath, statusLabel, gasLabel } from '../eodLogic'
+import { compressImage, uploadPhoto, photoUrl, insertReport, saveDraft, loadDraft, peekDraft, clearDraft } from '../eodData'
 import { getMyName, setMyName } from '../fleetData'
 import { truckNumber } from '../fleetLogic'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 import './Eod.css'
 
-const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+import { denverToday } from '../dates'
+const todayStr = () => denverToday()
 const emptyForm = truckId => ({ truckId: truckId || null, load: null, dump: null, gas: null, gasNote: '', name: getMyName(), photos: {} })
 
 export default function EodForm({ trucks, downs = {}, presetTruckId = null, onClose, onSubmitted }) {
+  // A draft is restored only for the same truck. From the generic button we offer "Continue Truck N" instead.
   const [form, setForm] = useState(() => {
-    const draft = loadDraft(presetTruckId)
+    const draft = presetTruckId ? loadDraft(presetTruckId) : null
     return draft ? { ...draft, name: draft.name || getMyName() } : emptyForm(presetTruckId)
   })
-  const [restored] = useState(() => !!loadDraft(presetTruckId))
+  const [restored, setRestored] = useState(() => !!(presetTruckId && loadDraft(presetTruckId)))
+  const [pendingDraft, setPendingDraft] = useState(() => (presetTruckId ? null : peekDraft()))
+  const idRef = useRef(null)                      // one report id per form, so a retry can't make a second row
+  if (!idRef.current) idRef.current = uid()
   const [previews, setPreviews] = useState({})    // slot -> object URL
   const [uploads, setUploads] = useState({})      // slot -> 'uploading' | 'error'
   const [uploadErr, setUploadErr] = useState({})
@@ -79,7 +84,7 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
   async function submit() {
     if (missing.length || busyUploading || submitting) return
     setSubmitting(true); setError(null)
-    const row = buildReport(form, truck.name, uid())
+    const row = buildReport(form, truck.name, idRef.current)
     try {
       await insertReport(row)
       setMyName(form.name)
@@ -94,6 +99,20 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
     } finally { setSubmitting(false) }
   }
 
+  function continueDraft() {
+    if (!pendingDraft) return
+    setForm({ ...pendingDraft, name: pendingDraft.name || getMyName() })
+    setRestored(true); setPendingDraft(null)
+  }
+  function backToTrucks() {
+    const progress = form.load || form.gas || Object.keys(form.photos).length
+    if (progress && !window.confirm('Go back and throw away what you entered for this truck?')) return
+    clearDraft()
+    blobs.current = {}; setPreviews({}); setUploads({}); setUploadErr({}); setRestored(false)
+    setPendingDraft(null)
+    setForm(emptyForm(null))
+  }
+
   function close() {
     if (!done && (busyUploading || submitting)) return
     onClose()
@@ -105,7 +124,7 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
         <div className="fr-grab" aria-hidden="true" />
         <div className="fr-head">
           {truck && !presetTruckId && !done && (
-            <button className="fr-back" onClick={() => setForm(emptyForm(null))}>‹ Trucks</button>
+            <button className="fr-back" onClick={backToTrucks}>‹ Trucks</button>
           )}
           <h2 className="fr-title">
             {done ? 'EOD sent' : truck ? <>End of day · <span>{truck.name}</span></> : 'End of day: which truck?'}
@@ -121,6 +140,11 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
           </div>
         ) : !truck ? (
           <div className="fr-trucks">
+            {pendingDraft && trucks.some(t => t.id === pendingDraft.truckId) && (
+              <button className="btn-confirm fr-big eod-continue" onClick={continueDraft}>
+                Continue {trucks.find(t => t.id === pendingDraft.truckId).name} (unfinished)
+              </button>
+            )}
             {sortedTrucks.map(t => (
               <button key={t.id} className={`fr-truck ${downs[t.id] ? 'down' : ''}`} onClick={() => set({ truckId: t.id })}>
                 <span className="fr-truck-num">{t.name.replace(/^truck\s*/i, '')}</span>
@@ -171,7 +195,14 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
                 ))}
               </div>
               {LOW_GAS.has(form.gas) && (
-                <textarea className="field-input eod-gasnote" rows={2} autoFocus value={form.gasNote}
+                <div className="eod-reasons">
+                  {GAS_REASONS.map(g => (
+                    <button key={g} type="button" className={`eod-chip ${form.gasNote === g ? 'on' : ''}`} onClick={() => set({ gasNote: g })}>{g}</button>
+                  ))}
+                </div>
+              )}
+              {LOW_GAS.has(form.gas) && (
+                <textarea className="field-input eod-gasnote" rows={2} value={form.gasNote}
                   onChange={e => set({ gasNote: e.target.value })} placeholder="Why isn't it gassed up? (required)" />
               )}
             </section>

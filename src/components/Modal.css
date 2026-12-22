@@ -197,11 +197,15 @@
 }
 
 .color-swatch {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
   flex-shrink: 0;
+  border: 2px solid var(--line);
+  cursor: pointer;
+  padding: 0;
 }
+.color-swatch:disabled { opacity: 0.4; cursor: default; }
 
 .member-name-input {
   flex: 1;
@@ -232,7 +236,15 @@
   border-radius: 6px;
   transition: all 0.15s;
   line-height: 1;
+  min-width: 44px;
+  min-height: 44px;
 }
+.remove-btn.undo { font-size: 13px; font-weight: 700; color: var(--blue-mid); }
+.member-row.is-removed .member-name-input { text-decoration: line-through; opacity: 0.6; }
+.member-warn { margin: 8px 0 0; font-size: 13px; color: var(--warn-fg); font-weight: 600; line-height: 1.5; }
+.member-restore { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.member-restore-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gray-500); }
+.member-restore-name { flex: 1; font-size: 14px; color: var(--gray-700); }
 
 .remove-btn:hover {
   color: var(--bad-fg);

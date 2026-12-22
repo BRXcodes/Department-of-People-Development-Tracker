@@ -1,0 +1,36 @@
+/* Leaderboard extras: freshness badge, trend arrows, My Day, Yesterday. Uses theme tokens (light + dark). */
+.lb-sync { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; border: 1px solid var(--ok-line); background: var(--ok-bg); color: var(--ok-fg); }
+.lb-sync.old { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-fg); }
+.lb-sync.stale { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad-fg); }
+.lb-sync button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1.5px solid currentColor; background: transparent; color: inherit; font-weight: 700; font-size: 14px; cursor: pointer; margin-left: auto; }
+.lb-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+.lb-trend { display: inline-flex; gap: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.lb-trend .up { color: var(--ok-fg); } .lb-trend .down { color: var(--bad-fg); } .lb-trend .flat { color: var(--gray-500); }
+.lb-spark { display: block; width: 120px; height: 28px; }
+.lb-spark polyline { fill: none; stroke: var(--blue-accent); stroke-width: 2; stroke-linejoin: round; }
+.lb-spark line { stroke: var(--gray-500); stroke-dasharray: 3 3; stroke-width: 1; }
+.lb-few { font-size: 11px; font-weight: 700; color: var(--warn-fg); }
+/* My Day */
+.lb-me { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; padding: 16px; border-radius: var(--radius); border: 2px solid var(--blue-accent); background: var(--surface); }
+.lb-me-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.lb-me-name { font-size: 18px; font-weight: 800; color: var(--gray-900); }
+.lb-me-rank { font-size: 14px; font-weight: 700; color: var(--gray-500); }
+.lb-me-ajs { font-size: 34px; font-weight: 800; line-height: 1.1; color: var(--gray-900); }
+.lb-me-ajs.ok { color: var(--ok-fg); } .lb-me-ajs.bad { color: var(--bad-fg); }
+.lb-me-line { margin: 0; font-size: 15px; font-weight: 600; color: var(--gray-900); }
+.lb-me-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 0; }
+.lb-me-stats div { display: flex; flex-direction: column; padding: 8px; border-radius: 10px; background: var(--surface-2); }
+.lb-me-stats dt { font-size: 11px; color: var(--gray-500); font-weight: 700; } .lb-me-stats dd { margin: 0; font-size: 17px; font-weight: 800; color: var(--gray-900); }
+.lb-me-pick { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; padding: 14px; border-radius: var(--radius); border: 1.5px dashed var(--blue-accent); background: var(--surface); font-weight: 700; color: var(--gray-900); }
+.lb-me-pick select { min-height: 44px; font-size: 16px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--gray-200); background: var(--surface); color: var(--gray-900); }
+.lb-link { align-self: flex-start; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--blue-accent); font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: underline; }
+/* Yesterday */
+.lb-day-team { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.lb-day-team div { padding: 12px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; }
+.lb-day-team b { font-size: 22px; color: var(--gray-900); } .lb-day-team small { font-size: 12px; color: var(--gray-500); font-weight: 600; }
+.lb-day-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lb-day-list li { display: flex; justify-content: space-between; gap: 10px; align-items: center; min-height: 44px; padding: 10px 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.lb-day-list b { color: var(--gray-900); } .lb-day-list small { display: block; font-size: 12px; color: var(--gray-500); }
+.lb-day-ajs { font-size: 18px; font-weight: 800; } .lb-day-ajs.ok { color: var(--ok-fg); } .lb-day-ajs.bad { color: var(--bad-fg); }
+@media (max-width: 700px) { .lb-me-stats { grid-template-columns: repeat(2, 1fr); } .lb-day-team b { font-size: 18px; } }
+.lb .sr-only, .lb-sync .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

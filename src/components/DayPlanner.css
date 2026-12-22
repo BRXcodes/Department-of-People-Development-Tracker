@@ -14,7 +14,12 @@
 .dp-day.active small { color: rgba(255,255,255,0.8); }
 
 .dp-banner { padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 13.5px; }
+.dp-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dp-banner.bad { background: var(--bad-bg); color: var(--bad-fg); border: 1px solid var(--bad); }
+.dp-banner.ok { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid var(--ok); }
+.dp-banner-btns { display: flex; gap: 8px; }
+.dp-banner-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid currentColor; background: var(--surface); color: inherit; font-weight: 700; font-size: 13.5px; }
+.dp-copy-btn { min-height: 44px; }
 
 /* Must be in */
 .dp-must { padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 14px; }
@@ -130,3 +135,18 @@
 .dark .dp-tags em.dp-senior { color: #FCD34D; }
 .dp-role.r-ops { background: rgba(236,72,153,0.13); color: #DB2777; }
 .dark .dp-role.r-ops { color: #F9A8D4; }
+
+/* Call-outs, standing chips, toast */
+.d-out { background: var(--bad-bg); color: var(--bad-fg); }
+.dp-st { font-style: normal; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; }
+.dp-st.amber { background: var(--warn-bg); color: var(--warn-fg); }
+.dp-st.red { background: var(--bad-bg); color: var(--bad-fg); }
+.dp-callout { margin-top: 14px; }
+.dp-callout-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dp-callout-btn { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--gray-900); font-weight: 600; font-size: 13.5px; }
+.dp-callout-btn small { font-size: 12px; color: var(--gray-500); }
+.dp-callout-btn:disabled, .dp-sheet-row:disabled { opacity: 0.5; }
+.dp-callout-none { margin-top: 12px; }
+.dp-sheet-err { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--bad-bg); color: var(--bad-fg); font-size: 13.5px; }
+.dp-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1200; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--gray-900); color: var(--surface); box-shadow: var(--shadow-md); font-size: 14px; }
+.dp-toast button { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--surface); color: var(--gray-900); font-weight: 700; }

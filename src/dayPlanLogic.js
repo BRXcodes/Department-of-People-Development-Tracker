@@ -2,6 +2,7 @@
 // Pure logic, no React or network. People are keyed by their name on the SLC Calendar
 // (lowercased), because the SLC is the only list of who works that day.
 import { linkLeaderboard, cleanLeaderName } from './hqLogic.js'
+import { SENIORS, ATT_RED, CLIP_LIMIT, attPoints, clipMax, worstClipType, clipLabel, matchSafetyMember } from './dayOpsRules.js'
 
 export const norm = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
 const pad = n => String(n).padStart(2, '0')
@@ -25,8 +26,8 @@ export function shiftRole(shift) {
   if (/crew|start time|scenario/.test(s)) return 'crew'
   return 'other'
 }
-// Senior crew, marked with a Senior tag in the planner. Matched to SLC names like everything else.
-export const SENIORS = ['Brandon Ernest', 'Braxton Case', 'Tohi Heimuli', 'Keaton Shunk', 'Ritchie Gutierrez']
+// Senior crew, marked with a Senior tag in the planner. The list lives in dayOpsRules.js (one constant).
+export { SENIORS }
 export function seniorKeys(match) { return new Set(SENIORS.map(n => match(n)).filter(Boolean)) }
 export const ROLE_LABEL = { lead: 'Lead', crew: 'Crew', ops: 'Ops', maint: 'Truck Maint', other: 'Other' }
 export const isAfternoon = shift => /afternoon|2nd shift/i.test(String(shift || ''))
@@ -151,7 +152,7 @@ export const routeOf = (plan, key) => plan.routes.find(r => r.crew.includes(key)
 
 // ---------- warnings ----------
 // Plain sentences. level: 'bad' (red) or 'warn' (amber). Never blocks saving.
-export function planWarnings(plan, { people, duties, hasSlc, dayName }) {
+export function planWarnings(plan, { people, duties, hasSlc, dayName, standing = {} }) {
   const out = []
   const byKey = Object.fromEntries(people.map(p => [p.key, p]))
   const nameOf = k => (byKey[k] ? firstName(byKey[k].name) : titleCase(k))
@@ -172,7 +173,76 @@ export function planWarnings(plan, { people, duties, hasSlc, dayName }) {
       if (isAfternoon(p.shift)) out.push({ level: 'warn', key: k, text: `${nameOf(k)} has ${what} but works ${p.shift}` })
     }
   }
+  // Called out but still placed on a team.
+  const called = calledSet(plan)
+  for (const [k, ids] of Object.entries(seen)) {
+    if (called.has(k)) out.push({ level: 'warn', key: k, route: ids[0], text: `${nameOf(k)} called out but is on ${names[ids[0]]}` })
+  }
+  // Risk checks need the SLC (otherwise nobody is "known").
+  if (hasSlc) {
+    for (const r of plan.routes) {
+      const known = r.crew.map(k => byKey[k]).filter(Boolean)
+      if (known.length && !known.some(p => p.role === 'lead' || p.senior)) {
+        out.push({ level: 'warn', route: r.id, text: `${names[r.id]} has no Lead or Senior` })
+      }
+      for (const k of r.crew) {
+        const st = standing[k]
+        if (!st || !byKey[k]) continue
+        if (st.clipMax >= CLIP_LIMIT) out.push({ level: 'bad', key: k, route: r.id, text: `${nameOf(k)} is at ${CLIP_LIMIT} clips` })
+        else if (st.clipMax === CLIP_LIMIT - 1) out.push({ level: 'warn', key: k, route: r.id, text: `${nameOf(k)} has ${st.clipMax} of ${CLIP_LIMIT} ${st.clipType ? clipLabel(st.clipType).toLowerCase() : 'safety'} clips and is on ${names[r.id]}` })
+        if (st.attPts >= ATT_RED) out.push({ level: 'warn', key: k, route: r.id, text: `${nameOf(k)} is Critical on attendance (${st.attPts} pts)` })
+      }
+    }
+  }
   return out.sort((a, b) => (a.level === 'bad' ? 0 : 1) - (b.level === 'bad' ? 0 : 1))
+}
+// ---------- call-outs (plan.called = keys of people who called out; missing means none) ----------
+export const calledSet = plan => new Set(plan?.called || [])
+export function markCalledOut(plan, key) {
+  const called = plan.called || []
+  return { ...plan, called: called.includes(key) ? called : [...called, key] }
+}
+export function unmarkCalledOut(plan, key) {
+  return { ...plan, called: (plan.called || []).filter(k => k !== key) }
+}
+// ---------- standing (attendance points and clips per SLC person) ----------
+// Returns { attByKey: { key: attendanceMember }, standing: { key: { attPts, clipMax, clipType, attId } } }.
+// Names are matched with `match` (name -> SLC key). A person with no attendance row has no entry.
+export function buildStanding({ attMembers = [], attIncidents = [], safetyMembers = [], safetyIncidents = [], match }) {
+  const attByKey = {}, standing = {}
+  for (const m of attMembers) {
+    const k = match(m.name)
+    if (!k || attByKey[k]) continue
+    attByKey[k] = m
+    const clips = (() => {
+      const sm = matchSafetyMember(m, safetyMembers)
+      return sm ? safetyIncidents.filter(i => i.employee_id === sm.id) : []
+    })()
+    standing[k] = {
+      attId: m.id,
+      attPts: attPoints(attIncidents.filter(i => i.employee_id === m.id)),
+      clipMax: clipMax(clips),
+      clipType: worstClipType(clips),
+    }
+  }
+  return { attByKey, standing }
+}
+// ---------- copy from another day ----------
+// Keep the teams (zone, trucks) and the people who are working today. Everyone else is dropped by name.
+export function copyPlan(oldPlan, people) {
+  const here = new Set(people.map(p => p.key))
+  const seen = new Set(), dropped = []
+  const routes = (oldPlan?.routes || []).map(r => ({
+    id: routeId(), zone: r.zone, trucks: r.trucks === 2 ? 2 : 1,
+    crew: (r.crew || []).filter(k => {
+      if (seen.has(k)) return false
+      seen.add(k)
+      if (here.has(k)) return true
+      dropped.push(titleCase(k))
+      return false
+    }),
+  }))
+  return { plan: { v: 2, routes, called: [] }, dropped }
 }
 export function titleCase(k) { return String(k).replace(/\b\w/g, c => c.toUpperCase()) }
 
@@ -186,6 +256,8 @@ export function shareText(plan, { date, people, duties }) {
     if (!r.crew.length) continue
     lines.push(`${names[r.id]}${r.trucks === 2 ? ' (2 trucks)' : ''}: ${r.crew.map(nameOf).join(' + ')}`)
   }
+  const out = (plan.called || []).map(nameOf)
+  if (out.length) lines.push('', `Out: ${out.join(', ')}`)
   if (duties?.meetings.length) lines.push('', `Morning Meeting: ${duties.meetings.map(m => m.name).join(', ')}`)
   for (const s of duties?.scenarios || []) lines.push(`6:30 ${s.scenario}: ${s.trainer.name} with ${s.trainee.name}`)
   return lines.join('\n')

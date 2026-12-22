@@ -3,6 +3,8 @@ import {
   evaluate, insertionDeltas, moveJob, unassign, nudgeJob, findJob, unassignedJobs, timeLabel, jobWindowLabel, DUMP_ESTIMATED,
 } from '../../gauntlet/index.js'
 import GMap from './GMap.jsx'
+import Timeline from './Timeline.jsx'
+import CoachMarks from './CoachMarks.jsx'
 import { useWide, teamColor, teamShape, teamCode, jobById, hm, signed, jobLabel, dumpLabel } from './gxShared.js'
 import './Board.css'
 
@@ -27,10 +29,11 @@ function LoadBar({ peak, cap = 8 }) {
 
 /**
  * Planning board.
- * Props: scenario, plan (starting plan), frozen (curveball stage), onLock(plan, result), lockLabel, pinJobId.
+ * Props: scenario, plan (starting plan), frozen (curveball stage), onLock(plan, result), lockLabel, pinJobId,
+ *   onPlanChange(plan) (after every move and undo, so a run can be saved), tips (show the first-run coach marks).
  * Re-mount with a new `key` to start over with another plan.
  */
-export default function Board({ scenario, plan: startPlan, frozen = null, onLock, lockLabel = 'Lock in', pinJobId = null }) {
+export default function Board({ scenario, plan: startPlan, frozen = null, onLock, lockLabel = 'Lock in', pinJobId = null, onPlanChange = null, tips = false }) {
   const opts = useMemo(() => (frozen ? { frozen } : {}), [frozen])
   const [hist, setHist] = useState([startPlan])
   const plan = hist[hist.length - 1]
@@ -38,7 +41,8 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
   const [tab, setTab] = useState(() => startPlan.routes.find(r => r.jobIds.length)?.teamId ?? scenario.teams[0].id)
   const [chip, setChip] = useState(null)
   const [live, setLive] = useState('')
-  const [mapOpen, setMapOpen] = useState(false)
+  const [view, setView] = useState('list')   // 'list' | 'timeline' | 'map' (the map is always beside the list on wide screens)
+  const [showTips, setShowTips] = useState(tips)
   const wide = useWide()
   const rootRef = useRef(null)
 
@@ -60,6 +64,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
     const before = result.minutes
     const after = evaluate(scenario, next, opts).minutes
     setHist(h => [...h, next])
+    onPlanChange?.(next)
     setChip({ text: `${signed(after - before)} min`, kind: kind === 'neutral' ? 'neutral' : after - before < 0 ? 'good' : after - before > 0 ? 'bad' : 'neutral', k: Date.now() })
     setLive(`${text} Total ${after} minutes, ${after - before >= 0 ? (after - before) + ' more' : (before - after) + ' less'}.`)
     setSel(null)
@@ -75,6 +80,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
   const undo = () => {
     if (hist.length < 2) return
     setHist(h => h.slice(0, -1)); setSel(null); setChip(null); setLive('Undid the last move.')
+    onPlanChange?.(hist[hist.length - 2])
   }
   const pick = id => {
     if (locked.has(id)) return
@@ -87,6 +93,8 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo() }
   }
 
+  // Tapping a job on the timeline or the map selects it and goes back to the list, where the slots are.
+  const pickFrom = id => { pick(id); if (!wide) setView('list') }
   const slotsFor = teamId => slots.filter(s => s.teamId === teamId && !(selAt && selAt.teamId === teamId && s.index === selAt.index))
   const slotBtn = (team, k, prev) => {
     const s = slots.find(x => x.teamId === team.id && x.index === k)
@@ -226,7 +234,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
           <div className="gx-tray-list">
             {tray.map(j => (
               <button type="button" key={j.id} data-job={j.id} className={'gx-job gx-job--tray' + (sel === j.id ? ' gx-job--sel' : '') + (j.curveball ? ' gx-job--new' : '')}
-                aria-pressed={sel === j.id} onClick={() => pick(j.id)} aria-label={`${jobLabel(j)}${j.window ? ', ' + jobWindowLabel(j) : ''}, ${sel === j.id ? 'selected' : 'tap to select'}`}>
+                aria-pressed={sel === j.id} onClick={() => pickFrom(j.id)} aria-label={`${jobLabel(j)}${j.window ? ', ' + jobWindowLabel(j) : ''}, ${sel === j.id ? 'selected' : 'tap to select'}`}>
                 <span className="gx-job-top"><b className="gx-job-city">{j.city}</b><span className="gx-chip gx-chip--size">{j.sizeLabel}</span>{j.type === 'commercial' && <span className="gx-chip gx-chip--com">Com</span>}</span>
                 <span className="gx-job-sub">{j.window ? <span className="gx-chip gx-chip--win">{jobWindowLabel(j)}</span> : <span>Anytime</span>}{j.curveball && <span className="gx-chip gx-chip--new">NEW</span>}</span>
               </button>
@@ -235,7 +243,15 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
         )}
       </div>
 
-      <div className="gx-tabs" role="tablist" aria-label="Trucks">
+      <div className="gx-lanes-wrap">
+      <div className="gx-seg gx-views" role="group" aria-label="View">
+        <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
+        <button type="button" aria-pressed={view === 'timeline'} onClick={() => setView('timeline')}>Timeline</button>
+        {!wide && <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>Map</button>}
+      </div>
+      {view === 'timeline' && <Timeline scenario={scenario} result={result} onPick={pickFrom} selectedJobId={sel} />}
+      {!wide && view === 'map' && <GMap scenario={scenario} result={result} activeTeam={tab} frozen={frozen} unassignedJobs={unPins} pinJobId={pinJobId} selectedJobId={sel} onPickJob={pickFrom} size="large" />}
+      <div className="gx-tabs" role="tablist" aria-label="Trucks" hidden={view !== 'list'}>
         {result.teams.map(tr => {
           const team = scenario.teams.find(t => t.id === tr.teamId)
           const bh = bestHere(tr.teamId)
@@ -250,14 +266,14 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
         })}
       </div>
 
-      <div className="gx-lanes">{result.teams.map(renderLane)}</div>
-
-      <div className="gx-mapbox">
-        {!wide && (
-          <button type="button" className="gx-btn gx-btn--ghost gx-mapbtn" aria-expanded={mapOpen} onClick={() => setMapOpen(o => !o)}>{mapOpen ? 'Hide map' : 'Show map'}</button>
-        )}
-        {(wide || mapOpen) && <GMap scenario={scenario} result={result} activeTeam={tab} frozen={frozen} unassignedJobs={unPins} pinJobId={pinJobId} selectedJobId={sel} />}
+      <div className="gx-lanes" hidden={view !== 'list'}>{result.teams.map(renderLane)}</div>
       </div>
+      {wide && (
+        <div className="gx-mapbox">
+          <GMap scenario={scenario} result={result} activeTeam={tab} frozen={frozen} unassignedJobs={unPins} pinJobId={pinJobId} selectedJobId={sel} onPickJob={pickFrom} />
+        </div>
+      )}
+      {showTips && view === 'list' && <CoachMarks onDone={() => setShowTips(false)} />}
       <div className="gx-sr" aria-live="polite" role="status">{live}</div>
     </div>
   )

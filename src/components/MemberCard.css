@@ -290,3 +290,4 @@
   .task-row:hover .task-admin, .task-admin:focus-within { opacity: 1; }
 }
 .member-tasks .task-days { margin-top: 8px; }
+.member-missed { color: var(--bad-fg); font-weight: 700; }

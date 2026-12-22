@@ -1,5 +1,10 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
-import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
+import { fetchLatestLeaderboard, fetchRouteDays, fetchRouteFreshness, fetchSnapshotHistory } from '../leaderboardData'
+import { monthLabel } from '../lbLogic'
+import { prepareHistory, trendFor, pointsFor } from '../leaderboardTrends'
+import { LbSyncBadge, TrendBadge, Spark } from './LbParts'
+import LbMyDay from './LbMyDay'
+import LbYesterday from './LbYesterday'
 import { leaderRow, RES_AJS_STANDARD, jobsToStandard, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS, ROLE_GROUPS } from '../hqLogic'
 import './Leaderboard.css'
 
@@ -28,20 +33,33 @@ export default function Leaderboard() {
   const [openKey, setOpenKey] = useState(null)
   const [routes, setRoutes] = useState(null) // { days, index, missingTable } once loaded
 
+  const [history, setHistory] = useState(null) // prepared daily snapshots of this month (trends)
+  const [routesAt, setRoutesAt] = useState(null)
+  const [reload, setReload] = useState(0)
   useEffect(() => {
+    if (period === 'yesterday') return undefined
     let alive = true
     setState({ loading: true })
     setRoutes(null)
-    fetchLatestLeaderboard(period).then(async r => {
+    setHistory(null)
+    setOpenKey(null)
+    fetchLatestLeaderboard(period, { carryOver: true }).then(async r => {
       if (!alive) return
       setState({ loading: false, ...r })
       const date = r.snapshot?.period_date
       if (!date) return
       const rd = await fetchRouteDays(date)
       if (alive) setRoutes({ ...rd, index: routePriceIndex(daysInPeriod(rd.days, date)) })
+      fetchRouteFreshness().then(f => { if (alive) setRoutesAt(f.capturedAt) })
+      // Trends only make sense for a month in progress: one snapshot per day of this_month.
+      if (r.snapshot.period === 'this_month') {
+        const h = await fetchSnapshotHistory(date)
+        if (alive) setHistory(prepareHistory(h.history))
+      }
     })
     return () => { alive = false }
-  }, [period])
+  }, [period, reload])
+  useEffect(() => { setOpenKey(null) }, [role])
 
   // One row per person: ops' duplicate rows ("Silva1" + "Silva2") are combined.
   const rows = useMemo(() => mergeLeaderEntries(state.snapshot?.entries || []).map(leaderRow), [state.snapshot])
@@ -65,8 +83,15 @@ export default function Leaderboard() {
     setSort(s => (s.key === col.key ? { key: col.key, dir: -s.dir } : { key: col.key, dir: col.asc ? 1 : -1 }))
   }
 
-  const podium = [...rows].filter(r => r.rank != null).sort((a, b) => a.rank - b.rank).slice(0, 3)
-  const stale = state.snapshot && Date.now() - Date.parse(state.snapshot.captured_at) > 26 * 3600000
+  const ranked = [...rows].filter(r => r.rank != null).sort((a, b) => a.rank - b.rank || b.resJobs - a.resJobs)
+  const podium = ranked.slice(0, 3)
+  const tiedOff = ranked.filter(r => r.rank <= 3).length - podium.length // people tied into the top 3 who don't fit on the podium
+  const trendOf = useMemo(() => {
+    const cache = new Map()
+    return r => { if (!history?.length) return null; if (!cache.has(r.key)) cache.set(r.key, trendFor(history, r)); return cache.get(r.key) }
+  }, [history])
+  const pointsOf = r => (history?.length ? pointsFor(history, r) : [])
+  const monthName = monthLabel(state.snapshot?.period_date)
   const team = useMemo(() => {
     const withRes = rows.filter(r => r.resJobs > 0)
     return {
@@ -83,19 +108,15 @@ export default function Leaderboard() {
       <div className="page-head">
         <div>
           <h2 className="page-title">Leaderboard</h2>
-          <p className="page-sub">
-            {state.snapshot
-              ? <>From ops.1800gotjunk.com · synced {syncedAgo(state.snapshot.captured_at)}{stale && <span className="lb-stale"> · ⚠ may be out of date</span>}</>
-              : 'From ops.1800gotjunk.com'}
-          </p>
+          <p className="page-sub">From ops.1800gotjunk.com</p>
         </div>
         <div className="view-toggle seg lb-seg" role="group" aria-label="Period">
           <button className={`toggle-btn ${period === 'this_month' ? 'active' : ''}`} aria-pressed={period === 'this_month'} onClick={() => setPeriod('this_month')}>This month</button>
           <button className={`toggle-btn ${period === 'last_month' ? 'active' : ''}`} aria-pressed={period === 'last_month'} onClick={() => setPeriod('last_month')}>Last month</button>
+          <button className={`toggle-btn ${period === 'yesterday' ? 'active' : ''}`} aria-pressed={period === 'yesterday'} onClick={() => setPeriod('yesterday')}>Yesterday</button>
         </div>
       </div>
-
-      {state.loading ? (
+      {period === 'yesterday' ? <LbYesterday /> : state.loading ? (
         <div className="hq-loading"><div className="loading-spinner" /><p>Loading leaderboard...</p></div>
       ) : state.missingTable ? (
         <div className="hq-empty">
@@ -113,13 +134,18 @@ export default function Leaderboard() {
         <div className="hq-empty">No jobs on the leaderboard for this period yet.</div>
       ) : (
         <>
+          <LbSyncBadge capturedAt={state.snapshot.captured_at} routesAt={routesAt} onRefresh={() => setReload(n => n + 1)} />
+          {state.carriedOver && <p className="lb-note">No jobs this month yet. Showing {monthName}'s final board until the first job is in.</p>}
+          {state.fallback && <p className="lb-note">Last month's board hasn't synced. Showing the board for {monthName}.</p>}
+          <LbMyDay rows={rows} trendOf={trendOf} trendPoints={pointsOf} />
           <div className="lb-podium">
             {podium.map((r, i) => (
               <div key={r.key} className={`lb-podium-card place-${i + 1}`}>
                 <span className="lb-place"><span className="lb-medal" aria-hidden="true">{i + 1}</span><span className="lb-place-txt">#{r.rank}</span></span>
                 <span className="lb-podium-name">{r.name}</span>
                 <span className="lb-podium-stat">{fmtMoney(r.resAjs)} <small>res AJS</small></span>
-                <span className="lb-podium-sub">{r.jobs} jobs · {r.reviews} reviews</span>
+                <span className="lb-podium-sub">{r.jobs} jobs · {r.reviews} reviews{r.resJobs < 5 && <span className="lb-few"> · few res jobs</span>}</span>
+                <TrendBadge trend={trendOf(r)} />
               </div>
             ))}
             <div className="lb-podium-card team">
@@ -131,6 +157,7 @@ export default function Leaderboard() {
             </div>
           </div>
 
+          {tiedOff > 0 && <p className="lb-detail-note">{tiedOff} more tied for the top 3. See the list below.</p>}
           <div className="lb-filters" role="tablist" aria-label="Filter by rank">
             {[{ key: 'all', label: 'All' }, ...ROLE_GROUPS].map(g => {
               const n = g.key === 'all' ? rows.length : rows.filter(r => r.role === g.key).length
@@ -157,6 +184,9 @@ export default function Leaderboard() {
                 <option value="jobs:-1">Jobs</option>
                 <option value="reviews:-1">Reviews</option>
                 <option value="truckPlus:-1">Truck+</option>
+                <option value="oneSixth:1">1/6 or less (lowest first)</option>
+                <option value="nps:-1">NPS</option>
+                <option value="cancels:1">Cancels (fewest first)</option>
                 <option value="name:1">Name</option>
               </select>
             </label>
@@ -173,6 +203,7 @@ export default function Leaderboard() {
                     <span className="lb-card-ajs">
                       <span className={`lb-ajs ${ajsClass(r)}`}>{fmtMoney(r.resAjs)}</span>
                       <small>res AJS</small>
+                      <TrendBadge trend={trendOf(r)} />
                     </span>
                     <span className={`lb-caret ${open ? 'open' : ''}`} aria-hidden="true">›</span>
                   </button>
@@ -184,7 +215,7 @@ export default function Leaderboard() {
                     <div><dt>Reviews</dt><dd>{r.reviews}</dd></div>
                     <div><dt>NPS</dt><dd>{r.nps == null ? '—' : Math.round(r.nps * 100)}</dd></div>
                   </dl>
-                  {open && <Breakdown r={r} total={rows.length} routes={routes} />}
+                  {open && <Breakdown r={r} total={rows.length} routes={routes} points={pointsOf(r)} />}
                 </div>
               )
             })}
@@ -219,6 +250,7 @@ export default function Leaderboard() {
                     <td className="num lb-rev">{fmtMoney(r.revenue)}</td>
                     <td className="num">
                       <span className={`lb-ajs ${ajsClass(r)}`}>{fmtMoney(r.resAjs)}</span>
+                      <TrendBadge trend={trendOf(r)} />
                       <AjsMeter r={r} />
                       <ToStandard r={r} />
                     </td>
@@ -230,7 +262,7 @@ export default function Leaderboard() {
                   </tr>
                   {open && (
                     <tr className="lb-detail-row">
-                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} routes={routes} /></td>
+                      <td colSpan={COLUMNS.length}><Breakdown r={r} total={rows.length} routes={routes} points={pointsOf(r)} /></td>
                     </tr>
                   )}
                   </Fragment>
@@ -253,7 +285,7 @@ const pctTxt = v => (v == null ? '—' : `${Math.round(v * 100)}%`)
 const rankTxt = (rank, total) => (rank ? `#${rank} of ${total}` : '')
 
 // Expanded view for one person: residential vs commercial, then every stat with its rank.
-function Breakdown({ r, total, routes }) {
+function Breakdown({ r, total, routes, points }) {
   const hasRev = r.revenue != null
   const resShare = hasRev && r.revenue > 0 ? (r.resRevenue || 0) / r.revenue : null
   const stats = [
@@ -291,6 +323,7 @@ function Breakdown({ r, total, routes }) {
         </div>
       </div>
       {!hasRev && <p className="lb-detail-note">Revenue shows after the next sync from ops.</p>}
+      {points?.length > 1 && <div className="lb-detail-note"><Spark points={points} /> Res AJS each day this month (dashed line is ${RES_AJS_STANDARD})</div>}
       <PriceChart r={r} routes={routes} />
       <div className="lb-stat-grid">
         {stats.map(s => (
@@ -314,7 +347,7 @@ function PriceChart({ r, routes }) {
   if (routes.missingTable || routes.days.length === 0) {
     return (
       <div className="lb-pp">{head}
-        <p className="lb-detail-note">Job prices show after the next sync from ops (Team Manager Sync 1.3{routes.missingTable ? ' and supabase/route_days.sql' : ''}).</p>
+        <p className="lb-detail-note">{routes.error && !routes.missingTable ? `Couldn't load job prices (${routes.error.message}). Try Refresh.` : <>Job prices show after the next sync from ops (Team Manager Sync 1.3{routes.missingTable ? ' and supabase/route_days.sql' : ''}).</>}</p>
       </div>
     )
   }

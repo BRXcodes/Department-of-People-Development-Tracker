@@ -3,10 +3,20 @@
 // and hands the result to background.js, which saves it to Supabase. It also pulls the
 // day's routes for per-job clipboard prices (no customer details).
 /* global TMSync, TMStops, chrome */
-(async function () {
+(function () {
   const FRANCHISE_ID = '0011H00002FKNUjQAP'
   const RETRY_PARTIAL_MIN = 10 // after a partial sync, try the missing period again this soon
 
+  let running = false
+  async function runSync() {
+    if (running) return // a page load and the background timer can ask at the same moment
+    running = true
+    try { await runSyncBody() } finally { running = false }
+  }
+  // The background timer (alarms) asks an open ops tab to sync. The 60 minute throttle still applies.
+  chrome.runtime.onMessage.addListener(msg => { if (msg?.type === 'sync-now') runSync() })
+  runSync()
+  async function runSyncBody() {
   // A new extension version that syncs different fields starts fresh: sync now and re-pull history.
   const { syncVersion } = await chrome.storage.local.get('syncVersion')
   if (syncVersion !== TMSync.SYNC_VERSION) {
@@ -93,7 +103,9 @@
     try {
       const { routesBackfilled } = await chrome.storage.local.get('routesBackfilled')
       const dates = TMSync.routeDates(new Date(), !routesBackfilled)
-      const days = [], stops = [], missed = []
+      const days = [], stops = [], missed = [], warnings = []
+      const { dayCounts = {} } = await chrome.storage.local.get('dayCounts')
+      const newCounts = {}
       const { stopDigests = {} } = await chrome.storage.local.get('stopDigests')
       const newDigests = {}
       let next = 0
@@ -105,8 +117,18 @@
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
             const json = await res.json()
             const captured_at = new Date().toISOString()
-            days.push({ day, jobs: TMSync.stripRoutes(json), captured_at })
-            const rows = TMStops.stripStops(json, day)
+            // B5: never let an odd, logged-out or empty answer replace a good day.
+            const arr = TMSync.routesArray(json)
+            if (arr === null) throw new Error('unexpected response shape')
+            const jobs = TMSync.stripRoutes(arr)
+            if (jobs.length === 0) {
+              if (dayCounts[day] > 0) warnings.push(`${day} came back empty (was ${dayCounts[day]} jobs), kept the saved day`)
+              await sleep(250)
+              continue
+            }
+            days.push({ day, jobs, captured_at })
+            newCounts[day] = jobs.length
+            const rows = TMStops.stripStops(arr, day)
             const dg = TMSync.stopsDigest(rows)
             if (rows.length && stopDigests[day] !== dg) { stops.push(...rows.map(r => ({ ...r, captured_at }))); newDigests[day] = dg }
           } catch (err) {
@@ -116,7 +138,11 @@
         }
       }
       await Promise.all([worker(), worker(), worker()])
-      if (days.length === 0) throw new Error(missed[0] || 'no days fetched')
+      if (days.length === 0 && missed.length) throw new Error(missed[0])
+      if (days.length === 0) {
+        await chrome.storage.local.set({ routesSync: new Date().toISOString(), routesDays: 0, routesError: warnings.length ? `Routes: ${warnings.slice(0, 3).join('; ')}` : null })
+        return
+      }
       const reply = await chrome.runtime.sendMessage({ type: 'save-route-days', days })
       if (!reply?.ok) throw new Error(`save: ${reply?.error || 'unknown error'}`)
       // Stops are saved separately so a problem here never fails the route_days save above.
@@ -124,10 +150,11 @@
         for (let i = 0; i < stops.length; i += 1000) {
           const r = await chrome.runtime.sendMessage({ type: 'save-route-stops', rows: stops.slice(i, i + 1000) })
           if (!r?.ok) { await chrome.storage.local.set({ stopsError: `Stops: ${r?.error || 'unknown error'}` }); break }
-          if (i + 1000 >= stops.length) await chrome.storage.local.set({ stopDigests: { ...stopDigests, ...newDigests }, stopsSync: new Date().toISOString(), stopsRows: stops.length, stopsError: null })
+          if (i + 1000 >= stops.length) await chrome.storage.local.set({ stopDigests: TMSync.pruneByDay({ ...stopDigests, ...newDigests }), stopsSync: new Date().toISOString(), stopsRows: stops.length, stopsError: null })
         }
       }
-      const done = { routesSync: new Date().toISOString(), routesDays: days.length, routesError: missed.length ? `Missed ${missed.length} day(s): ${missed.slice(0, 3).join('; ')}` : null }
+      const notes = [...(missed.length ? [`Missed ${missed.length} day(s): ${missed.slice(0, 3).join('; ')}`] : []), ...warnings.slice(0, 3)]
+      const done = { routesSync: new Date().toISOString(), routesDays: days.length, routesError: notes.length ? notes.join(' · ') : null, dayCounts: TMSync.pruneByDay({ ...dayCounts, ...newCounts }) }
       if (!routesBackfilled && missed.length === 0) done.routesBackfilled = done.routesSync
       await chrome.storage.local.set(done)
     } catch (err) {
@@ -144,5 +171,6 @@
     document.body.appendChild(el)
     setTimeout(() => { el.style.opacity = '0' }, 3500)
     setTimeout(() => el.remove(), 4000)
+  }
   }
 })()

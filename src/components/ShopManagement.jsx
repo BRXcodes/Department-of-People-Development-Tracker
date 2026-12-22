@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
+import { CATEGORIES as FLEET_CATS, CATEGORY as FLEET_CAT, truckNumber } from '../fleetLogic'
+import { insertIssue, toLocal, getMyName } from '../fleetData'
 import './ShopManagement.css'
 
 const CATEGORIES = [
@@ -57,7 +59,15 @@ function saveVotedSet(set) {
   }
 }
 
-export default function ShopManagement({ isManager }) {
+// Ids of posts written on this phone, so the author sees when a manager answers.
+function getMine() {
+  try { return new Set(JSON.parse(localStorage.getItem('shop_mine') || '[]')) } catch { return new Set() }
+}
+function addMine(id) {
+  try { localStorage.setItem('shop_mine', JSON.stringify([...getMine(), id].slice(-100))) } catch { /* ignore */ }
+}
+// trucks + setTasks are optional: when given, managers can turn an Issue post into a fleet issue.
+export default function ShopManagement({ isManager, trucks = [], setTasks = null }) {
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [addModal, setAddModal] = useState(false)
@@ -74,6 +84,12 @@ export default function ShopManagement({ isManager }) {
   // Manager note editing
   const [noteEditId, setNoteEditId] = useState(null)
   const [noteDraft, setNoteDraft] = useState('')
+  const [msg, setMsg] = useState(null)       // { text, bad }
+  const [mine] = useState(() => getMine())
+  const [posting, setPosting] = useState(false)
+  const [toFleet, setToFleet] = useState(null) // { post, truckId, category }
+  const fail = (what, e) => { console.error(e); setMsg({ text: `${what}: ${e.message || e}`, bad: true }) }
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 5000); return () => clearTimeout(t) }, [msg])
 
   useEffect(() => {
     loadPosts()
@@ -85,7 +101,7 @@ export default function ShopManagement({ isManager }) {
       .from('shop_posts')
       .select('*')
       .order('created_at', { ascending: false })
-    if (error) console.error(error)
+    if (error) { fail("Couldn't load the board", error) }
     setPosts(data || [])
     setLoading(false)
   }
@@ -93,7 +109,8 @@ export default function ShopManagement({ isManager }) {
   async function submitPost(e) {
     e.preventDefault()
     const t = title.trim()
-    if (!t) return
+    if (!t || posting) return
+    setPosting(true)
     const id = uid()
     const post = {
       id,
@@ -107,7 +124,9 @@ export default function ShopManagement({ isManager }) {
       manager_note: null,
     }
     const { error } = await supabase.from('shop_posts').insert(post)
-    if (error) { console.error(error); return }
+    setPosting(false)
+    if (error) { fail("Couldn't post", error); return }
+    addMine(post.id); mine.add(post.id)
     setPosts(prev => [{ ...post, created_at: new Date().toISOString() }, ...prev])
     setTitle('')
     setBody('')
@@ -119,44 +138,71 @@ export default function ShopManagement({ isManager }) {
   async function toggleUpvote(post) {
     const hasVoted = voted.has(post.id)
     const delta = hasVoted ? -1 : 1
-    const newCount = Math.max(0, (post.upvotes || 0) + delta)
-    const { error } = await supabase.from('shop_posts').update({ upvotes: newCount }).eq('id', post.id)
-    if (error) { console.error(error); return }
+    // Read the live count first so two phones voting together do not overwrite each other.
+    let newCount = Math.max(0, (post.upvotes || 0) + delta)
+    for (let i = 0; i < 3; i++) {
+      const { data: row, error: e1 } = await supabase.from('shop_posts').select('upvotes').eq('id', post.id).single()
+      if (e1) { fail("Couldn't vote", e1); return }
+      const cur = row.upvotes || 0
+      newCount = Math.max(0, cur + delta)
+      const { data: hit, error } = await supabase.from('shop_posts').update({ upvotes: newCount }).eq('id', post.id).eq('upvotes', cur).select('id')
+      if (error) { fail("Couldn't vote", error); return }
+      if (hit && hit.length) break
+      if (i === 2) { fail("Couldn't vote", new Error('busy, try again')); return }
+    }
     setPosts(prev => prev.map(p => p.id === post.id ? { ...p, upvotes: newCount } : p))
     const next = new Set(voted)
     if (hasVoted) next.delete(post.id); else next.add(post.id)
     setVoted(next)
     saveVotedSet(next)
   }
-
   async function setStatus(id, status) {
     const { error } = await supabase.from('shop_posts').update({ status }).eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't change status", error); return }
     setPosts(prev => prev.map(p => p.id === id ? { ...p, status } : p))
   }
 
   async function togglePin(post) {
     const pinned = !post.pinned
     const { error } = await supabase.from('shop_posts').update({ pinned }).eq('id', post.id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't pin", error); return }
     setPosts(prev => prev.map(p => p.id === post.id ? { ...p, pinned } : p))
   }
 
   async function saveNote(id) {
     const note = noteDraft.trim() || null
     const { error } = await supabase.from('shop_posts').update({ manager_note: note }).eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't save the reply", error); return }
     setPosts(prev => prev.map(p => p.id === id ? { ...p, manager_note: note } : p))
     setNoteEditId(null)
     setNoteDraft('')
   }
 
   async function removePost(id) {
+    const p = posts.find(x => x.id === id)
+    if (!window.confirm(`Delete "${p?.title || 'this post'}"? This can't be undone.`)) return
     const { error } = await supabase.from('shop_posts').delete().eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't delete", error); return }
     setPosts(prev => prev.filter(p => p.id !== id))
   }
 
+  async function makeFleetIssue(e) {
+    e.preventDefault()
+    const { post, truckId, category } = toFleet
+    if (!truckId) return
+    const now = new Date().toISOString()
+    const row = {
+      id: uid(), name: post.title, description: post.body || '', member_id: truckId, days: ['issue'],
+      priority: FLEET_CAT[category].priority, due_date: null,
+      category, reported_by: post.author || getMyName() || null, reported_at: now, last_reported_at: now, report_count: 1, down: false,
+    }
+    try {
+      await insertIssue(row)
+      setTasks?.(prev => [...prev, toLocal(row)])
+      setToFleet(null)
+      setMsg({ text: 'Added to the Trucks board' })
+    } catch (err) { fail("Couldn't add the fleet issue", err) }
+  }
   const filtered = posts
     .filter(p => filterStatus === 'all' || p.status === filterStatus)
     .filter(p => filterCategory === 'all' || p.category === filterCategory)
@@ -190,6 +236,7 @@ export default function ShopManagement({ isManager }) {
         </button>
       </div>
 
+      {msg && <div className={`shop-msg ${msg.bad ? 'bad' : ''}`} role={msg.bad ? 'alert' : 'status'}>{msg.text}</div>}
       {/* Filters */}
       <div className="shop-filters">
         <div className="shop-filter-row">
@@ -260,6 +307,7 @@ export default function ShopManagement({ isManager }) {
                 <span className={`shop-cat-badge cat-${post.category}`}>{categoryLabel(post.category)}</span>
                 <span className={`shop-status-badge status-${post.status}`}>{statusLabel(post.status)}</span>
                 {post.pinned && <span className="shop-pin-badge">Pinned</span>}
+                {mine.has(post.id) && (post.manager_note || post.status !== 'new') && <span className="shop-answered-badge">Answered</span>}
               </div>
 
               <h3 className="shop-card-title">{post.title}</h3>
@@ -296,6 +344,9 @@ export default function ShopManagement({ isManager }) {
                   >
                     {post.manager_note ? 'Edit reply' : 'Reply'}
                   </button>
+                  {post.category === 'issue' && trucks.length > 0 && setTasks && (
+                    <button className="shop-action-btn" onClick={() => setToFleet({ post, truckId: '', category: 'other' })}>Make fleet issue</button>
+                  )}
                   <button className="shop-action-btn danger" onClick={() => removePost(post.id)}>Delete</button>
                 </div>
               )}
@@ -331,6 +382,7 @@ export default function ShopManagement({ isManager }) {
             </div>
             <form onSubmit={submitPost}>
               <div className="modal-body">
+                {msg?.bad && <p className="shop-msg bad" role="alert">{msg.text}</p>}
                 <label className="field-label">Title *</label>
                 <input
                   className="field-input"
@@ -373,10 +425,33 @@ export default function ShopManagement({ isManager }) {
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-cancel" onClick={() => setAddModal(false)}>Cancel</button>
-                <button type="submit" className="btn-confirm" disabled={!title.trim()}>Post</button>
+                <button type="submit" className="btn-confirm" disabled={!title.trim() || posting}>Post</button>
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {toFleet && (
+        <div className="modal-overlay" onClick={() => setToFleet(null)}>
+          <form className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()} onSubmit={makeFleetIssue}>
+            <div className="modal-header"><h2>Make fleet issue</h2><button type="button" className="modal-close" onClick={() => setToFleet(null)} aria-label="Close">✕</button></div>
+            <div className="modal-body">
+              <p className="shop-fleet-title">{toFleet.post.title}</p>
+              <label className="field-label">Truck</label>
+              <select className="field-input" value={toFleet.truckId} onChange={e => setToFleet(f => ({ ...f, truckId: e.target.value }))}>
+                <option value="">Pick a truck</option>
+                {[...trucks].sort((a, b) => truckNumber(a.name) - truckNumber(b.name)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <label className="field-label">What kind</label>
+              <select className="field-input" value={toFleet.category} onChange={e => setToFleet(f => ({ ...f, category: e.target.value }))}>
+                {FLEET_CATS.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </select>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-cancel" onClick={() => setToFleet(null)}>Cancel</button>
+              <button className="btn-confirm" disabled={!toFleet.truckId}>Add to Trucks</button>
+            </div>
+          </form>
         </div>
       )}
     </div>

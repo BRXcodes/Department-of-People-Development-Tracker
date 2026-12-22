@@ -54,7 +54,7 @@ export default function DailyCheckin({ members, tasks, day, onToggle, onEdit, on
       {members.map(member => {
         const mTasks = dayTasks.filter(t => t.memberId === member.id)
         if (mTasks.length === 0) return null
-        const initials = member.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+        const initials = member.name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()
         const mDone = mTasks.filter(t => t.completions?.[day] === 'done').length
 
         return (
@@ -72,7 +72,8 @@ export default function DailyCheckin({ members, tasks, day, onToggle, onEdit, on
                     <button
                       className="check-circle"
                       onClick={() => onToggle(task.id, day)}
-                      aria-label={done ? 'Mark incomplete' : 'Mark complete'}
+                      aria-label={done === 'done' ? 'Mark missed' : done === 'missed' ? 'Clear' : 'Mark complete'}
+                      title={done === 'done' ? 'Done. Tap to mark missed' : done === 'missed' ? 'Missed. Tap to clear' : 'Tap to mark done'}
                     >
                       {done && <CheckIcon />}
                     </button>

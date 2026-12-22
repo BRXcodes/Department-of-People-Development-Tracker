@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
+import { denverWall } from '../dates'
 import { uid } from '../store'
+import { DAYS, parseSchedule, pickWeek, shiftsLeft, dayGroups, shiftRank, isMonday } from '../slcLogic'
 import './SlcCalendar.css'
-
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 const SHIFT_COLORS = {
   'Morning lead': '#10B981',
@@ -18,7 +18,7 @@ const SHIFT_COLORS = {
 }
 
 function getShiftColor(shift) {
-  return SHIFT_COLORS[shift] || '#6B7280'
+  return SHIFT_COLORS[shift] || (/mai/i.test(shift || '') ? SHIFT_COLORS['Truck Maitenence'] : '#6B7280')
 }
 
 export default function SlcCalendar({ isManager }) {
@@ -27,9 +27,12 @@ export default function SlcCalendar({ isManager }) {
   const [loading, setLoading] = useState(true)
   const [importModal, setImportModal] = useState(false)
   const [importText, setImportText] = useState('')
+  const [importError, setImportError] = useState('')
+  const [importBusy, setImportBusy] = useState(false)
+  const [saved, setSaved] = useState([])   // every saved week (id, week_start)
   const [importWeekStart, setImportWeekStart] = useState(() => {
     // Default to next Monday
-    const now = new Date()
+    const now = denverWall()
     const day = now.getDay()
     const daysUntilMon = day === 0 ? 1 : 8 - day
     const nextMon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilMon)
@@ -48,62 +51,50 @@ export default function SlcCalendar({ isManager }) {
     const { data, error } = await supabase
       .from('slc_schedule')
       .select('*')
+      .order('week_start', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(1)
+      .limit(12)
     if (error) console.error(error)
-    if (data && data.length > 0) {
-      setSchedule(data[0].data || [])
-      setWeekStart(data[0].week_start || '')
+    setSaved(data || [])
+    const pick = pickWeek(data || [])
+    if (pick) {
+      setSchedule(pick.data || [])
+      setWeekStart(pick.week_start || '')
     }
     setLoading(false)
   }
 
+  const parsed = parseSchedule(importText)
+  const existingWeek = saved.find(r => r.week_start === importWeekStart)
+
   async function handleImport(e) {
     e.preventDefault()
-    const parsed = parseCSV(importText)
-    if (parsed.length === 0) {
-      alert('No valid data found. Make sure you paste the bookmarklet output.')
+    if (importBusy) return
+    setImportError('')
+    if (parsed.rows.length === 0) {
+      setImportError('No valid data found. Make sure you paste the bookmarklet output.')
       return
     }
-    // Store the schedule
-    const weekStartStr = importWeekStart
-
-    const id = uid()
-    const { error } = await supabase.from('slc_schedule').insert({
-      id,
-      week_start: weekStartStr,
-      data: parsed,
-    })
-    if (error) console.error(error)
-    setSchedule(parsed)
-    setWeekStart(weekStartStr)
+    if (existingWeek && !window.confirm(`A schedule for the week of ${importWeekStart} is already saved. Replace it?`)) return
+    setImportBusy(true)
+    // Replace the saved week in place, so every reader sees one row per week.
+    const req = existingWeek
+      ? supabase.from('slc_schedule').update({ data: parsed.rows }).eq('id', existingWeek.id)
+      : supabase.from('slc_schedule').insert({ id: uid(), week_start: importWeekStart, data: parsed.rows })
+    const { error } = await req
+    setImportBusy(false)
+    if (error) { console.error(error); setImportError(`Not saved: ${error.message}. The schedule on screen is unchanged.`); return }
+    setSchedule(parsed.rows)
+    setWeekStart(importWeekStart)
     setImportModal(false)
     setImportText('')
-  }
-
-  function parseCSV(text) {
-    const lines = text.trim().split('\n')
-    const results = []
-    for (const line of lines) {
-      const parts = line.split(',')
-      if (parts.length < 8) continue
-      const name = parts[0].trim()
-      // Skip header row or "All" row
-      if (!name || name === 'Name' || name === 'All') continue
-      const shifts = parts.slice(1, 8).map(s => {
-        const val = s.trim()
-        return val === 'Select Shift' ? null : val
-      })
-      const hoursRaw = parts[8] ? parts[8].trim() : '0'
-      const hours = parseFloat(hoursRaw) || 0
-      results.push({ name, shifts, hours })
-    }
-    return results.sort((a, b) => a.name.localeCompare(b.name))
+    loadSchedule()
   }
 
   // Get unique shifts for filter
   const allShifts = [...new Set(schedule.flatMap(s => s.shifts.filter(Boolean)))]
 
+  const now = denverWall()
   const filtered = schedule
     .filter(s => {
       if (filterShift === 'all') return true
@@ -150,10 +141,8 @@ export default function SlcCalendar({ isManager }) {
           {/* Weekly summary calendar */}
           <div className="slc-week-summary">
             {DAYS.map((day, dayIdx) => {
-              const morningOps = schedule.filter(s => s.shifts[dayIdx] === 'First Shift Ops').map(s => s.name)
-              const secondShift = schedule.filter(s => s.shifts[dayIdx] === '2nd shift ops').map(s => s.name)
-              const scenario = schedule.filter(s => s.shifts[dayIdx] === '6:30 Scenario').map(s => s.name)
-              const today = new Date()
+              const groups = dayGroups(schedule, dayIdx)
+              const today = denverWall()
               const todayDay = today.getDay()
               // Without a week date we can only match the weekday; with one, match the real date.
               let isToday = !weekStart && (todayDay === 0 ? 6 : todayDay - 1) === dayIdx
@@ -171,27 +160,13 @@ export default function SlcCalendar({ isManager }) {
                     <span className="slc-summary-day-name">{dateLabel}</span>
                     {isToday && <span className="slc-summary-today-badge">Today</span>}
                   </div>
-                  {morningOps.length > 0 && (
-                    <div className="slc-summary-group">
-                      <span className="slc-summary-label" style={{ color: '#10B981' }}>First Shift Ops</span>
-                      {morningOps.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
+                  {groups.map(g => (
+                    <div key={g.shift} className="slc-summary-group">
+                      <span className="slc-summary-label" style={{ color: getShiftColor(g.shift) }}>{g.shift}</span>
+                      {g.names.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
                     </div>
-                  )}
-                  {secondShift.length > 0 && (
-                    <div className="slc-summary-group">
-                      <span className="slc-summary-label" style={{ color: '#EC4899' }}>2nd Shift</span>
-                      {secondShift.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
-                    </div>
-                  )}
-                  {scenario.length > 0 && (
-                    <div className="slc-summary-group">
-                      <span className="slc-summary-label" style={{ color: '#EF4444' }}>6:30 Scenario</span>
-                      {scenario.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
-                    </div>
-                  )}
-                  {morningOps.length === 0 && secondShift.length === 0 && scenario.length === 0 && (
-                    <span className="slc-summary-empty">—</span>
-                  )}
+                  ))}
+                  {groups.length === 0 && <span className="slc-summary-empty">—</span>}
                 </div>
               )
             })}
@@ -254,7 +229,7 @@ export default function SlcCalendar({ isManager }) {
                       {row.hours}h
                     </span>
                     <span className="slc-shifts-badge">
-                      {row.shifts.filter(Boolean).length} shifts left
+                      {shiftsLeft(row, weekStart, now)} shift{shiftsLeft(row, weekStart, now) === 1 ? '' : 's'} left
                     </span>
                   </div>
                   {row.shifts.map((shift, i) => (
@@ -276,7 +251,6 @@ export default function SlcCalendar({ isManager }) {
           <div className="slc-day-grouped">
             {(() => {
               const dayIdx = DAYS.indexOf(filterDay)
-              const shiftOrder = ['6:30 Scenario', 'First Shift Ops', 'Morning lead', 'Morning Crew', 'Afternoon lead', 'Afternoon Crew', '2nd shift ops', 'Sunday Crew', 'Truck Maitenence']
               // Group filtered employees by their shift for this day
               const groups = {}
               filtered.forEach(row => {
@@ -286,13 +260,9 @@ export default function SlcCalendar({ isManager }) {
               })
               // Sort groups by shift order
               const sortedShifts = Object.keys(groups).sort((a, b) => {
-                const idxA = shiftOrder.indexOf(a)
-                const idxB = shiftOrder.indexOf(b)
-                const rankA = idxA >= 0 ? idxA : 98
-                const rankB = idxB >= 0 ? idxB : 98
                 if (a === 'Unassigned') return 1
                 if (b === 'Unassigned') return -1
-                return rankA - rankB
+                return shiftRank(a) - shiftRank(b) || a.localeCompare(b)
               })
               return sortedShifts.map(shift => (
                 <div key={shift} className="slc-shift-group">
@@ -356,10 +326,21 @@ export default function SlcCalendar({ isManager }) {
                 <p style={{ fontSize: 12, color: 'var(--gray-400)' }}>
                   Go to Southwind → click the "Extract Schedule" bookmark → paste here
                 </p>
+                {importText.trim() && (
+                  <div className="slc-preview" role="status">
+                    <b>Week of {importWeekStart}:</b> {parsed.rows.length} {parsed.rows.length === 1 ? 'person' : 'people'}
+                    {parsed.skipped.length > 0 && `, ${parsed.skipped.length} line${parsed.skipped.length === 1 ? '' : 's'} skipped (${parsed.skipped.slice(0, 5).join(', ')})`}
+                    {parsed.rows.slice(0, 3).map(r => <div key={r.name}>{r.name}: {r.shifts.filter(Boolean).length} shifts, {r.hours}h</div>)}
+                    {parsed.warnings.map(w => <div key={w} className="slc-preview-warn">{w}</div>)}
+                    {!isMonday(importWeekStart) && <div className="slc-preview-warn">That date is not a Monday.</div>}
+                    {existingWeek && <div className="slc-preview-warn">A schedule for this week is already saved. Importing replaces it.</div>}
+                  </div>
+                )}
+                {importError && <p className="slc-import-error" role="alert">{importError}</p>}
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-cancel" onClick={() => setImportModal(false)}>Cancel</button>
-                <button type="submit" className="btn-confirm" disabled={!importText.trim()}>Import</button>
+                <button type="submit" className="btn-confirm" disabled={!importText.trim() || importBusy}>{importBusy ? 'Saving...' : `Import week of ${importWeekStart}`}</button>
               </div>
             </form>
           </div>

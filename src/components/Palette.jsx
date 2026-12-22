@@ -1,24 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../supabase'
+import { PALETTE_TABS } from '../nav'
 import './Palette.css'
 
-const TABS = [
-  { view: 'hq', label: 'Team HQ' },
-  { view: 'dashboard', label: 'Weekly Overview' },
-  { view: 'attendance', label: 'Attendance' },
-  { view: 'safety', label: 'Safety (Fleet)' },
-  { view: 'leaderboard', label: 'Leaderboard' },
-  { view: 'pd', label: 'People Dev Planner' },
-  { view: 'dayplan', label: 'Day Planner' },
-  { view: 'slc', label: 'SLC Calendar' },
-  { view: 'eod', label: 'End of Day' },
-  { view: 'shop', label: 'Shop Management' },
-  { view: 'loco', label: 'Commercial (LOCO)' },
-  { view: 'gauntlet', label: 'Gauntlet' },
-]
-
+const TABS = PALETTE_TABS
+let peopleCache = null, peopleAt = 0 // fetched once per page load, not on every open
 export default function Palette({ open, onClose, onGoTab, onGoPerson }) {
-  const [people, setPeople] = useState([])
+  const [people, setPeople] = useState(peopleCache || [])
   const [q, setQ] = useState('')
   const [cursor, setCursor] = useState(0)
   const inputRef = useRef(null)
@@ -28,7 +16,7 @@ export default function Palette({ open, onClose, onGoTab, onGoPerson }) {
     setQ('')
     setCursor(0)
     setTimeout(() => inputRef.current?.focus(), 0)
-    supabase.from('attendance_members').select('id, name').order('name').then(({ data }) => setPeople(data || []))
+    if (!peopleCache || Date.now() - peopleAt > 300000) supabase.from('attendance_members').select('id, name').order('name').then(({ data }) => { if (data) { peopleCache = data; peopleAt = Date.now() } setPeople(data || []) })
   }, [open])
 
   const results = useMemo(() => {
@@ -57,9 +45,10 @@ export default function Palette({ open, onClose, onGoTab, onGoPerson }) {
 
   return (
     <div className="pal-overlay" onClick={onClose}>
-      <div className="pal" onClick={e => e.stopPropagation()} onKeyDown={onKeyDown}>
+      <div className="pal" role="dialog" aria-modal="true" aria-label="Search people and pages" onClick={e => e.stopPropagation()} onKeyDown={onKeyDown}>
         <input
           ref={inputRef}
+          aria-label="Search"
           className="pal-input"
           placeholder="Jump to a person or tab..."
           value={q}
