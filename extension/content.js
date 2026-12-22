@@ -2,7 +2,7 @@
 // login session (the browser attaches it automatically), keeps only the listed stats,
 // and hands the result to background.js, which saves it to Supabase. It also pulls the
 // day's routes for per-job clipboard prices (no customer details).
-/* global TMSync, chrome */
+/* global TMSync, TMStops, chrome */
 (async function () {
   const FRANCHISE_ID = '0011H00002FKNUjQAP'
   const RETRY_PARTIAL_MIN = 10 // after a partial sync, try the missing period again this soon
@@ -93,7 +93,9 @@
     try {
       const { routesBackfilled } = await chrome.storage.local.get('routesBackfilled')
       const dates = TMSync.routeDates(new Date(), !routesBackfilled)
-      const days = [], missed = []
+      const days = [], stops = [], missed = []
+      const { stopDigests = {} } = await chrome.storage.local.get('stopDigests')
+      const newDigests = {}
       let next = 0
       async function worker() {
         while (next < dates.length && !leaving) {
@@ -101,7 +103,12 @@
           try {
             const res = await fetch(`/api/routes?date=${day}`, { credentials: 'include', headers: { 'x-franchise-id': FRANCHISE_ID } })
             if (!res.ok) throw new Error(`HTTP ${res.status}`)
-            days.push({ day, jobs: TMSync.stripRoutes(await res.json()), captured_at: new Date().toISOString() })
+            const json = await res.json()
+            const captured_at = new Date().toISOString()
+            days.push({ day, jobs: TMSync.stripRoutes(json), captured_at })
+            const rows = TMStops.stripStops(json, day)
+            const dg = TMSync.stopsDigest(rows)
+            if (rows.length && stopDigests[day] !== dg) { stops.push(...rows.map(r => ({ ...r, captured_at }))); newDigests[day] = dg }
           } catch (err) {
             missed.push(`${day} ${err.message}`)
           }
@@ -112,6 +119,14 @@
       if (days.length === 0) throw new Error(missed[0] || 'no days fetched')
       const reply = await chrome.runtime.sendMessage({ type: 'save-route-days', days })
       if (!reply?.ok) throw new Error(`save: ${reply?.error || 'unknown error'}`)
+      // Stops are saved separately so a problem here never fails the route_days save above.
+      if (stops.length) {
+        for (let i = 0; i < stops.length; i += 1000) {
+          const r = await chrome.runtime.sendMessage({ type: 'save-route-stops', rows: stops.slice(i, i + 1000) })
+          if (!r?.ok) { await chrome.storage.local.set({ stopsError: `Stops: ${r?.error || 'unknown error'}` }); break }
+          if (i + 1000 >= stops.length) await chrome.storage.local.set({ stopDigests: { ...stopDigests, ...newDigests }, stopsSync: new Date().toISOString(), stopsRows: stops.length, stopsError: null })
+        }
+      }
       const done = { routesSync: new Date().toISOString(), routesDays: days.length, routesError: missed.length ? `Missed ${missed.length} day(s): ${missed.slice(0, 3).join('; ')}` : null }
       if (!routesBackfilled && missed.length === 0) done.routesBackfilled = done.routesSync
       await chrome.storage.local.set(done)
