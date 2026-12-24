@@ -4,7 +4,8 @@
 // Used by: Attendance.jsx, Safety.jsx, HQ and Profile (via hqLogic.js), DayPlanner (via dayPlanLogic.js).
 //
 // Policy (do not change without the owner): NCNS 10, same day 4, 30+ late 2, late 1.
-// Yellow at 6 points, red at 8. 3 clips of the SAME type = termination. Points do not expire.
+// Yellow at 6 points, red at 8. 3 clips of the SAME type = termination.
+// Attendance points roll off 90 days after the incident date (owner decision). Clips do not roll off.
 
 export const ATT_TYPES = {
   ncns: { label: 'No Call No Show', points: 10 },
@@ -28,9 +29,34 @@ export const CLIP_TYPES = [
 export const SENIORS = ['Brandon Ernest', 'Braxton Case', 'Tohi Heimuli', 'Keaton Shunk', 'Ritchie Gutierrez']
 
 // ---------- attendance ----------
-// Stored points first (what was true when it was logged), then the table.
-export function attPoints(incs) {
-  return (incs || []).reduce((s, i) => s + (typeof i.points === 'number' ? i.points : ATT_TYPES[i.type]?.points ?? 0), 0)
+export const ATT_ROLLOFF_DAYS = 90
+// Today in Salt Lake City as YYYY-MM-DD (pure: Intl only).
+const denverDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const addDaysIso = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const incPoints = i => (typeof i.points === 'number' ? i.points : ATT_TYPES[i.type]?.points ?? 0)
+// The day an incident's points stop counting (incident date + 90 days), or null when the date is missing.
+export function rolloffDate(inc) {
+  const d = String(inc?.date || '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? addDaysIso(d, ATT_ROLLOFF_DAYS) : null
+}
+// Still counts today? Incidents with no date keep counting (never silently dropped).
+export function isActiveIncident(inc, today = denverDay()) {
+  const r = rolloffDate(inc)
+  return r == null || today < r
+}
+// Points that count today: stored points first (what was true when it was logged), then the table. Rolled-off incidents are left out.
+export function attPoints(incs, today = denverDay()) {
+  return (incs || []).filter(i => isActiveIncident(i, today)).reduce((s, i) => s + incPoints(i), 0)
+}
+// The next roll-off: { date, points } summed over incidents dropping off that same day, or null.
+export function nextRolloff(incs, today = denverDay()) {
+  let date = null, points = 0
+  for (const i of incs || []) {
+    const r = rolloffDate(i)
+    if (r == null || r <= today || !incPoints(i)) continue
+    if (date == null || r < date) { date = r; points = incPoints(i) } else if (r === date) points += incPoints(i)
+  }
+  return date ? { date, points } : null
 }
 export function attColor(pts) {
   if (pts >= ATT_RED) return 'red'

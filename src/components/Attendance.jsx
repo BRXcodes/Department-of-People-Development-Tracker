@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { ATT_TYPE_LIST, attPoints, attColor, attStatusLabel, findDuplicate } from '../dayOpsRules'
+import { ATT_TYPE_LIST, attPoints, attColor, attStatusLabel, findDuplicate, nextRolloff, rolloffDate, isActiveIncident } from '../dayOpsRules'
 import { ERR_TEXT } from '../dayOpsStore'
 import { archiveOrAsk } from '../backupData'
 import { supabase } from '../supabase'
@@ -8,6 +8,8 @@ import { activeRows, softRemove, softDeleteOn, confirmPermanent } from '../softD
 import RemovedPeople from './RemovedPeople'
 import { uid } from '../store'
 import './Attendance.css'
+// 'Mar 3' style for a YYYY-MM-DD date (read as a calendar day, no time zone shift).
+const shortDay = iso => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 // Point values, colors and labels come from dayOpsRules.js (shared with the Day Planner).
 const INFRACTION_TYPES = ATT_TYPE_LIST
@@ -228,6 +230,7 @@ export default function Attendance({ isManager }) {
                 <div className="att-card-info">
                   <span className="att-card-name">{emp.name}</span>
                   <span className={`att-card-status ${color}`}>{attStatusLabel(emp.points)}</span>
+                  {(() => { const n = nextRolloff(empIncidents); return n ? <span className="att-card-rolloff">{n.points} {n.points === 1 ? 'pt drops' : 'pts drop'} off {shortDay(n.date)}</span> : null })()}
                 </div>
                 <div className="att-card-points">
                   <span className={`att-points-badge ${color}`}>{emp.points} {emp.points === 1 ? 'pt' : 'pts'}</span>
@@ -253,11 +256,13 @@ export default function Attendance({ isManager }) {
                     <div className="att-incidents">
                       {empIncidents.map(inc => {
                         const type = INFRACTION_TYPES.find(t => t.value === inc.type)
+                        const off = rolloffDate(inc)
+                        const active = isActiveIncident(inc)
                         return (
-                          <div key={inc.id} className="att-incident">
+                          <div key={inc.id} className={'att-incident' + (active ? '' : ' is-rolled')}>
                             <div className="att-incident-info">
                               <span className="att-incident-type">{type?.label || inc.type}</span>
-                              <span className="att-incident-date">{inc.date}</span>
+                              <span className="att-incident-date">{inc.date}{off && (active ? ` · drops off ${shortDay(off)}` : ' · rolled off')}</span>
                               {/* Notes are for managers only; everyone else sees points, type and date. */}
                               {inc.note && isManager && <span className="att-incident-note">{inc.note}</span>}
                             </div>

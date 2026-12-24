@@ -452,3 +452,8 @@ button.att-stat { font: inherit; color: inherit; width: 100%; }
 .att-confirm-remove:disabled { opacity: 0.5; }
 .att-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1200; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; border-radius: 12px; background: var(--gray-900); color: var(--surface); box-shadow: var(--shadow-md); font-size: 14px; }
 .att-toast button { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: var(--surface); color: var(--gray-900); font-weight: 700; }
+
+/* 90-day roll-off */
+.att-card-rolloff { display: block; font-size: 12px; color: var(--gray-500); margin-top: 2px; }
+.att-incident.is-rolled { opacity: .55; }
+.att-incident.is-rolled .att-incident-pts { text-decoration: line-through; }

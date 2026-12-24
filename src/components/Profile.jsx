@@ -4,6 +4,7 @@ import { supabase } from '../supabase'
 import { denverToday } from '../dates'
 import { uid } from '../store'
 import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries, ATT_TYPES, attColor, attPoints } from '../hqLogic'
+import { rolloffDate, isActiveIncident } from '../dayOpsRules'
 import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
 import './Profile.css'
 
@@ -412,7 +413,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
               <div key={inc.id} className="profile-inc-item">
                 <div className="profile-inc-info">
                   <span className="profile-inc-type">{ATT_TYPES[inc.type]?.label || inc.type}</span>
-                  <span className="profile-inc-date">{formatDate(inc.date)}</span>
+                  <span className="profile-inc-date">{formatDate(inc.date)}{rolloffDate(inc) && (isActiveIncident(inc) ? ` · drops off ${formatDate(rolloffDate(inc))}` : ' · rolled off')}</span>
                   {inc.note && <span className="profile-inc-note">{inc.note}</span>}
                 </div>
                 <span className="profile-inc-pts">+{ATT_TYPES[inc.type]?.points ?? inc.points}</span>
@@ -447,7 +448,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
               <div key={inc.id} className="profile-inc-item">
                 <div className="profile-inc-info">
                   <span className="profile-inc-type">{CLIP_LABELS[inc.type] || inc.type}</span>
-                  <span className="profile-inc-date">{formatDate(inc.date)}</span>
+                  <span className="profile-inc-date">{formatDate(inc.date)}{rolloffDate(inc) && (isActiveIncident(inc) ? ` · drops off ${formatDate(rolloffDate(inc))}` : ' · rolled off')}</span>
                   {inc.note && <span className="profile-inc-note">{inc.note}</span>}
                 </div>
               </div>
