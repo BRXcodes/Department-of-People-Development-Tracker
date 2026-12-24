@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { buildFleet, summarize, inferCategory, CATEGORY, PRIORITY_LABEL, daysOpen, ageLabel, STALE_DAYS, truckNumber, effectivePriority, fixStats, parseCost } from '../fleetLogic'
-import { updateIssue, deleteIssue, resolveIssue, addRepairNote, hasFleetColumns, hasRepairColumns, fetchMaintenanceToday, getMyName, setMyName } from '../fleetData'
+import { buildFleet, summarize, inferCategory, CATEGORY, PRIORITY_LABEL, daysOpen, ageLabel, STALE_DAYS, truckNumber } from '../fleetLogic'
+import { updateIssue, deleteIssue, hasFleetColumns, getMyName, setMyName } from '../fleetData'
 import { useFleetSync } from '../fleetSync'
 import FleetReport from './FleetReport'
 import { loadYardStatus } from '../eodData'
@@ -30,17 +30,8 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
   const [editingName, setEditingName] = useState(false)
   const [colsReady, setColsReady] = useState(true)
   const toastTimer = useRef(null)
-  const [noteFor, setNoteFor] = useState(null)        // issue being given a repair note
-  const [noteText, setNoteText] = useState('')
-  const [costText, setCostText] = useState('')
-  const [noteBusy, setNoteBusy] = useState(false)
-  const [repairCols, setRepairCols] = useState(true)
-  const [maint, setMaint] = useState(null)           // names on Truck Maintenance today
   const truckIds = useMemo(() => trucks.map(t => t.id), [trucks])
   useFleetSync(truckIds, setTasks)
-  useEffect(() => { hasRepairColumns().then(setRepairCols) }, [])
-  useEffect(() => { fetchMaintenanceToday().then(setMaint).catch(() => {}) }, [])
-
   useEffect(() => { hasFleetColumns().then(setColsReady) }, [])
   const [eod, setEod] = useState({})
   useEffect(() => {
@@ -59,7 +50,6 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
   const shown = fleet.filter(r =>
     filter === 'all' ? true : filter === 'down' ? r.status.down : r.status.level === filter)
   const current = fleet.find(r => r.truck.id === openTruckId) || null
-  const stats = useMemo(() => (current ? fixStats(current.fixed) : null), [current])
 
   // Deep link: #truck=17 opens Truck 17.
   useEffect(() => {
@@ -90,36 +80,18 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
     patch(issue.id, fields)
     setFixing(s => { const n = new Set(s); n.delete(issue.id); return n })
     try {
-      await resolveIssue(issue, { by: fields.resolved_by })
-      showToast({ text: `Fixed: ${issue.name} on ${truckName}`, undo: () => reopen({ ...issue, ...fields }, true), action: { label: 'Add note', run: () => openNote(issue) } })
+      await updateIssue(issue.id, fields)
+      showToast({ text: `Fixed: ${issue.name} on ${truckName}`, undo: () => reopen(issue, true) })
     } catch (e) {
       patch(issue.id, { resolved_at: null, resolved_by: null })
       showToast({ text: `Couldn't save: ${e.message}` })
     }
   }
 
-  function openNote(issue) { setNoteText(''); setCostText(''); setNoteFor(issue) }
-
-  async function saveNote(e) {
-    e.preventDefault()
-    const cost = parseCost(costText)
-    if (Number.isNaN(cost)) { showToast({ text: 'Cost must be a number' }); return }
-    if (!noteText.trim() && cost == null) { setNoteFor(null); return }
-    setNoteBusy(true)
-    try {
-      const latest = tasks.find(t => t.id === noteFor.id) || noteFor
-      const fields = await addRepairNote(latest, noteText, cost)
-      patch(noteFor.id, fields)
-      setNoteFor(null)
-      showToast({ text: 'Repair note saved' })
-    } catch (err) { showToast({ text: `Couldn't save: ${err.message}` }) } finally { setNoteBusy(false) }
-  }
-
   async function reopen(issue, fromUndo = false) {
     const cur = tasks.find(t => t.id === issue.id) || issue
     const fields = { resolved_at: null, resolved_by: null }
-    // Repair note, cost and any "Fixed:" lines stay on the issue, so reopening never wipes them.
-    const was = { resolved_at: cur.resolved_at, resolved_by: cur.resolved_by, resolution_note: cur.resolution_note, cost: cur.cost, description: cur.description }
+    const was = { resolved_at: cur.resolved_at, resolved_by: cur.resolved_by }
     patch(issue.id, fields)
     try {
       await updateIssue(issue.id, fields)
@@ -184,10 +156,6 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
         </div>
       </div>
 
-      {maint && maint.length > 0 && (
-        <p className="fl-maint"><FIcon name="user" size={14} /> On trucks today: {maint.join(', ')}</p>
-      )}
-
       {!colsReady && isManager && (
         <div className="hq-banner">Run <code>supabase/fleet_columns.sql</code> in Supabase to turn on duplicate merging, "can't drive", and who reported or fixed each issue.</div>
       )}
@@ -195,6 +163,7 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
       <div className="fl-filters" role="tablist">
         {FILTERS.map(f => {
           const n = f.key === 'all' ? fleet.length : f.key === 'down' ? sum.down : sum[f.key]
+          if (f.key === 'down' && n === 0 && filter !== 'down') return null
           return (
             <button key={f.key} role="tab" aria-selected={filter === f.key}
               className={`fl-filter f-${f.key} ${filter === f.key ? 'active' : ''}`} onClick={() => setFilter(f.key)}>
@@ -235,7 +204,7 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
                   </>
                 )}
                 {isFreshStatus(eod[r.truck.id]) && (
-                  <span className="fl-tile-eod">Yard: {statusLabel(eod[r.truck.id])}{isFresh(eod[r.truck.id].report) ? ` · ${eod[r.truck.id].report.gas === 'full' ? 'full gas' : `${eod[r.truck.id].report.gas} gas`}` : ''}</span>
+                  <span className="fl-tile-eod">EOD: {statusLabel(eod[r.truck.id])}{isFresh(eod[r.truck.id].report) ? ` · ${eod[r.truck.id].report.gas === 'full' ? 'full gas' : `${eod[r.truck.id].report.gas} gas`}` : ''}</span>
                 )}
                 <span className="fl-chev" aria-hidden="true">›</span>
               </button>
@@ -278,7 +247,6 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
                     const cat = CATEGORY[inferCategory(i)]
                     const age = daysOpen(i)
                     const isFixing = fixing.has(i.id)
-                    const eff = effectivePriority(i)
                     return (
                       <li key={i.id} className={`fl-issue ${isFixing ? 'fixing' : ''}`}>
                         <button className="fl-fix" onClick={() => fix(i, current.truck.name)} disabled={isFixing} aria-label={`Mark ${i.name} fixed`} title="Mark fixed">
@@ -288,9 +256,8 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
                           <div className="fl-issue-top">
                             <span className="fl-issue-cat" title={cat.label}><FIcon name={cat.icon} size={15} /></span>
                             <span className="fl-issue-name">{i.name}</span>
-                            {i.down ? <em className="fl-pill down">Can't drive</em> : <em className={`fl-pill p-${eff.priority}`}>{PRIORITY_LABEL[eff.priority]}</em>}
+                            {i.down ? <em className="fl-pill down">Can't drive</em> : <em className={`fl-pill p-${i.priority || 'medium'}`}>{PRIORITY_LABEL[i.priority] || 'Medium'}</em>}
                           </div>
-                          {eff.reason && !i.down && <p className="fl-issue-reason">{eff.reason}</p>}
                           {i.description && <p className="fl-issue-notes">{i.description}</p>}
                           <p className="fl-issue-meta">
                             {age != null && <span className={age >= STALE_DAYS ? 'stale' : ''}>Open {ageLabel(age)}</span>}
@@ -325,18 +292,10 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
                       {current.fixed.map(i => (
                         <li key={i.id}>
                           <span className="fl-fixed-name">{i.name}</span>
-                          <span className="fl-fixed-meta">{fmtDate(i.resolved_at)}{i.resolved_by ? ` · ${i.resolved_by}` : ''}{i.cost != null && i.cost !== '' ? ` · $${Number(i.cost)}` : ''}</span>
+                          <span className="fl-fixed-meta">{fmtDate(i.resolved_at)}{i.resolved_by ? ` · ${i.resolved_by}` : ''}</span>
                           <button className="fl-link" onClick={() => reopen(i)}>Not fixed?</button>
-                          {i.resolution_note && <span className="fl-fixed-note">{i.resolution_note}</span>}
-                          {isManager && !i.resolution_note && <button className="fl-link fl-fixed-add" onClick={() => openNote(i)}>Add note</button>}
                         </li>
                       ))}
-                      {stats && stats.count > 0 && (
-                        <li className="fl-fixed-stats">
-                          {stats.count} fix{stats.count === 1 ? '' : 'es'} in the last 90 days{stats.avgDays != null ? `, avg ${stats.avgDays} day${stats.avgDays === 1 ? '' : 's'} to fix` : ''}
-                          {stats.repeats.length > 0 && <b> · keeps coming back: {stats.repeats.map(c => CATEGORY[c].label).join(', ')}</b>}
-                        </li>
-                      )}
                     </ul>
                   )}
                 </div>
@@ -362,26 +321,9 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
         />
       )}
 
-      {noteFor && (
-        <div className="fr-overlay" onClick={() => setNoteFor(null)}>
-          <form className="fr-sheet fl-note" role="dialog" aria-modal="true" aria-label="Repair note" onClick={e => e.stopPropagation()} onSubmit={saveNote}>
-            <h2 className="fr-title">What was done?</h2>
-            <p className="fl-note-sub">{noteFor.name}</p>
-            <input className="field-input" autoFocus value={noteText} onChange={e => setNoteText(e.target.value)} placeholder="e.g. Pads and rotors at Les Schwab" />
-            <input className="field-input" inputMode="decimal" value={costText} onChange={e => setCostText(e.target.value)} placeholder="Cost in dollars (optional)" />
-            {!repairCols && <p className="fr-warn">Saved in the issue notes until supabase/fleet_repairs.sql is run.</p>}
-            <div className="fr-done-actions">
-              <button type="button" className="fr-secondary" onClick={() => setNoteFor(null)}>Skip</button>
-              <button className="btn-confirm fr-big" disabled={noteBusy}>Save note</button>
-            </div>
-          </form>
-        </div>
-      )}
-
       {toast && (
         <div className="fl-toast" role="status">
           <span>{toast.text}</span>
-          {toast.action && <button onClick={() => { const a = toast.action.run; setToast(null); a() }}>{toast.action.label}</button>}
           {toast.undo && <button onClick={() => { const u = toast.undo; setToast(null); u() }}>Undo</button>}
         </div>
       )}

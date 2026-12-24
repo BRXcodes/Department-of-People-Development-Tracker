@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { isPushSupported, registerPush, unregisterPush, hasLiveSubscription, showLocalTest, loadReminderPeople, getSubscribedPerson, setSubscribedPerson, clearSubscribedPerson } from '../pushUtils'
+import { isPushSupported, registerPush, unregisterPush, hasLiveSubscription, loadReminderPeople, getSubscribedPerson, setSubscribedPerson, clearSubscribedPerson } from '../pushUtils'
 import { reminderPeople } from '../pushLogic'
 import './Modal.css'
 
@@ -54,9 +54,6 @@ export default function NotifyModal({ members = [], people: peopleProp, onClose 
     setStatus('idle')
     if (!r.serverCleaned) setInfo('Turned off on this phone. The server copy will clear itself the next time it tries to send.')
   }
-  async function handleTest() {
-    setInfo((await showLocalTest()) ? 'Sent a test to this device.' : 'Could not show a test. Check notification permission for this app.')
-  }
   if (!isPushSupported()) {
     return (
       <div className="modal-overlay" onClick={onClose}>
@@ -96,10 +93,7 @@ export default function NotifyModal({ members = [], people: peopleProp, onClose 
               <p style={{ fontSize: 13, color: 'var(--gray-500)', lineHeight: 1.5, margin: '0 0 10px' }}>
                 You get a push at 6 AM, noon or 6 PM (Salt Lake time) for your own tasks that have that reminder. Scenarios and morning meetings you run come at 6 AM.
               </p>
-              <button className="btn-cancel" style={{ width: '100%', marginTop: 4, minHeight: 44 }} onClick={handleTest}>
-                Show a test on this phone
-              </button>
-              <button className="btn-cancel" style={{ width: '100%', marginTop: 8, minHeight: 44 }} onClick={handleDisable}>
+              <button className="btn-cancel" style={{ width: '100%', marginTop: 4, minHeight: 44 }} onClick={handleDisable}>
                 Disable Reminders
               </button>
               {info && <p className="pd-note" role="status" style={{ fontSize: 13, marginTop: 8 }}>{info}</p>}

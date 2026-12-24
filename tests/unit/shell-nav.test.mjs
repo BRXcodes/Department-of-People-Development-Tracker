@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseHash, buildHash, resolveRoute, allowedViews, defaultView, bottomItems, sameRoute, PALETTE_TABS, MANAGER_VIEWS } from '../../src/nav.js'
+import { parseHash, buildHash, resolveRoute, allowedViews, defaultView, PALETTE_TABS, MANAGER_VIEWS } from '../../src/nav.js'
 
 const op = {}, mgr = { isManager: true }, fleet = { isManager: true, fleetOnly: true }, eng = { isEngine: true }
 
@@ -41,15 +41,6 @@ test('engine view needs the engine flag', () => {
 test('manager can open every manager view', () => {
   for (const v of MANAGER_VIEWS) assert.equal(resolveRoute({ view: v }, mgr).view, v)
 })
-test('bottom bar sizes and contents', () => {
-  assert.equal(bottomItems(op).length, 5)
-  assert.ok(bottomItems(op).every(i => allowedViews(op).includes(i.view)))
-  assert.equal(bottomItems(mgr).length, 5)
-  assert.ok(bottomItems(mgr).some(i => i.more))
-  assert.ok(!bottomItems(op).some(i => i.more))
-  assert.ok(bottomItems(fleet).filter(i => i.view).every(i => allowedViews(fleet).includes(i.view)))
-})
 test('palette tabs are all real manager views', () => {
   for (const t of PALETTE_TABS) assert.ok(MANAGER_VIEWS.includes(t.view), t.view)
-  assert.ok(sameRoute({ view: 'a' }, { view: 'a', profileId: null }))
 })

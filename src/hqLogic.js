@@ -130,26 +130,6 @@ export function initials(name) {
   return name.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase()
 }
 
-// Task progress for the current week, counting only days that have happened (today included).
-// Returns { tasksThisWeek, dueSoFar, done, missed, pct } where pct is null when nothing was due yet.
-export function weekProgress(tasks, today = todayStart()) {
-  const { start, end } = weekBounds(today)
-  const todayStr = toDayStr(today)
-  const dated = d => /^\d{4}-\d{2}-\d{2}$/.test(d)
-  let tasksThisWeek = 0, dueSoFar = 0, done = 0, missed = 0
-  for (const t of tasks || []) {
-    const days = (t.days || []).filter(dated).filter(d => d >= start && d <= end)
-    if (days.length) tasksThisWeek++
-    for (const d of days) {
-      if (d > todayStr) continue
-      dueSoFar++
-      const st = t.completions?.[d]
-      if (st === 'done') done++
-      else if (st === 'missed') missed++
-    }
-  }
-  return { tasksThisWeek, dueSoFar, done, missed, pct: dueSoFar ? Math.round((done / dueSoFar) * 100) : null }
-}
 // ---------- task boards ----------
 const firstName = s => s.trim().toLowerCase().split(/\s+/)[0]
 

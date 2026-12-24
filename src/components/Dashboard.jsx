@@ -2,7 +2,6 @@ import React from 'react'
 import MemberCard from './MemberCard'
 import TruckCard from './TruckCard'
 import DailyCheckin from './DailyCheckin'
-import { weekProgress } from '../hqLogic'
 import './Dashboard.css'
 
 export default function Dashboard({ members, tasks, view, selectedDay, onToggle, onEdit, onDelete, onResolve, isManager, isTruckTeam, teamName }) {
@@ -20,9 +19,11 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
     )
   }
 
-  // Only this week's days that have happened count, so Monday doesn't read 14%.
-  const wp = weekProgress(tasks)
-  const overallPct = wp.pct ?? 0
+  const totalCompletions = tasks.reduce((acc, t) => {
+    return acc + (t.days || []).filter(d => t.completions[d] === 'done').length
+  }, 0)
+  const totalPossible = tasks.reduce((acc, t) => acc + (t.days ? t.days.length : 0), 0)
+  const overallPct = totalPossible > 0 ? Math.round((totalCompletions / totalPossible) * 100) : 0
 
   return (
     <div className="dashboard">
@@ -32,7 +33,7 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
           <p className="page-sub">
             {isTruckTeam
               ? `${tasks.filter(t => !t.resolved_at).length} open issues across ${members.length} trucks`
-              : `Weekly overview · ${members.length} people · ${wp.pct == null ? 'nothing due yet' : `${wp.pct}% done so far`}`}
+              : `Weekly overview · ${members.length} people · ${overallPct}% complete`}
           </p>
         </div>
       </div>
@@ -61,7 +62,7 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
             </svg>
           </div>
           <span className="stat-value">
-            {isTruckTeam ? tasks.filter(t => !t.resolved_at).length : wp.tasksThisWeek}
+            {isTruckTeam ? tasks.filter(t => !t.resolved_at).length : tasks.length}
           </span>
           <span className="stat-label">{isTruckTeam ? 'Open Issues' : 'Tasks This Week'}</span>
         </div>
@@ -74,9 +75,9 @@ export default function Dashboard({ members, tasks, view, selectedDay, onToggle,
           <span className="stat-value">
             {isTruckTeam
               ? tasks.filter(t => t.resolved_at).length
-              : wp.pct == null ? '-' : `${wp.pct}%`}
+              : `${totalPossible > 0 ? Math.round((totalCompletions / totalPossible) * 100) : 0}%`}
           </span>
-          <span className="stat-label">{isTruckTeam ? 'Resolved' : 'Done so far this week'}</span>
+          <span className="stat-label">{isTruckTeam ? 'Resolved' : 'Overall Completion'}</span>
         </div>
       </div>
 

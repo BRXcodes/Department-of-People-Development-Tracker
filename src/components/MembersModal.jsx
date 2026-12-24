@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { uid } from '../store'
 import { supabase } from '../supabase'
-import { removalSummary, blankExisting } from '../pdCardLogic'
+import { removalSummary, blankExisting } from '../membersLogic'
 import './Modal.css'
 const COLORS = ['#003DA5','#0055C8','#1A6FD4','#4CAF50','#388E3C','#1565C0','#2E7D32','#0D47A1','#26A69A','#7B1FA2']
 // members: the team's current members. tasks (optional): so we can say how many tasks go with a removed person.
@@ -25,8 +25,8 @@ export default function MembersModal({ members, tasks = [], teamId, onSave, onRe
     setError(null)
     setList(l => l.map(m => m.id === id ? { ...m, name } : m))
   }
-  function nextColor(id) {
-    setList(l => l.map(m => m.id === id ? { ...m, color: COLORS[(COLORS.indexOf(m.color) + 1) % COLORS.length] } : m))
+  function updateColor(id, color) {
+    setList(l => l.map(m => m.id === id ? { ...m, color } : m))
   }
   function addMember() {
     setList(l => [...l, { id: uid(), name: '', color: COLORS[l.length % COLORS.length] }])
@@ -65,7 +65,7 @@ export default function MembersModal({ members, tasks = [], teamId, onSave, onRe
         <div className="modal-body">
           {list.map((member, i) => (
             <div key={member.id} className={`member-row ${member._removed ? 'is-removed' : ''}`}>
-              <button type="button" className="color-swatch" style={{ background: member.color }} onClick={() => nextColor(member.id)} aria-label="Change color" disabled={member._removed} />
+              <div className="color-swatch" style={{ background: member.color }} />
               <input
                 className="field-input member-name-input"
                 value={member.name}
@@ -73,6 +73,17 @@ export default function MembersModal({ members, tasks = [], teamId, onSave, onRe
                 placeholder={`Member ${i + 1}`}
                 disabled={member._removed}
               />
+              <select
+                className="color-select"
+                value={member.color}
+                onChange={e => updateColor(member.id, e.target.value)}
+                aria-label="Pick color"
+                disabled={member._removed}
+              >
+                {COLORS.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
               {member._removed
                 ? <button className="remove-btn undo" onClick={() => toggleRemove(member.id)}>Undo</button>
                 : <button className="remove-btn" onClick={() => toggleRemove(member.id)} aria-label={`Remove ${member.name || 'member'}`}>✕</button>}

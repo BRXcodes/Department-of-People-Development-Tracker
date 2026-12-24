@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { toastError } from '../toast'
-import { OUTCOME_LABEL } from '../pdLogic'
 import { supabase } from '../supabase'
 import { denverToday } from '../dates'
 import { uid } from '../store'
 import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries, ATT_TYPES, attColor, attPoints } from '../hqLogic'
 import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
-import { LbSyncBadge } from './LbParts'
-import { syncStatus } from '../lbLogic'
 import './Profile.css'
 
 const CLIP_LABELS = {
@@ -42,7 +39,6 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   const [wins, setWins] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
-  const [scenarios, setScenarios] = useState([]) // this person's past scenarios as the trainee, with the manager's answer
   const loadSeq = useRef(0) // only the newest load may write state (tap A then B quickly)
 
   // Edit profile state
@@ -96,15 +92,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
       const { data, error } = await supabase.from('safety_incidents').select('*').eq('employee_id', sm.id).order('date', { ascending: false })
       si = data || []; siErr = error
     }
-    // Scenarios (People Development) and how each went. Missing tables just mean "none yet".
-    const { data: sch } = await supabase.from('scenario_schedule').select('id, date, scenario').eq('member_id', employeeId).neq('scenario', 'Morning Meeting').order('date', { ascending: false }).limit(12)
-    let resRows = []
-    if (sch?.length) {
-      const { data: rr } = await supabase.from('scenario_results').select('schedule_id, outcome').in('schedule_id', sch.map(x => x.id))
-      resRows = rr || []
-    }
     if (seq !== loadSeq.current) return // a newer person was opened while this one loaded
-    setScenarios((sch || []).map(x => ({ ...x, outcome: resRows.find(r => r.schedule_id === x.id)?.outcome || null })))
     // A failed query must not look like "no history": say so.
     if ([e1, e2, e3, e4, e5, siErr].some(Boolean)) { console.error([e1, e2, e3, e4, e5, siErr].filter(Boolean)); setLoadError(true) }
 
@@ -350,7 +338,6 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
                   <span>This month on the leaderboard</span>
                   <span className="profile-perf-sync">synced {syncedAgo(leader.captured_at)}</span>
                 </div>
-                {leader?.captured_at && syncStatus(leader.captured_at).level !== 'ok' && <LbSyncBadge capturedAt={leader.captured_at} />}
                 <div className="profile-perf-grid">
                   <div><b>#{perf.rank ?? '—'}</b><span>Rank</span></div>
                   <div><b>{perf.jobs}</b><span>Jobs ({perf.resJobs} res)</span></div>
@@ -387,16 +374,6 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
             </div>
 
             {loadError && <p className="profile-empty" role="alert">Some of this profile could not load, so what you see may be incomplete. Go back and open it again.</p>}
-            {scenarios.length > 0 && (
-              <>
-                <h3 className="profile-section-title">Scenarios</h3>
-                <ul className="profile-scenarios">
-                  {scenarios.map(x => (
-                    <li key={x.id}><span>{formatDate(x.date)}</span><b>{['BTL 3.3', 'Raffle BTL'].includes(x.scenario) ? x.scenario : `Scenario ${x.scenario}`}</b><em>{x.outcome ? OUTCOME_LABEL[x.outcome] : 'No answer yet'}</em></li>
-                  ))}
-                </ul>
-              </>
-            )}
             {/* Unified timeline */}
             <h3 className="profile-section-title">Full Timeline</h3>
             {timeline.length === 0 ? (

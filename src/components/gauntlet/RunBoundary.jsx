@@ -1,5 +1,5 @@
 import React from 'react'
-import './gxv2.css'
+import './RunBoundary.css'
 /** Contains a crash inside one Gauntlet run: the hub, the saved scores and the rest of the app keep working. */
 export default class RunBoundary extends React.Component {
   state = { err: null }

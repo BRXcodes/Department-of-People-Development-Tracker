@@ -1,11 +1,7 @@
 // DAY-OPS shared rules: attendance points, safety clips, Senior list, name checks.
 // ONE place for the numbers. Pure: no React, no network, no imports.
 //
-// Used by: Attendance.jsx, Safety.jsx, DayPlanner (via dayPlanLogic.js).
-// FOR THE HQ OWNER: hqLogic.js still has its own copies of ATT_TYPES, CLIP_TYPES, ATT_YELLOW,
-// ATT_RED, CLIP_LIMIT, attPoints, clipCounts, clipMax, attColor, clipColor and matchSafetyMember.
-// Replace them with `export { ... } from './dayOpsRules.js'` so every page agrees.
-// tests/unit/dayops-rules.test.mjs checks that the two copies match today.
+// Used by: Attendance.jsx, Safety.jsx, HQ and Profile (via hqLogic.js), DayPlanner (via dayPlanLogic.js).
 //
 // Policy (do not change without the owner): NCNS 10, same day 4, 30+ late 2, late 1.
 // Yellow at 6 points, red at 8. 3 clips of the SAME type = termination. Points do not expire.
@@ -18,8 +14,6 @@ export const ATT_TYPES = {
 }
 // Same data as a list, in the order the Log buttons show.
 export const ATT_TYPE_LIST = Object.entries(ATT_TYPES).map(([value, t]) => ({ value, ...t }))
-// Types that mean the person is not coming in.
-export const ATT_NO_SHOW = ['same_day', 'ncns']
 export const ATT_YELLOW = 6
 export const ATT_RED = 8
 export const CLIP_LIMIT = 3
@@ -47,7 +41,6 @@ export function attStatusLabel(pts) {
   const c = attColor(pts)
   return c === 'red' ? 'Critical' : c === 'yellow' ? 'Warning' : 'Good Standing'
 }
-export const attTypeLabel = type => ATT_TYPES[type]?.label || type
 // ---------- safety clips ----------
 export function clipCounts(incs) {
   const counts = {}
@@ -68,13 +61,6 @@ export function clipStatusLabel(count) {
   return c === 'red' ? 'Termination' : c === 'yellow' ? 'Final Warning' : 'Good Standing'
 }
 export const clipLabel = type => CLIP_TYPES.find(t => t.value === type)?.label || type
-// The clip type a person has the most of (first on a tie), or null when clean.
-export function worstClipType(incs) {
-  const counts = clipCounts(incs)
-  let best = null
-  for (const t of CLIP_TYPES) if (counts[t.value] > 0 && (!best || counts[t.value] > counts[best])) best = t.value
-  return best
-}
 // ---------- names ----------
 export const normName = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
 // The existing list entry with the same name (trimmed, any case, extra spaces ignored), or null.

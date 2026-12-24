@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { engineDue, sortByOverdue } from '../slcLogic'
 import './SlcEngine.css'
 
 const ROLES = ['CEL', 'CSL', 'SSL', 'DOPD', 'DOO', 'GM']
@@ -26,7 +25,6 @@ export default function SlcEngine() {
   const [addOpen, setAddOpen] = useState(false)
   const [addName, setAddName] = useState('')
   const [err, setErr] = useState(null)
-  const [sortMode, setSortMode] = useState('board')
   const fail = (what, e) => { console.error(e); setErr(`${what}: ${e.message || e}`) }
   useEffect(() => { if (!err) return; const t = setTimeout(() => setErr(null), 6000); return () => clearTimeout(t) }, [err])
 
@@ -91,8 +89,6 @@ export default function SlcEngine() {
   const existing = new Set(employees.map(e => e.name.toLowerCase()))
   const available = attendanceNames.filter(n => !existing.has(n.toLowerCase()))
 
-  const due = engineDue(employees)
-  const shownEmps = sortMode === 'overdue' ? sortByOverdue(employees) : employees
   return (
     <div className="engine">
       <div className="engine-header-row">
@@ -104,16 +100,6 @@ export default function SlcEngine() {
       </div>
 
       {err && <div className="engine-err" role="alert">{err}</div>}
-      {employees.length > 0 && (
-        <div className="engine-due">
-          <span><b>{due.overdue}</b> overdue for a 1-on-1</span>
-          <span><b>{due.noCert}</b> not certified</span>
-          <select className="engine-sort" value={sortMode} onChange={e => setSortMode(e.target.value)} aria-label="Sort">
-            <option value="board">Board order</option>
-            <option value="overdue">Most overdue first</option>
-          </select>
-        </div>
-      )}
       {employees.length === 0 && (
         <div className="engine-empty">
           <p>No employees on the board yet.</p>
@@ -122,7 +108,7 @@ export default function SlcEngine() {
       )}
 
       <div className="engine-grid">
-        {shownEmps.map(emp => {
+        {employees.map(emp => {
           const since = daysSince(emp.last_one_on_one)
           const overdue = since != null && since > 30
           return (

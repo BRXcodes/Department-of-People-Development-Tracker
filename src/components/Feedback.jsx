@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { KINDS, CATEGORIES, STATUSES, FEEDBACK_MAX, validateFeedback, filterInbox, countNew, statusLabel, feedbackAsText, isMissingTable } from '../feedbackLogic'
+import { KINDS, CATEGORIES, STATUSES, FEEDBACK_MAX, validateFeedback, filterInbox, isMissingTable } from '../feedbackLogic'
 import './Feedback.css'
 
-const MINE_KEY = 'fb_mine'
-const readMine = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]').slice(0, 30) } catch { return [] } }
 const savedName = () => { try { return localStorage.getItem('fb_name') || localStorage.getItem('gx_player') || '' } catch { return '' } }
 const CODE_KEY = 'gx_mgr_code' // same per-session coach code GauntletManager uses
 const readCode = () => { try { return sessionStorage.getItem(CODE_KEY) || '' } catch { return '' } }
@@ -15,7 +13,7 @@ const when = iso => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'sh
 
 // Feedback for everyone (no login). Managers also get an inbox. If the table does not exist yet,
 // sending shows a "needs setup" note and nothing else in the app is affected.
-export default function Feedback({ isManager = false, page = '', onCount }) {
+export default function Feedback({ isManager = false, page = '' }) {
   const [pick, setTab] = useState(isManager ? 'inbox' : 'send')
   const tab = isManager ? pick : 'send'
   return (
@@ -32,7 +30,7 @@ export default function Feedback({ isManager = false, page = '', onCount }) {
           <button role="tab" aria-selected={tab === 'send'} className={tab === 'send' ? 'on' : ''} onClick={() => setTab('send')}>Send feedback</button>
         </div>
       )}
-      {tab === 'send' ? <SendForm page={page} /> : <Inbox onCount={onCount} />}
+      {tab === 'send' ? <SendForm page={page} /> : <Inbox />}
     </div>
   )
 }
@@ -44,17 +42,7 @@ function SendForm({ page }) {
   const [message, setMessage] = useState('')
   const [state, setState] = useState('idle') // idle | sending | sent | setup
   const [error, setError] = useState('')
-  const [mine, setMine] = useState([])
   const k = KINDS.find(x => x.key === kind)
-
-  const loadMine = useCallback(async () => {
-    const ids = readMine()
-    if (!ids.length) { setMine([]); return }
-    const { data, error: e } = await supabase.from('app_feedback').select('id, kind, message, status, reply, created_at').in('id', ids).order('created_at', { ascending: false }).limit(5)
-    if (e) { if (isMissingTable(e)) setState(s => (s === 'idle' ? 'setup' : s)); return }
-    setMine(data || [])
-  }, [])
-  useEffect(() => { loadMine() }, [loadMine])
 
   async function submit(e) {
     e.preventDefault()
@@ -68,11 +56,8 @@ function SendForm({ page }) {
       setState('idle'); setError("Didn't send. Your text is still here. Try again.")
       return
     }
-    try {
-      localStorage.setItem(MINE_KEY, JSON.stringify([row.id, ...readMine()].slice(0, 30)))
-      if (v.value.author) localStorage.setItem('fb_name', v.value.author)
-    } catch { /* private mode */ }
-    setMessage(''); setState('sent'); loadMine()
+    try { if (v.value.author) localStorage.setItem('fb_name', v.value.author) } catch { /* private mode */ }
+    setMessage(''); setState('sent')
   }
 
   if (state === 'setup') return <div className="fb-card"><p className="fb-note">Feedback needs one-time setup before it can send. Ask the owner to run <code>supabase/app_feedback.sql</code>.</p></div>
@@ -81,7 +66,6 @@ function SendForm({ page }) {
       <div className="fb-card fb-thanks" role="status">
         <b>Thanks. We read every one.</b>
         <button type="button" className="btn btn-ghost fb-btn" onClick={() => setState('idle')}>Send another</button>
-        <Mine mine={mine} />
       </div>
     )
   }
@@ -96,33 +80,15 @@ function SendForm({ page }) {
       </select>
       <label className="fb-label" htmlFor="fb-msg">Your message</label>
       <textarea id="fb-msg" className="fb-input fb-text" rows={5} maxLength={FEEDBACK_MAX} placeholder={k.placeholder} value={message} onChange={e => { setMessage(e.target.value); setError('') }} />
-      <div className="fb-count">{message.length}/{FEEDBACK_MAX}</div>
       <label className="fb-label" htmlFor="fb-name">Your name (optional)</label>
       <input id="fb-name" className="fb-input" value={author} maxLength={60} onChange={e => setAuthor(e.target.value)} placeholder="Leave blank to stay anonymous" autoComplete="name" />
       {error && <p className="fb-error" role="alert">{error}</p>}
       <button type="submit" className="btn btn-primary fb-send" disabled={state === 'sending' || !message.trim()}>{state === 'sending' ? 'Sending...' : 'Send'}</button>
-      <Mine mine={mine} />
     </form>
   )
 }
 
-function Mine({ mine }) {
-  if (!mine.length) return null
-  return (
-    <div className="fb-mine">
-      <div className="fb-label">Your recent feedback</div>
-      {mine.map(m => (
-        <div key={m.id} className="fb-mine-row">
-          <span className={`fb-badge fb-${m.status || 'new'}`}>{statusLabel(m.status)}</span>
-          <span className="fb-mine-msg">{m.message}</span>
-          {m.reply && <span className="fb-reply">Reply: {m.reply}</span>}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Inbox({ onCount }) {
+function Inbox() {
   const [rows, setRows] = useState(null)
   const [setup, setSetup] = useState(false)
   const [status, setStatus] = useState('open')
@@ -159,24 +125,24 @@ function Inbox({ onCount }) {
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('app_feedback').select('*').order('created_at', { ascending: false }).limit(300)
     if (error) { if (isMissingTable(error)) setSetup(true); else setErr('Could not load feedback.'); setRows([]); return }
-    setErr(''); setRows(data || []); onCount?.(countNew(data || []))
-  }, [onCount])
+    setErr(''); setRows(data || [])
+  }, [])
   useEffect(() => { load() }, [load])
 
   const shown = useMemo(() => filterInbox(rows || [], { status, kind }), [rows, status, kind])
 
   async function patch(id, fields) {
-    const ok = await write('feedback_set_status', { p_id: id, p_status: fields.status ?? null, p_reply: fields.reply ?? null, p_set_reply: 'reply' in fields }, () => supabase.from('app_feedback').update(fields).eq('id', id))
+    const ok = await write('feedback_set_status', { p_id: id, p_status: fields.status ?? null, p_reply: null, p_set_reply: false }, () => supabase.from('app_feedback').update(fields).eq('id', id))
     if (!ok) return
     setErr('')
-    setRows(list => { const n = list.map(r => r.id === id ? { ...r, ...fields } : r); onCount?.(countNew(n)); return n })
+    setRows(list => list.map(r => r.id === id ? { ...r, ...fields } : r))
   }
   async function remove(id) {
     if (!window.confirm('Delete this feedback?')) return
     const ok = await write('feedback_delete', { p_id: id }, () => supabase.from('app_feedback').delete().eq('id', id))
     if (!ok) return
     setErr('')
-    setRows(list => { const n = list.filter(r => r.id !== id); onCount?.(countNew(n)); return n })
+    setRows(list => list.filter(r => r.id !== id))
   }
 
   if (setup) return <div className="fb-card"><p className="fb-note">Feedback needs one-time setup. Run <code>supabase/app_feedback.sql</code> in the Supabase SQL editor.</p></div>
@@ -191,7 +157,7 @@ function Inbox({ onCount }) {
       </div>
       {!code && (
         <form className="fb-card" onSubmit={saveCode}>
-          <label className="fb-label" htmlFor="fb-code">Coach code (needed to change status, reply or delete)</label>
+          <label className="fb-label" htmlFor="fb-code">Coach code (needed to change status or delete)</label>
           <div className="fb-reply-row">
             <input id="fb-code" className="fb-input" type="password" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} />
             <button type="submit" className="btn btn-primary fb-btn" disabled={!typed.trim()}>Save</button>
@@ -215,9 +181,7 @@ function Inbox({ onCount }) {
               <select id={`st-${r.id}`} className="fb-input" value={r.status || 'new'} onChange={e => patch(r.id, { status: e.target.value })}>
                 {STATUSES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
-              <ReplyBox row={r} onSave={reply => patch(r.id, { reply: reply || null })} />
               <div className="fb-actions">
-                <button type="button" className="btn btn-ghost fb-btn" onClick={() => navigator.clipboard?.writeText(feedbackAsText(r))}>Copy as text</button>
                 <button type="button" className="btn btn-ghost fb-btn" onClick={() => remove(r.id)}>Delete</button>
               </div>
             </div>
@@ -225,18 +189,5 @@ function Inbox({ onCount }) {
         </div>
       ))}
     </div>
-  )
-}
-
-function ReplyBox({ row, onSave }) {
-  const [v, setV] = useState(row.reply || '')
-  return (
-    <>
-      <label className="fb-label" htmlFor={`rp-${row.id}`}>Reply (they see it on their phone)</label>
-      <div className="fb-reply-row">
-        <input id={`rp-${row.id}`} className="fb-input" value={v} maxLength={200} onChange={e => setV(e.target.value)} />
-        <button type="button" className="btn btn-primary fb-btn" onClick={() => onSave(v.trim())}>Save</button>
-      </div>
-    </>
   )
 }

@@ -4,11 +4,8 @@ import {
 } from '../../gauntlet/index.js'
 import Board from './Board.jsx'
 import GMap from './GMap.jsx'
-import Replay from './Replay.jsx'
-import { shouldShowTips, TIPS_KEY } from '../../gauntlet/tips.js'
 import { useWide, teamColor, teamCode, signed, dumpLabel } from './gxShared.js'
 import './Board.css'
-import './gxv2.css'
 
 const Star = ({ on, i }) => (
   <svg className={'gx-star' + (on ? ' gx-star--on' : '')} style={{ '--i': i }} viewBox="0 0 24 24" aria-hidden="true">
@@ -53,26 +50,10 @@ function MapPair({ scenario, left, right, leftLabel, rightLabel, frozen, pinJobI
   )
 }
 
-/** A collapsed replay: opens on tap so the results page stays short. */
-function ReplayBox({ label = 'Replay the day', ...props }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className="gx-replaybox">
-      <button type="button" className="gx-btn gx-btn--big gx-wide" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Hide replay' : label}</button>
-      {open && <Replay {...props} />}
-    </div>
-  )
-}
-function CopyResult({ text }) {
-  const [done, setDone] = useState(false)
-  if (typeof navigator === 'undefined' || !navigator.clipboard) return null
-  return <button type="button" className="gx-btn gx-btn--big" onClick={() => navigator.clipboard.writeText(text).then(() => setDone(true), () => {})}>{done ? 'Copied' : 'Copy result'}</button>
-}
 const Coach = ({ lines }) => lines?.length ? (
   <div className="gx-coach"><h3>What to learn</h3><ol>{lines.map((l, i) => <li key={i}>{l}</li>)}</ol></div>
 ) : null
 
-const seenTips = () => { try { return !!localStorage.getItem(TIPS_KEY) } catch { return true } }
 /**
  * Props: scenario, best, mode, onFinish, onExit, onPlanLocked,
  *   resume ({ stage, plan, lockedPlan, curvePlan } from runStore.decodeRun: pick up a scored Daily where it stopped),
@@ -91,7 +72,6 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
     return { plan, result, score: scorePlan(result.cost, best), coach: coach(scenario, plan, best) }
   })
   const [cb, setCb] = useState(() => (resume && resume.stage === 'curve' ? startCurveball(scenario, resume.lockedPlan) : null))
-  const [tips] = useState(() => shouldShowTips(seenTips(), scenario, mode))
   const track = scoredDaily && run === 0 ? onRunState : null
   const [curve, setCurve] = useState(null)   // { plan, c, daily }
   const firedRef = useRef(false)
@@ -181,7 +161,7 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
       <div className="gx-play">
         {top}
         <Board key={`plan${run}`} scenario={scenario} plan={run === 0 && resume?.stage === 'plan' ? resume.plan : emptyPlan(scenario)} onLock={lockPlan}
-          tips={tips && run === 0} onPlanChange={track ? p => track({ stage: 'plan', plan: p }) : null} />
+          onPlanChange={track ? p => track({ stage: 'plan', plan: p }) : null} />
       </div>
     )
   }
@@ -202,7 +182,6 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
             {!isDay && !hasCurve && <p className="gx-empty">Pass this lesson twice, on two different days, to unlock the next.</p>}
           </div>
           <Coach lines={co.lines} />
-          <ReplayBox scenario={scenario} result={result} bestResult={best.result} bestLabel={score.referenceLabel} />
           <MapPair scenario={scenario} left={result} right={best.result} leftLabel="Your plan" rightLabel={score.referenceLabel} />
           <div className="gx-actions">
             {hasCurve
@@ -252,15 +231,12 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
         <p className="gx-note"><b>Curveball: </b>{c.line}</p>
         {c.bonusLine && <p className="gx-note gx-note--tip"><b>Tip: </b>{c.bonusLine}</p>}
         <Coach lines={round.coach.lines} />
-        <ReplayBox label="Replay your planned day" scenario={scenario} result={round.result} bestResult={best.result} bestLabel={round.score.referenceLabel} />
         <h3>Your plan vs the best plan</h3>
         <MapPair scenario={scenario} left={round.result} right={best.result} leftLabel="Your plan" rightLabel={round.score.referenceLabel} />
-        <ReplayBox label="Replay the day after the curveball" scenario={cb.scenario} result={c.playerResult} bestResult={c.bestResult} bestLabel="Best move" frozen={cb.frozen} pinJobId={cb.job.id} />
         <h3>After the curveball</h3>
         <MapPair scenario={cb.scenario} left={c.playerResult} right={c.bestResult} leftLabel="Your day" rightLabel="Best move" frozen={cb.frozen} pinJobId={cb.job.id} />
         <div className="gx-actions">
           <button type="button" className="gx-btn gx-btn--primary gx-btn--big" onClick={restart}>Play again</button>
-          <CopyResult text={`Gauntlet ${scenario.kind === 'daily' ? String(scenario.seed).replace(/^daily-/, '') : 'practice'}: ${signed(daily.totalOver)} min vs the best plan, ${daily.stars} of 3 stars`} />
           <button type="button" className="gx-btn gx-btn--big" onClick={() => onExit?.()}>Back</button>
         </div>
       </div>

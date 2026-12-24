@@ -265,6 +265,3 @@
 }
 
 .engine-err { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--bad-bg); color: var(--bad-fg); }
-.engine-due { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; font-size: 13px; color: var(--gray-600); }
-.engine-sort { min-height: 44px; margin-left: auto; }
-.engine-remove { min-width: 44px; min-height: 44px; }

@@ -94,7 +94,6 @@
 
 .saf-search {
   flex: 1;
-  min-height: 44px;
   padding: 10px 14px;
   border: 1.5px solid var(--gray-200);
   border-radius: var(--radius-sm);
@@ -393,11 +392,8 @@
   }
 }
 /* Day-ops: buttons as cards, error banner, undo toast, bigger tap targets */
-button.saf-stat { font: inherit; color: inherit; width: 100%; min-height: 44px; }
+button.saf-stat { font: inherit; color: inherit; width: 100%; }
 .saf-stat[aria-pressed="true"] { outline: 3px solid var(--accent-solid); outline-offset: 1px; }
-.safety .btn-log { min-height: 44px; padding: 0 14px; }
-.saf-incident-remove { min-width: 44px; min-height: 44px; font-size: 15px; }
-.saf-remove-emp { min-height: 44px; }
 .saf-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: var(--bad-bg); color: var(--bad-fg); border: 1px solid var(--bad); font-size: 13.5px; }
 .saf-error button { min-width: 44px; min-height: 44px; background: none; border: 0; color: inherit; font-size: 15px; }
 .saf-confirm-remove { min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--bad-fg); color: #fff; font-weight: 700; }

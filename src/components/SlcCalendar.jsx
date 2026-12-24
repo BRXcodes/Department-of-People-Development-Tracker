@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { denverWall } from '../dates'
 import { uid } from '../store'
-import { DAYS, parseSchedule, pickWeek, shiftsLeft, dayGroups, shiftRank, isMonday } from '../slcLogic'
+import { DAYS, parseSchedule, pickWeek, shiftsLeft, shiftRank } from '../slcLogic'
 import './SlcCalendar.css'
 
 const SHIFT_COLORS = {
@@ -71,7 +71,7 @@ export default function SlcCalendar({ isManager }) {
     e.preventDefault()
     if (importBusy) return
     setImportError('')
-    if (parsed.rows.length === 0) {
+    if (parsed.length === 0) {
       setImportError('No valid data found. Make sure you paste the bookmarklet output.')
       return
     }
@@ -79,12 +79,12 @@ export default function SlcCalendar({ isManager }) {
     setImportBusy(true)
     // Replace the saved week in place, so every reader sees one row per week.
     const req = existingWeek
-      ? supabase.from('slc_schedule').update({ data: parsed.rows }).eq('id', existingWeek.id)
-      : supabase.from('slc_schedule').insert({ id: uid(), week_start: importWeekStart, data: parsed.rows })
+      ? supabase.from('slc_schedule').update({ data: parsed }).eq('id', existingWeek.id)
+      : supabase.from('slc_schedule').insert({ id: uid(), week_start: importWeekStart, data: parsed })
     const { error } = await req
     setImportBusy(false)
     if (error) { console.error(error); setImportError(`Not saved: ${error.message}. The schedule on screen is unchanged.`); return }
-    setSchedule(parsed.rows)
+    setSchedule(parsed)
     setWeekStart(importWeekStart)
     setImportModal(false)
     setImportText('')
@@ -141,7 +141,9 @@ export default function SlcCalendar({ isManager }) {
           {/* Weekly summary calendar */}
           <div className="slc-week-summary">
             {DAYS.map((day, dayIdx) => {
-              const groups = dayGroups(schedule, dayIdx)
+              const morningOps = schedule.filter(s => s.shifts[dayIdx] === 'First Shift Ops').map(s => s.name)
+              const secondShift = schedule.filter(s => s.shifts[dayIdx] === '2nd shift ops').map(s => s.name)
+              const scenario = schedule.filter(s => s.shifts[dayIdx] === '6:30 Scenario').map(s => s.name)
               const today = denverWall()
               const todayDay = today.getDay()
               // Without a week date we can only match the weekday; with one, match the real date.
@@ -160,13 +162,27 @@ export default function SlcCalendar({ isManager }) {
                     <span className="slc-summary-day-name">{dateLabel}</span>
                     {isToday && <span className="slc-summary-today-badge">Today</span>}
                   </div>
-                  {groups.map(g => (
-                    <div key={g.shift} className="slc-summary-group">
-                      <span className="slc-summary-label" style={{ color: getShiftColor(g.shift) }}>{g.shift}</span>
-                      {g.names.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
+                  {morningOps.length > 0 && (
+                    <div className="slc-summary-group">
+                      <span className="slc-summary-label" style={{ color: '#10B981' }}>First Shift Ops</span>
+                      {morningOps.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
                     </div>
-                  ))}
-                  {groups.length === 0 && <span className="slc-summary-empty">—</span>}
+                  )}
+                  {secondShift.length > 0 && (
+                    <div className="slc-summary-group">
+                      <span className="slc-summary-label" style={{ color: '#EC4899' }}>2nd Shift</span>
+                      {secondShift.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
+                    </div>
+                  )}
+                  {scenario.length > 0 && (
+                    <div className="slc-summary-group">
+                      <span className="slc-summary-label" style={{ color: '#EF4444' }}>6:30 Scenario</span>
+                      {scenario.map(n => <span key={n} className="slc-summary-name">{n}</span>)}
+                    </div>
+                  )}
+                  {morningOps.length === 0 && secondShift.length === 0 && scenario.length === 0 && (
+                    <span className="slc-summary-empty">—</span>
+                  )}
                 </div>
               )
             })}
@@ -326,21 +342,11 @@ export default function SlcCalendar({ isManager }) {
                 <p style={{ fontSize: 12, color: 'var(--gray-400)' }}>
                   Go to Southwind → click the "Extract Schedule" bookmark → paste here
                 </p>
-                {importText.trim() && (
-                  <div className="slc-preview" role="status">
-                    <b>Week of {importWeekStart}:</b> {parsed.rows.length} {parsed.rows.length === 1 ? 'person' : 'people'}
-                    {parsed.skipped.length > 0 && `, ${parsed.skipped.length} line${parsed.skipped.length === 1 ? '' : 's'} skipped (${parsed.skipped.slice(0, 5).join(', ')})`}
-                    {parsed.rows.slice(0, 3).map(r => <div key={r.name}>{r.name}: {r.shifts.filter(Boolean).length} shifts, {r.hours}h</div>)}
-                    {parsed.warnings.map(w => <div key={w} className="slc-preview-warn">{w}</div>)}
-                    {!isMonday(importWeekStart) && <div className="slc-preview-warn">That date is not a Monday.</div>}
-                    {existingWeek && <div className="slc-preview-warn">A schedule for this week is already saved. Importing replaces it.</div>}
-                  </div>
-                )}
                 {importError && <p className="slc-import-error" role="alert">{importError}</p>}
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-cancel" onClick={() => setImportModal(false)}>Cancel</button>
-                <button type="submit" className="btn-confirm" disabled={!importText.trim() || importBusy}>{importBusy ? 'Saving...' : `Import week of ${importWeekStart}`}</button>
+                <button type="submit" className="btn-confirm" disabled={!importText.trim() || importBusy}>{importBusy ? 'Saving...' : 'Import'}</button>
               </div>
             </form>
           </div>

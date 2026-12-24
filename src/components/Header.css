@@ -337,4 +337,3 @@
 }
 
 .team-tab-rename::after { content: ''; position: absolute; inset: -16px -4px -16px -8px; }
-.toggle-btn { min-height: 44px; }

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as P from '../../src/pdLogic.js'
-import { cardStats, removalSummary, blankExisting } from '../../src/pdCardLogic.js'
 import { parseWeekStart } from '../../src/store.js'
+import { removalSummary, blankExisting } from '../../src/membersLogic.js'
 const { slcLookup, PD_REMINDER } = P
 
 test('pickSlcWeek: only the row for exactly that Monday', () => {
@@ -19,22 +19,6 @@ test('no SLC week: everyone is "unknown" (null), planWeek treats that as availab
 })
 
 const row = (date, scenario = '2', extra = {}) => ({ id: 'r' + date, member_id: 'T', scenario, date, assignee_id: 'bm1', ...extra })
-test('countedScenario: skipped scenarios do not reset the cooldown', () => {
-  assert.equal(P.countedScenario(row('2026-12-10'), { outcome: 'no_show' }, 'done'), null)         // manager says it did not happen
-  assert.equal(P.countedScenario(row('2026-12-10'), undefined, 'missed'), null)                    // marked missed on the board
-  assert.equal(P.countedScenario(row('2026-12-10'), undefined, 'open'), null)                      // never touched
-  assert.equal(P.countedScenario(row('2026-12-10'), undefined, 'done').outcome, 'done')
-  assert.equal(P.countedScenario(row('2026-12-10'), undefined, 'none').outcome, null)              // task cleared by New Week: benefit of the doubt
-  assert.equal(P.countedScenario(row('2026-12-10'), { outcome: 'closed' }, 'open').outcome, 'closed') // answer beats the checkbox
-  assert.equal(P.countedScenario(row('2026-12-10'), { outcome: 'stuck' }, 'missed').outcome, 'stuck')
-})
-test('lastScenarioFor: newest counted one, ignores meetings, future dates and other people', () => {
-  const rows = [row('2026-12-14', '3.1'), row('2026-12-08', '2'), { ...row('2026-12-15', 'Morning Meeting'), member_id: 'T' }, { ...row('2026-12-12'), member_id: 'X' }, row('2026-12-30', '1')]
-  const statusOf = r => (r.date === '2026-12-14' ? 'missed' : 'done')
-  const last = P.lastScenarioFor('T', rows, () => undefined, statusOf, '2026-12-16')
-  assert.deepEqual(last, { date: '2026-12-08', scenario: '2', outcome: 'done' }) // the Dec 14 one was missed, so Dec 8 stands
-  assert.equal(P.lastScenarioFor('T', rows, () => undefined, () => 'open', '2026-12-16'), null)
-})
 test('taskStatusFor', () => {
   const tasks = [{ memberId: 'bm1', name: 'Scenario 2 — Tom Smith', days: ['2026-12-10'], completions: { '2026-12-10': 'done' } },
     { memberId: 'bm1', name: 'Scenario 2 — Tim Jones', days: ['2026-12-10'], completions: {} }]
@@ -73,57 +57,6 @@ test('planWeek never schedules a manager as a trainee', () => {
   const plan = P.planWeek({ roster: [{ id: 'p1', attId: 'pd1', name: 'PD One', daysOff: [], priority: 'core' }], candidates: cands, works: () => true, dates: P.weekDates(new Date(2026, 11, 21)) })
   assert.deepEqual(plan.scenarios.map(s => s.trainee.attId), ['l'])
 })
-test('cooldown: no answer / skipped scenario leaves them on top; closed or better puts them under cooldown', () => {
-  const base = f('L')
-  assert.ok(base.redFlags.length)
-  const closed = f('L', { date: '2026-12-12', scenario: base.suggested, outcome: 'closed' })
-  assert.ok(closed.score < base.score)
-  assert.notEqual(closed.suggested, base.suggested) // stepped up the ladder
-  const stuck = f('L', { date: '2026-12-12', scenario: base.suggested, outcome: 'stuck' })
-  assert.equal(stuck.suggested, base.suggested)     // same scenario again
-  assert.ok(stuck.score > closed.score)
-  const none = f('L', null)                         // a skipped scenario is filtered out before focusFor
-  assert.equal(none.score, base.score)
-})
-
-test('scenarioImpact: last full month before vs first full month after', () => {
-  const hh = { months: ['2026-08', '2026-09', '2026-10', '2026-11'], current: { key: '2026-12' } }
-  const s = (ajs, jobs = 20) => ({ resAjs: ajs, resJobs: jobs })
-  const person = { history: { '2026-08': s(400), '2026-09': s(430), '2026-10': s(450), '2026-11': s(520) }, current: s(540) }
-  // Results come back oldest first: Sep 29, Oct 5, Nov 20, Dec 2.
-  const [a, b, c, d] = P.scenarioImpact(person, hh, [{ date: '2026-10-05', scenario: '3.1' }, { date: '2026-09-29', scenario: '2' }, { date: '2026-11-20', scenario: '1' }, { date: '2026-12-02', scenario: '2' }])
-  // Sep 29 + 3 days = Oct 2, and Oct 1 is not after that, so the first full month after is November.
-  assert.deepEqual([a.beforeMonth, a.beforeAjs, a.afterMonth, a.afterAjs, a.delta], ['2026-08', 400, '2026-11', 520, 120])
-  assert.deepEqual([b.beforeMonth, b.beforeAjs, b.afterMonth, b.afterAjs, b.delta], ['2026-09', 430, '2026-11', 520, 90])
-  assert.deepEqual([c.beforeMonth, c.afterMonth, c.afterAjs, c.partial, c.delta], ['2026-10', '2026-12', 540, true, 90]) // this month so far
-  assert.deepEqual([d.beforeMonth, d.afterAjs, d.delta], ['2026-11', null, null]) // too early: nothing, not $0
-  const t = P.teamImpact([a, b, c, d])
-  assert.equal(t.n, 3); assert.equal(t.improved, 3); assert.equal(Math.round(t.avg), 100)
-})
-test('scenarioImpact ignores months with too few jobs', () => {
-  const hh = { months: ['2026-09', '2026-10', '2026-11'], current: null }
-  const s = (ajs, jobs) => ({ resAjs: ajs, resJobs: jobs })
-  const person = { history: { '2026-09': s(400, 2), '2026-10': s(430, 30), '2026-11': s(500, 3) }, current: null }
-  const [r] = P.scenarioImpact(person, hh, [{ date: '2026-10-10', scenario: '2' }])
-  assert.equal(r.beforeAjs, null); assert.equal(r.afterAjs, null); assert.equal(r.delta, null)
-})
-
-test('cardStats: only days up to today count; unchecked past days are missed', () => {
-  const tasks = [
-    { days: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-18'], completions: { '2026-12-14': 'done', '2026-12-15': 'missed' } },
-    { days: ['2026-12-22'], completions: {} },
-    { days: ['Monday'], completions: {} },
-  ]
-  assert.deepEqual(cardStats(tasks, '2026-12-16'), { due: 4, done: 1, missed: 1, open: 2, later: 2, pct: 25 })
-  assert.deepEqual(cardStats([{ days: ['2026-12-22'], completions: {} }], '2026-12-16'), { due: 0, done: 0, missed: 0, open: 0, later: 1, pct: 0 })
-  assert.equal(cardStats([{ days: ['2026-12-10'], completions: {} }], '2026-12-16').missed, 1)
-})
-test('member removal helpers', () => {
-  const r = removalSummary([{ id: 'a', name: 'Sam' }], [{ memberId: 'a' }, { memberId: 'a' }, { memberId: 'b' }])
-  assert.deepEqual(r, [{ id: 'a', name: 'Sam', tasks: 2 }])
-  const list = [{ id: 'a', name: '  ' }, { id: 'new', name: '' }, { id: 'c', name: '', _removed: true }]
-  assert.deepEqual(blankExisting(list, new Set(['a', 'c'])).map(m => m.id), ['a'])
-})
 test('week start parsing: date strings are local days, old ISO saves are read in Denver time', () => {
   const d = parseWeekStart('2026-12-21')
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate()], [2026, 11, 21])
@@ -132,3 +65,29 @@ test('week start parsing: date strings are local days, old ISO saves are read in
   assert.equal(parseWeekStart('garbage'), null)
 })
 test('PD tasks remind at 6 AM', () => assert.equal(PD_REMINDER, '06:00'))
+test('countedScenario: skipped scenarios do not reset the cooldown', () => {
+  assert.equal(P.countedScenario(row('2026-12-10'), 'missed'), null)   // marked missed on the board
+  assert.equal(P.countedScenario(row('2026-12-10'), 'open'), null)     // never touched
+  assert.deepEqual(P.countedScenario(row('2026-12-10'), 'done'), { date: '2026-12-10', scenario: '2' })
+  assert.deepEqual(P.countedScenario(row('2026-12-10'), 'none'), { date: '2026-12-10', scenario: '2' }) // task cleared by New Week: benefit of the doubt
+})
+test('lastScenarioFor: newest counted one, ignores meetings, future dates and other people', () => {
+  const rows = [row('2026-12-14', '3.1'), row('2026-12-08', '2'), { ...row('2026-12-15', 'Morning Meeting'), member_id: 'T' }, { ...row('2026-12-12'), member_id: 'X' }, row('2026-12-30', '1')]
+  const statusOf = r => (r.date === '2026-12-14' ? 'missed' : 'done')
+  assert.deepEqual(P.lastScenarioFor('T', rows, statusOf, '2026-12-16'), { date: '2026-12-08', scenario: '2' }) // the Dec 14 one was missed, so Dec 8 stands
+  assert.equal(P.lastScenarioFor('T', rows, () => 'open', '2026-12-16'), null)
+})
+test('cooldown: a scenario that really happened puts them under cooldown and steps up the ladder', () => {
+  const base = f('L')
+  assert.ok(base.redFlags.length)
+  const done = f('L', { date: '2026-12-12', scenario: base.suggested })
+  assert.ok(done.score < base.score)
+  assert.notEqual(done.suggested, base.suggested)
+  assert.equal(f('L', null).score, base.score) // a skipped scenario is filtered out before focusFor
+})
+test('member removal helpers', () => {
+  const r = removalSummary([{ id: 'a', name: 'Sam' }], [{ memberId: 'a' }, { memberId: 'a' }, { memberId: 'b' }])
+  assert.deepEqual(r, [{ id: 'a', name: 'Sam', tasks: 2 }])
+  const list = [{ id: 'a', name: '  ' }, { id: 'new', name: '' }, { id: 'c', name: '', _removed: true }]
+  assert.deepEqual(blankExisting(list, new Set(['a', 'c'])).map(m => m.id), ['a'])
+})

@@ -143,8 +143,6 @@ export function loadDraft(truckId) {
 }
 export function clearDraft() { localStorage.removeItem(DRAFT_KEY) }
 
-// Draft for the truck picker: lets the form offer "Continue Truck N" instead of jumping into it.
-export function peekDraft() { return loadDraft(null) }
 // Everything a screen needs to show truck status. truckIds: ids of the trucks to cover.
 // Never throws. { reports, updates, latest, latestUpd, byTruck, error, missingTable, updatesMissing, updatesError, partial }
 export async function loadYardStatus(truckIds, days = 8) {

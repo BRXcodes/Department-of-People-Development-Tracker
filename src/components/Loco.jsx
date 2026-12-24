@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { statusPatch, dueState, sortFollowUp, counts, isOpen } from '../locoLogic'
+import { statusPatch } from '../locoLogic'
 import './Loco.css'
 
 const STATUSES = [
@@ -123,19 +123,17 @@ export default function Loco({ isManager }) {
     if (filter === 'all') return true
     if (filter === 'visited') return o.status === 'visited' || o.status === 'closed'
     // active = anything not yet closed/visited
-    return isOpen(o)
+    return o.status !== 'visited' && o.status !== 'closed'
   })
-  const list = filter === 'active' ? sortFollowUp(visible) : visible
-  const c = counts(opps)
 
-  const openCount = c.open
+  const openCount = opps.filter(o => o.status !== 'visited' && o.status !== 'closed').length
 
   return (
     <div className="loco">
       <div className="loco-header-row">
         <div>
           <h2 className="loco-title">LOCO</h2>
-          <p className="loco-subtitle">Local Commercial · {openCount} to visit{c.today > 0 && ` · ${c.today} today`}{c.overdue > 0 && ` · ${c.overdue} overdue`}</p>
+          <p className="loco-subtitle">Local Commercial · {openCount} to visit</p>
         </div>
         <button className="btn btn-primary loco-add-btn" onClick={() => setAddOpen(true)}>
           + Add
@@ -162,9 +160,8 @@ export default function Loco({ isManager }) {
         </div>
       ) : (
         <div className="loco-list">
-          {list.map(opp => {
+          {visible.map(opp => {
             const expanded = expandedId === opp.id
-            const due = dueState(opp)
             return (
               <div key={opp.id} className={`loco-card status-${opp.status}`}>
                 <button
@@ -175,7 +172,6 @@ export default function Loco({ isManager }) {
                   <div className="loco-card-head-main">
                     <span className="loco-account">{opp.account_name}</span>
                     <span className={`loco-appt ${opp.appointment_at ? '' : 'unset'}`}>{formatAppt(opp.appointment_at)}</span>
-                    {due && <span className={`loco-due ${due}`}>{due === 'overdue' ? 'Overdue' : 'Today'}</span>}
                     {opp.op_id && <span className="loco-opid">OP {opp.op_id}</span>}
                   </div>
                   <span className={`loco-status-badge status-${opp.status}`}>{statusLabel(opp.status)}</span>

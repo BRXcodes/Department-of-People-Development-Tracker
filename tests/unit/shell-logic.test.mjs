@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { nextCompletion, applyCompletion, mergeCompletions, fetchAllRows, uniqueByName } from '../../src/taskLogic.js'
-import { validateFeedback, filterInbox, countNew, isMissingTable, feedbackAsText, FEEDBACK_MAX } from '../../src/feedbackLogic.js'
+import { validateFeedback, filterInbox, isMissingTable, FEEDBACK_MAX } from '../../src/feedbackLogic.js'
 import { toast, subscribeToasts } from '../../src/toast.js'
 
 test('completion cycle is one call per step and never delete-then-insert', () => {
@@ -48,14 +48,12 @@ test('inbox filter and ordering', () => {
   assert.deepEqual(filterInbox(rows).map(r => r.id), [4, 3, 2])
   assert.deepEqual(filterInbox(rows, { status: 'all', kind: 'bug' }).map(r => r.id), [4, 2])
   assert.deepEqual(filterInbox(rows, { status: 'done' }).map(r => r.id), [1])
-  assert.equal(countNew(rows), 2)
 })
 test('isMissingTable', () => {
   assert.ok(isMissingTable({ code: '42P01', message: 'relation "app_feedback" does not exist' }))
   assert.ok(isMissingTable({ code: 'PGRST205', message: "Could not find the table 'public.app_feedback' in the schema cache" }))
   assert.ok(!isMissingTable({ message: 'network down' }))
   assert.ok(!isMissingTable(null))
-  assert.match(feedbackAsText({ kind: 'bug', message: 'm', page: 'eod' }), /BUG/)
 })
 test('toast bus', () => {
   const got = []

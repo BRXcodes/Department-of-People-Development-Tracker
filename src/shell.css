@@ -142,7 +142,7 @@
 
 /* ---------- Page frame: one width for every screen ---------- */
 .main { grid-column: 2; grid-row: 2; max-width: var(--page-max); padding: 28px 32px 60px; }
-.shop-management, .loco, .today-tomorrow { max-width: none !important; }
+.shop-management, .loco { max-width: none !important; }
 
 .hamburger { display: none; }
 .mobile-only { display: none !important; }
@@ -165,14 +165,8 @@
   .hamburger {
     display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     background: var(--chrome-hover); border: 1px solid var(--chrome-line); color: var(--chrome-fg);
-    padding: 0; width: 44px; height: 44px; border-radius: 11px;
+    padding: 8px; border-radius: 9px;
   }
-  /* Tap targets: at least 44px for anything a gloved thumb has to hit */
-  .sb-item-btn { min-height: 44px; }
-  .sb-foot-btn { min-height: 44px; }
-  .topbar .sub-tab-btn { min-height: 44px; display: inline-flex; align-items: center; }
-  .topbar .btn, .topbar .toggle-btn, .topbar .day-btn { min-height: 44px; }
-  .fl-filter { min-height: 44px; }
   .desktop-only { display: none !important; }
   .mobile-only { display: flex !important; }
   .main { padding: 18px 14px 48px; }
@@ -197,8 +191,8 @@ html, body { overflow-x: hidden; }
 
 /* Phones: comfortable tap targets for the small row buttons */
 @media (max-width: 900px) {
-  .btn-log, .hq-mini { min-height: 44px; padding: 8px 14px; }
-  .pd-day { min-width: 44px; min-height: 44px; }
+  .btn-log, .hq-mini { min-height: 40px; padding: 8px 14px; }
+  .pd-day { min-width: 34px; min-height: 34px; }
   .pd-days-edit, .fl-link { min-height: 36px; display: inline-flex; align-items: center; }
 }
 
@@ -208,17 +202,8 @@ html, body { overflow-x: hidden; }
 @media (max-width: 900px) {
   .main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
 }
-.sub-badge { margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 /* Screen-reader-only heading: every page gets exactly one h1 */
 .sr-only { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* Visible keyboard focus */
 :focus-visible { outline: 2px solid var(--blue-accent); outline-offset: 2px; }
 
-.sb-search { min-height: 44px; }
-
-/* Tap targets on phones (QA3) */
-@media (max-width: 700px) {
-  .dp-zone-select, .shop-status-select, .slc-search, .slc-filter-select { min-height: 44px; }
-  .slc-day-filter-btn { min-width: 44px; min-height: 44px; }
-  .fl-link, .pd-days-edit { min-height: 44px; }
-}

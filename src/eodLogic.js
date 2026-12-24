@@ -18,9 +18,6 @@ export const GAS = [
   { key: 'full', label: 'Full' },
 ]
 export const LOW_GAS = new Set(['1/4', '1/2'])
-// One-tap reasons for the "why isn't it gassed" box. The text box stays editable.
-export const GAS_REASONS = ['Station closed', 'Out of time', 'Card problem', 'Will fuel in morning']
-
 export const PHOTO_SLOTS = [
   { key: 'bed', label: 'Truck bed', hint: 'Shows MT or the load' },
   { key: 'cab', label: 'Cab', hint: 'Clean, no trash in seats' },
@@ -29,7 +26,7 @@ export const PHOTO_SLOTS = [
   { key: 'gear', label: 'Phone + clipboard', hint: 'Returned' },
 ]
 
-export const DUMP_LABEL = Object.fromEntries(DUMPS.map(d => [d.key, d.label]))
+const DUMP_LABEL = Object.fromEntries(DUMPS.map(d => [d.key, d.label]))
 
 // What the morning operator reads: "MT", "Republic", "Partial · Transfer".
 export function statusLabel(r) {
@@ -171,13 +168,10 @@ export function ageLabel(iso, now = Date.now()) {
 }
 // Which rows a filter chip keeps. Status filters look at the truck's current status, however old;
 // 'none' means no End of Day or update on record at all (an older End of Day still counts as one).
-export function matchesFilter(filter, st, fresh, down, r = null, now = Date.now()) {
+export function matchesFilter(filter, st, fresh, down) {
   if (filter === 'all') return true
   if (filter === 'down') return !!down
   if (down) return false // can't-drive trucks only show under All and Can't drive
-  if (filter === 'stale') return !fresh // running truck with nothing newer than FRESH_HOURS
-  if (filter === 'gas') return isFresh(r, now) && LOW_GAS.has(r.gas)
-  if (filter === 'photo') return isFresh(r, now) && reportFlags(r, now).some(f => f.key === 'oldphoto')
   if (filter === 'none') return !st
   if (!st) return false
   if (filter === 'mt') return st.load === 'mt'
@@ -196,63 +190,6 @@ export function yardStatus(reports, updates, truckIds) {
   const byTruck = {}
   for (const id of truckIds) byTruck[id] = currentStatus(latest[id] || null, latestUpd[id] || null)
   return { latest, latestUpd, byTruck }
-}
-// The fact (EOD or manager update) just before a truck's newest one, for "undo".
-// Returns { load, dump, at, by, label } or null.
-export function previousFact(reports, updates, truckId) {
-  const facts = [
-    ...(reports || []).filter(r => r.truck_id === truckId).map(r => ({ load: r.load, dump: r.dump ?? null, at: r.submitted_at, by: r.submitted_by })),
-    ...(updates || []).filter(u => u.truck_id === truckId).map(u => ({ load: u.load, dump: u.dump ?? null, at: u.updated_at, by: u.updated_by })),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-  return facts[1] || null
-}
-// A compensating status update that puts a truck back to an earlier load/dump. Nothing is deleted.
-export function buildRestore(truck, prev, name, id, note) {
-  if (!prev) return null
-  return {
-    id, truck_id: truck.id, truck_name: truck.name,
-    load: prev.load, dump: prev.load === 'mt' ? null : prev.dump,
-    note: note || null, updated_by: String(name).trim(),
-  }
-}
-export const DUMPED_NOTE = 'Dumped'
-// Trucks that still have a load to take to a dump site, grouped by site.
-// rows: [{ truck, st, down }]. Returns [{ key, label, trucks:[numbers], full, partial }] for sites that have trucks.
-export function dumpRun(rows) {
-  const out = {}
-  for (const x of rows) {
-    if (x.down || !x.st || x.st.load === 'mt' || !x.st.dump || !DUMP_LABEL[x.st.dump]) continue
-    const o = out[x.st.dump] ||= { key: x.st.dump, label: DUMP_LABEL[x.st.dump], trucks: [], full: 0, partial: 0 }
-    o.trucks.push(x.truck.name.replace(/^truck\s*/i, ''))
-    o[x.st.load === 'full' ? 'full' : 'partial']++
-  }
-  return DUMPS.map(d => out[d.key]).filter(Boolean)
-}
-export function buildDumped(truck, name, id, from) {
-  return { id, truck_id: truck.id, truck_name: truck.name, load: 'mt', dump: null, note: `${DUMPED_NOTE}${from ? ` (was ${from})` : ''}`, updated_by: String(name).trim() }
-}
-// Items for the morning brief card. rows: [{ truck, r, st, fresh, down }] (fresh = status is fresh).
-// Each item: { key, tone, text, trucks, filter }.
-export function morningBrief(rows, now = Date.now()) {
-  const num = x => x.truck.name.replace(/^truck\s*/i, '')
-  const list = xs => xs.map(num).join(', ')
-  const items = []
-  const down = rows.filter(x => x.down)
-  const running = rows.filter(x => !x.down)
-  if (down.length) items.push({ key: 'down', tone: 'bad', text: `${down.length} can't drive: ${list(down)}`, trucks: down.map(num), filter: 'down' })
-  const gas = running.filter(x => isFresh(x.r, now) && LOW_GAS.has(x.r.gas))
-  if (gas.length) items.push({ key: 'gas', tone: 'warn', text: `${gas.length} need gas: ${list(gas)}`, trucks: gas.map(num), filter: 'gas' })
-  const photo = running.filter(x => isFresh(x.r, now) && reportFlags(x.r, now).some(f => f.key === 'oldphoto'))
-  if (photo.length) items.push({ key: 'photos', tone: 'bad', text: `${photo.length} truck${photo.length === 1 ? '' : 's'} with photos not taken today: ${list(photo)}`, trucks: photo.map(num), filter: 'photo' })
-  const missing = running.filter(x => !isFreshStatus(x.st, now))
-  if (missing.length) items.push({ key: 'missing', tone: 'warn', text: `${missing.length} truck${missing.length === 1 ? ' hasn\'t' : 's haven\'t'} checked in: ${list(missing)}`, trucks: missing.map(num), filter: 'stale' })
-  const bySite = {}
-  for (const x of running) if (x.st?.load === 'partial' && DUMP_LABEL[x.st.dump]) (bySite[x.st.dump] ||= []).push(x)
-  for (const d of DUMPS) {
-    const g = bySite[d.key]
-    if (g && g.length >= 2) items.push({ key: `combine-${d.key}`, tone: 'info', text: `Partials at ${d.label}: ${list(g)} could combine`, trucks: g.map(num), filter: 'partial' })
-  }
-  return items
 }
 export function missingForUpdate(form) {
   const out = []

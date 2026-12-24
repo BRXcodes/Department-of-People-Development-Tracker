@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { fetchLatestLeaderboard } from './leaderboardData'
-import { timeAgo } from './hqInsights'
 import { activeRows } from './softDelete'
 
 export const STALE_MS = 120000        // refetch on return to foreground when older than this
@@ -13,7 +12,6 @@ export const ROW_CAP = 4999
 const EMPTY = { attMembers: [], attIncidents: [], safetyMembers: [], safetyIncidents: [], coachingLogs: [], wins: [], leader: null }
 let cache = null // survives HQ unmounting (profile and back, tab switches)
 
-export { timeAgo }
 const isMissing = e => /does not exist|could not find the table|schema cache/i.test(e?.message || '')
 
 // Fetch everything. Never throws. Returns { data, error, hqTablesMissing }:

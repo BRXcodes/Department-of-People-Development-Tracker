@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
-import { lastMonthEnd, snapshotIsEmpty, pickThisMonth, pickLastMonth, syncStatus } from './lbLogic'
-export { lastMonthEnd, syncStatus }
+import { lastMonthEnd, snapshotIsEmpty, pickThisMonth, pickLastMonth } from './lbLogic'
+export { lastMonthEnd }
 const isMissing = error => /relation .* does not exist|could not find the table|schema cache/i.test(error?.message || '')
 const COLS = 'period, period_date, entries, captured_at'
 const newest = q => q.order('period_date', { ascending: false }).order('captured_at', { ascending: false }).limit(1)
@@ -58,29 +58,4 @@ export async function fetchRouteDays(periodDate) {
     .lte('day', periodDate)
   if (error) return { days: [], error, missingTable: isMissing(error) }
   return { days: data || [], error: null, missingTable: false }
-}
-// One synced day (for the "Yesterday" board). Returns { day, error, missingTable }; day is null when not synced.
-export async function fetchRouteDay(day) {
-  const { data, error } = await supabase.from('route_days').select('day, jobs, captured_at').eq('day', day).limit(1)
-  if (error) return { day: null, error, missingTable: isMissing(error) }
-  return { day: data?.[0] ?? null, error: null, missingTable: false }
-}
-// When the newest route day was captured (freshness of job prices). Returns { capturedAt, error }.
-export async function fetchRouteFreshness() {
-  const { data, error } = await supabase.from('route_days').select('captured_at').order('captured_at', { ascending: false }).limit(1)
-  return { capturedAt: error ? null : data?.[0]?.captured_at ?? null, error: error || null, missingTable: isMissing(error) }
-}
-// Daily month-to-date snapshots of the month of `periodDate`, oldest first. Entries are large (~40 KB a day),
-// so call this once per page view, after the main board has rendered. Returns { history, error }.
-export async function fetchSnapshotHistory(periodDate) {
-  if (!periodDate) return { history: [], error: null }
-  const { data, error } = await supabase
-    .from('leaderboard_snapshots')
-    .select('period_date, entries')
-    .eq('period', 'this_month')
-    .gte('period_date', `${periodDate.slice(0, 7)}-01`)
-    .lte('period_date', periodDate)
-    .order('period_date', { ascending: true })
-    .limit(31)
-  return { history: error ? [] : data || [], error: error || null }
 }

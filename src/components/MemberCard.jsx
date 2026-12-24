@@ -1,6 +1,4 @@
 import React, { useState } from 'react'
-import { denverToday } from '../dates'
-import { cardStats } from '../pdCardLogic'
 import './MemberCard.css'
 
 const DAY_ABBREVS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -54,9 +52,12 @@ function groupTasksByStartDay(tasks) {
 export default function MemberCard({ member, tasks, onToggle, onEdit, onDelete, isManager }) {
   const [expanded, setExpanded] = useState(true)
 
-  const today = denverToday()
-  const st = cardStats(tasks, today)
-  const completed = st.done, pct = st.pct
+  const totalSlots = tasks.reduce((a, t) => a + (t.days ? t.days.length : 0), 0)
+  const completed = tasks.reduce((a, t) => {
+    return a + (t.days || []).filter(d => t.completions?.[d] === 'done').length
+  }, 0)
+  const pct = totalSlots > 0 ? Math.round((completed / totalSlots) * 100) : 0
+
   const initials = member.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
 
   return (
@@ -67,8 +68,7 @@ export default function MemberCard({ member, tasks, onToggle, onEdit, onDelete, 
         </div>
         <div className="member-info">
           <span className="member-name">{member.name}</span>
-          <span className="member-task-count">{tasks.length === 0 ? 'Nothing assigned' : st.due === 0 ? `${st.later} planned for later` : `${completed} of ${st.due} done`}
-            {st.missed > 0 && <span className="member-missed"> · {st.missed} missed</span>}</span>
+          <span className="member-task-count">{tasks.length === 0 ? 'Nothing assigned' : `${completed} of ${totalSlots} done`}</span>
         </div>
         <div className="member-progress-wrap">
           <div className="progress-bar">

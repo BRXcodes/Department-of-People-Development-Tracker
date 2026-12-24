@@ -197,15 +197,11 @@
 }
 
 .color-swatch {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
   flex-shrink: 0;
-  border: 2px solid var(--line);
-  cursor: pointer;
-  padding: 0;
 }
-.color-swatch:disabled { opacity: 0.4; cursor: default; }
 
 .member-name-input {
   flex: 1;
@@ -236,8 +232,6 @@
   border-radius: 6px;
   transition: all 0.15s;
   line-height: 1;
-  min-width: 44px;
-  min-height: 44px;
 }
 .remove-btn.undo { font-size: 13px; font-weight: 700; color: var(--blue-mid); }
 .member-row.is-removed .member-name-input { text-decoration: line-through; opacity: 0.6; }

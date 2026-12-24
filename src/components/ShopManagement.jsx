@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
-import { CATEGORIES as FLEET_CATS, CATEGORY as FLEET_CAT, truckNumber } from '../fleetLogic'
-import { insertIssue, toLocal, getMyName } from '../fleetData'
 import './ShopManagement.css'
 
 const CATEGORIES = [
@@ -59,15 +57,7 @@ function saveVotedSet(set) {
   }
 }
 
-// Ids of posts written on this phone, so the author sees when a manager answers.
-function getMine() {
-  try { return new Set(JSON.parse(localStorage.getItem('shop_mine') || '[]')) } catch { return new Set() }
-}
-function addMine(id) {
-  try { localStorage.setItem('shop_mine', JSON.stringify([...getMine(), id].slice(-100))) } catch { /* ignore */ }
-}
-// trucks + setTasks are optional: when given, managers can turn an Issue post into a fleet issue.
-export default function ShopManagement({ isManager, trucks = [], setTasks = null }) {
+export default function ShopManagement({ isManager }) {
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [addModal, setAddModal] = useState(false)
@@ -85,9 +75,7 @@ export default function ShopManagement({ isManager, trucks = [], setTasks = null
   const [noteEditId, setNoteEditId] = useState(null)
   const [noteDraft, setNoteDraft] = useState('')
   const [msg, setMsg] = useState(null)       // { text, bad }
-  const [mine] = useState(() => getMine())
   const [posting, setPosting] = useState(false)
-  const [toFleet, setToFleet] = useState(null) // { post, truckId, category }
   const fail = (what, e) => { console.error(e); setMsg({ text: `${what}: ${e.message || e}`, bad: true }) }
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 5000); return () => clearTimeout(t) }, [msg])
 
@@ -126,7 +114,6 @@ export default function ShopManagement({ isManager, trucks = [], setTasks = null
     const { error } = await supabase.from('shop_posts').insert(post)
     setPosting(false)
     if (error) { fail("Couldn't post", error); return }
-    addMine(post.id); mine.add(post.id)
     setPosts(prev => [{ ...post, created_at: new Date().toISOString() }, ...prev])
     setTitle('')
     setBody('')
@@ -186,23 +173,6 @@ export default function ShopManagement({ isManager, trucks = [], setTasks = null
     setPosts(prev => prev.filter(p => p.id !== id))
   }
 
-  async function makeFleetIssue(e) {
-    e.preventDefault()
-    const { post, truckId, category } = toFleet
-    if (!truckId) return
-    const now = new Date().toISOString()
-    const row = {
-      id: uid(), name: post.title, description: post.body || '', member_id: truckId, days: ['issue'],
-      priority: FLEET_CAT[category].priority, due_date: null,
-      category, reported_by: post.author || getMyName() || null, reported_at: now, last_reported_at: now, report_count: 1, down: false,
-    }
-    try {
-      await insertIssue(row)
-      setTasks?.(prev => [...prev, toLocal(row)])
-      setToFleet(null)
-      setMsg({ text: 'Added to the Trucks board' })
-    } catch (err) { fail("Couldn't add the fleet issue", err) }
-  }
   const filtered = posts
     .filter(p => filterStatus === 'all' || p.status === filterStatus)
     .filter(p => filterCategory === 'all' || p.category === filterCategory)
@@ -307,7 +277,6 @@ export default function ShopManagement({ isManager, trucks = [], setTasks = null
                 <span className={`shop-cat-badge cat-${post.category}`}>{categoryLabel(post.category)}</span>
                 <span className={`shop-status-badge status-${post.status}`}>{statusLabel(post.status)}</span>
                 {post.pinned && <span className="shop-pin-badge">Pinned</span>}
-                {mine.has(post.id) && (post.manager_note || post.status !== 'new') && <span className="shop-answered-badge">Answered</span>}
               </div>
 
               <h3 className="shop-card-title">{post.title}</h3>
@@ -344,9 +313,6 @@ export default function ShopManagement({ isManager, trucks = [], setTasks = null
                   >
                     {post.manager_note ? 'Edit reply' : 'Reply'}
                   </button>
-                  {post.category === 'issue' && trucks.length > 0 && setTasks && (
-                    <button className="shop-action-btn" onClick={() => setToFleet({ post, truckId: '', category: 'other' })}>Make fleet issue</button>
-                  )}
                   <button className="shop-action-btn danger" onClick={() => removePost(post.id)}>Delete</button>
                 </div>
               )}
@@ -429,29 +395,6 @@ export default function ShopManagement({ isManager, trucks = [], setTasks = null
               </div>
             </form>
           </div>
-        </div>
-      )}
-      {toFleet && (
-        <div className="modal-overlay" onClick={() => setToFleet(null)}>
-          <form className="modal" style={{ maxWidth: 420 }} onClick={e => e.stopPropagation()} onSubmit={makeFleetIssue}>
-            <div className="modal-header"><h2>Make fleet issue</h2><button type="button" className="modal-close" onClick={() => setToFleet(null)} aria-label="Close">✕</button></div>
-            <div className="modal-body">
-              <p className="shop-fleet-title">{toFleet.post.title}</p>
-              <label className="field-label">Truck</label>
-              <select className="field-input" value={toFleet.truckId} onChange={e => setToFleet(f => ({ ...f, truckId: e.target.value }))}>
-                <option value="">Pick a truck</option>
-                {[...trucks].sort((a, b) => truckNumber(a.name) - truckNumber(b.name)).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-              <label className="field-label">What kind</label>
-              <select className="field-input" value={toFleet.category} onChange={e => setToFleet(f => ({ ...f, category: e.target.value }))}>
-                {FLEET_CATS.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
-              </select>
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn-cancel" onClick={() => setToFleet(null)}>Cancel</button>
-              <button className="btn-confirm" disabled={!toFleet.truckId}>Add to Trucks</button>
-            </div>
-          </form>
         </div>
       )}
     </div>

@@ -11,9 +11,8 @@ async function attendanceMembers() {
   return r.error ? supabase.from('attendance_members').select('id, name') : r
 }
 export async function loadPdData() {
-  // 200 days so a scenario has two full months of results around it (before / after).
-  const since = toDayStr(new Date(Date.now() - 200 * 86400000))
-  const [roster, snaps, snapNow, sched, slc, att, results] = await Promise.all([
+  const since = toDayStr(new Date(Date.now() - 120 * 86400000))
+  const [roster, snaps, snapNow, sched, slc, att] = await Promise.all([
     supabase.from('pd_roster').select('*').order('sort'),
     // Every finished month (one row per month) plus the newest this-month snapshot.
     supabase.from('leaderboard_snapshots').select('period, period_date, entries, captured_at').eq('period', 'last_month').order('period_date', { ascending: false }).limit(400),
@@ -21,7 +20,6 @@ export async function loadPdData() {
     supabase.from('scenario_schedule').select('*').gte('date', since),
     supabase.from('slc_schedule').select('week_start, data, created_at').order('week_start', { ascending: false }).order('created_at', { ascending: false }).limit(8),
     attendanceMembers(),
-    supabase.from('scenario_results').select('*'),
   ])
   return {
     rosterMissing: missing(roster.error),
@@ -31,9 +29,6 @@ export async function loadPdData() {
     schedule: sched.data || [],
     slcWeeks: slc.data || [],     // newest first; the planner picks the row for the week on screen
     attMembers: att.data || [],
-    // scenario_results.sql not run yet: the planner hides the "How did it go?" buttons.
-    resultsMissing: !!results.error && missing(results.error),
-    results: results.error ? [] : results.data || [],
   }
 }
 
@@ -126,7 +121,6 @@ export async function discardWeek(items) {
   if (schedIds.length) {
     const { error } = await supabase.from('scenario_schedule').delete().in('id', schedIds)
     if (error) throw new Error(`Removed the board tasks, but not the schedule: ${error.message}`)
-    await dropResults(schedIds) // last: a failure here leaves only orphan result rows
   }
   for (const p of items.dayPlans) {
     // Bumping the version makes anyone with the old plan open get "someone else changed this".
@@ -144,23 +138,6 @@ export async function removeScheduled(row, taskIds) {
     const { error: tErr } = await supabase.from('tasks').delete().in('id', taskIds)
     if (tErr) throw tErr
   }
-  await dropResults([row.id])
   const { error } = await supabase.from('scenario_schedule').delete().eq('id', row.id)
   if (error) throw error
-}
-// A result without its scheduled item is clutter. A missing table is fine.
-async function dropResults(ids) {
-  for (let i = 0; i < ids.length; i += 100) {
-    const { error } = await supabase.from('scenario_results').delete().in('schedule_id', ids.slice(i, i + 100))
-    if (error && !missing(error)) throw error
-  }
-}
-// "How did it go?" One row per scheduled scenario; tapping again changes the answer.
-// note: leave out to keep the saved note, '' to clear it.
-export async function saveScenarioResult(scheduleId, outcome, note) {
-  const row = { schedule_id: scheduleId, outcome, updated_at: new Date().toISOString() }
-  if (note !== undefined) row.note = String(note).trim().slice(0, 500) || null
-  const { error } = await supabase.from('scenario_results').upsert(row, { onConflict: 'schedule_id' })
-  if (error) throw new Error(missing(error) ? 'Results are not set up yet (run supabase/pd_scenario_results.sql).' : error.message)
-  return row
 }

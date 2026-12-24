@@ -1,4 +1,4 @@
-// Navigation rules shared by App, Header, BottomNav and Palette. Pure, no React.
+// Navigation rules shared by App, Header and Palette. Pure, no React.
 // URL format (hash): #/<view>  or  #/hq/profile/<id>. Legacy #eod=17 and #truck=17 links still work.
 
 export const OPERATOR_VIEWS = ['eod', 'leaderboard', 'attendance', 'gauntlet', 'feedback']
@@ -58,46 +58,12 @@ export function resolveRoute(route, role) {
   return { view: route.view, profileId }
 }
 
-export const sameRoute = (a, b) => !!a && !!b && a.view === b.view && (a.profileId || null) === (b.profileId || null)
-
-// ---- Phone bottom bar ----
-// Operators: 5 tabs. Managers: 4 tabs plus "More" (opens the full menu).
-export function bottomItems(role) {
-  const { isManager, fleetOnly } = roleOf(role)
-  if (isManager && fleetOnly) {
-    return [
-      { key: 'trucks', label: 'Trucks', icon: 'fleet', view: 'dashboard', match: ['dashboard', 'daily'] },
-      { key: 'eod', label: 'End of Day', icon: 'eod', view: 'eod', match: ['eod'] },
-      { key: 'shop', label: 'Shop', icon: 'shop', view: 'shop', match: ['shop'] },
-      { key: 'safety', label: 'Safety', icon: 'safety', view: 'safety', match: ['safety'] },
-      { key: 'more', label: 'More', icon: 'more', more: true },
-    ]
-  }
-  if (isManager) {
-    return [
-      { key: 'hq', label: 'HQ', icon: 'people', view: 'hq', match: ['hq', 'attendance', 'leaderboard', 'feedback'] },
-      { key: 'tasks', label: 'Tasks', icon: 'tasks', view: 'dashboard', match: ['dashboard', 'daily'], team: 'tasks' },
-      { key: 'fleet', label: 'Fleet', icon: 'fleet', view: 'dashboard', match: ['eod', 'shop', 'safety'], team: 'fleet' },
-      { key: 'planning', label: 'Planning', icon: 'planning', view: 'dayplan', match: ['dayplan', 'slc', 'loco'] },
-      { key: 'more', label: 'More', icon: 'more', more: true },
-    ]
-  }
-  return [
-    { key: 'eod', label: 'End of Day', icon: 'eod', view: 'eod', match: ['eod'] },
-    { key: 'leaderboard', label: 'Leaders', icon: 'leaderboard', view: 'leaderboard', match: ['leaderboard'] },
-    { key: 'attendance', label: 'Attendance', icon: 'attendance', view: 'attendance', match: ['attendance'] },
-    { key: 'gauntlet', label: 'Gauntlet', icon: 'gauntlet', view: 'gauntlet', match: ['gauntlet'] },
-    { key: 'feedback', label: 'Feedback', icon: 'feedback', view: 'feedback', match: ['feedback'] },
-  ]
-}
-
 // Palette (Cmd+K) list: one place, no drift from the menus.
 export const PALETTE_TABS = [
   { view: 'hq', label: 'Team HQ' },
   { view: 'dashboard', label: 'Weekly Overview' },
-  { view: 'daily', label: 'Daily Check-in' },
   { view: 'attendance', label: 'Attendance' },
-  { view: 'safety', label: 'Safety' },
+  { view: 'safety', label: 'Safety (Fleet)' },
   { view: 'leaderboard', label: 'Leaderboard' },
   { view: 'pd', label: 'People Dev Planner' },
   { view: 'dayplan', label: 'Day Planner' },
@@ -106,5 +72,4 @@ export const PALETTE_TABS = [
   { view: 'shop', label: 'Shop Management' },
   { view: 'loco', label: 'Commercial (LOCO)' },
   { view: 'gauntlet', label: 'Gauntlet' },
-  { view: 'feedback', label: 'Feedback' },
 ]

@@ -117,8 +117,7 @@ export function isCrewPerson(person) {
   if (person.role) return CREW_ROLES.includes(String(person.role).toUpperCase())
   return /crew leader|wingman|\bcel\b/i.test(person.title || '')
 }
-// Score one person. lastScenario: { date, scenario, outcome? } of their most recent scenario that really
-// happened (see lastScenarioFor), or null. outcome: 'closed' | 'better' | 'stuck' | 'done' | null.
+// Score one person. lastScenario: { date, scenario } of their most recent scenario that really happened (see lastScenarioFor), or null.
 export function focusFor(person, hist, bench, lastScenario = null, today = new Date()) {
   const completed = hist.months.map(k => ({ k, s: person.history[k] })).filter(x => x.s && x.s.resJobs >= MIN_RES_JOBS && x.s.resAjs != null)
   const cur = person.current && person.current.resJobs >= MIN_RES_JOBS && person.current.resAjs != null ? person.current : null
@@ -198,11 +197,8 @@ export function focusFor(person, hist, bench, lastScenario = null, today = new D
   let daysSince = null
   if (lastScenario?.date) {
     daysSince = Math.floor((today - new Date(lastScenario.date + 'T12:00:00')) / 86400000)
-    // Stuck = the same problem again, so repeat the scenario (and keep them near the top). Anything else steps up.
-    const stuck = lastScenario.outcome === 'stuck'
-    if (!stuck && daysSince >= 0 && daysSince <= 30 && lastScenario.scenario === suggested) suggested = ladderNext(suggested)
-    if (stuck) { if (daysSince >= 0 && daysSince < 7) score *= 0.5 }
-    else if (daysSince >= 0 && daysSince < 7) score *= 0.2
+    if (daysSince >= 0 && daysSince <= 30 && lastScenario.scenario === suggested) suggested = ladderNext(suggested)
+    if (daysSince >= 0 && daysSince < 7) score *= 0.2
     else if (daysSince >= 0 && daysSince < COOLDOWN_DAYS) score *= 0.5
   }
 
@@ -320,8 +316,6 @@ export function weekPlanItems({ schedule, tasks, dayPlans, boardIds, dates }) {
 }
 
 // ---------- which past scenarios really happened ----------
-export const OUTCOMES = ['closed', 'better', 'stuck', 'no_show']
-export const OUTCOME_LABEL = { closed: 'Closed it', better: 'Better', stuck: 'Still stuck', no_show: "Didn't happen", done: 'Done' }
 // The PD-board task status ('done' | 'missed' | undefined) for a scheduled scenario, or 'none' when its task is gone
 // (New Week clears finished tasks, so a missing task says nothing). board = [{ memberId, name, days, completions }].
 export function taskStatusFor(row, boardTasks, traineeName, label) {
@@ -330,23 +324,18 @@ export function taskStatusFor(row, boardTasks, traineeName, label) {
     && String(x.name || '').startsWith(label) && (!traineeName || String(x.name).includes(traineeName)))
   return t ? (t.completions?.[row.date] || 'open') : 'none'
 }
-// Does a past scenario row count for cooldown and the ladder?
-//  - the manager's answer wins: no_show never counts, closed / better / stuck count;
-//  - without an answer: a task that was checked off counts, a task still open or marked missed does not,
-//    and a task that no longer exists (board was cleared) counts, because we can't tell.
-export function countedScenario(row, result, status) {
-  if (result?.outcome) return result.outcome === 'no_show' ? null : { date: row.date, scenario: row.scenario, outcome: result.outcome }
-  if (status === 'done') return { date: row.date, scenario: row.scenario, outcome: 'done' }
-  if (status === 'none') return { date: row.date, scenario: row.scenario, outcome: null }
-  return null
+// Does a past scenario row count for cooldown and the ladder? A task that was checked off counts, a task still
+// open or marked missed does not, and a task that no longer exists (board was cleared) counts, because we can't tell.
+export function countedScenario(row, status) {
+  return status === 'done' || status === 'none' ? { date: row.date, scenario: row.scenario } : null
 }
-// Latest counted scenario for one trainee. rows: scenario_schedule rows; resultOf(row) -> result | undefined;
-// statusOf(row) -> task status. Only rows dated today or earlier are considered.
-export function lastScenarioFor(attId, rows, resultOf, statusOf, todayStr) {
+// Latest counted scenario for one trainee. rows: scenario_schedule rows; statusOf(row) -> task status.
+// Only rows dated today or earlier are considered.
+export function lastScenarioFor(attId, rows, statusOf, todayStr) {
   return rows
     .filter(r => r.member_id === attId && r.scenario !== 'Morning Meeting' && r.date <= todayStr)
     .sort((a, b) => b.date.localeCompare(a.date))
-    .map(r => countedScenario(r, resultOf(r), statusOf(r)))
+    .map(r => countedScenario(r, statusOf(r)))
     .find(Boolean) || null
 }
 // ---------- SLC schedule for the planned week ----------
@@ -354,35 +343,6 @@ export function lastScenarioFor(attId, rows, resultOf, statusOf, todayStr) {
 export function pickSlcWeek(slcWeeks, monday) {
   return (slcWeeks || []).find(w => String(w.week_start).slice(0, 10) === monday) || null
 }
-// ---------- before / after ----------
-const addDaysStr = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10) }
-// For each past scenario of one person: res AJS in the last full month before it vs. the first full month that
-// starts more than 3 days after it (or this month so far, marked partial, when it has enough jobs).
-// Shows "next month", never proof that the scenario caused it. afterAjs null = too early.
-export function scenarioImpact(person, hist, rows) {
-  const ok = s => s && s.resJobs >= MIN_RES_JOBS && s.resAjs != null
-  const out = []
-  for (const r of [...rows].sort((a, b) => a.date.localeCompare(b.date))) {
-    const dm = monthKey(r.date)
-    const before = [...hist.months].reverse().find(m => m < dm && ok(person.history[m]))
-    let afterKey = hist.months.find(m => `${m}-01` > addDaysStr(r.date, 3) && ok(person.history[m]))
-    let partial = false, afterS = afterKey ? person.history[afterKey] : null
-    if (!afterS && hist.current && `${hist.current.key}-01` > addDaysStr(r.date, 3) && ok(person.current)) { afterKey = hist.current.key; afterS = person.current; partial = true }
-    const beforeAjs = before ? person.history[before].resAjs : null
-    const afterAjs = afterS ? afterS.resAjs : null
-    out.push({
-      date: r.date, scenario: r.scenario, beforeMonth: before || null, beforeAjs, afterMonth: afterKey || null, afterAjs, partial,
-      delta: beforeAjs != null && afterAjs != null ? afterAjs - beforeAjs : null,
-    })
-  }
-  return out
-}
-// Team tile: of the scenarios that have a before and an after, how many improved and by how much on average.
-export function teamImpact(items) {
-  const done = items.filter(i => i.delta != null)
-  return { n: done.length, improved: done.filter(i => i.delta > 0).length, avg: done.length ? done.reduce((t, i) => t + i.delta, 0) / done.length : 0 }
-}
-
 // Name on the SLC schedule -> works(dayIdx). "Tohi Heimuli" there is "Tohi Heimulli" on Attendance,
 // so match full name first, then first name + first 4 letters of the last name.
 export function slcLookup(slc, attMembers) {

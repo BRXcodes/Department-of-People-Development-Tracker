@@ -87,7 +87,7 @@
 .eod-lightbox span { color: rgba(255,255,255,0.75); font-size: 13px; }
 
 /* ---------- Form ---------- */
-@media (min-width: 701px) { .eod-sheet { width: min(620px, calc(100vw - 32px)); } }
+.eod-sheet { width: min(620px, calc(100vw - 32px)); }
 .eod-form { display: flex; flex-direction: column; gap: 18px; }
 .eod-restored { font-size: 12.5px; color: var(--blue-accent); font-weight: 600; }
 .eod-q { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--gray-500); margin-bottom: 8px; display: flex; justify-content: space-between; }
@@ -183,26 +183,4 @@
 .eod-update-err { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bad-bg); color: var(--bad-fg); font-size: 13px; font-weight: 600; }
 .eod-update-need { margin: 0; font-size: 12px; color: var(--gray-500); }
 
-/* ---------- Morning brief, dump run, one-tap dumped, toast, gas reasons ---------- */
-.eod-brief, .eod-run { margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 4px 12px; }
-.eod-brief-head { background: none; border: 0; padding: 0; font-family: inherit; display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 44px; font-size: 14px; color: inherit; text-align: left; }
-.eod-brief-head span { font-size: 12.5px; color: var(--gray-600); font-weight: 600; }
-.eod-brief-head b { font-family: var(--font-display); }
-.eod-brief ul { list-style: none; margin: 0; padding: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
-.eod-brief-item { border: 0; font-family: inherit; width: 100%; min-height: 44px; text-align: left; padding: 8px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 600; background: var(--surface-2); color: var(--gray-700, inherit); }
-.eod-brief-item.bad { background: var(--bad-bg); color: var(--bad-fg); }
-.eod-brief-item.warn { background: var(--warn-bg); color: var(--warn-fg); }
-.eod-run { padding-bottom: 8px; }
-.eod-run h3 { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--gray-500); margin: 8px 0 4px; }
-.eod-run-line { display: block; width: 100%; min-height: 44px; text-align: left; padding: 8px 10px; margin-bottom: 4px; border-radius: 10px; font-size: 13.5px; background: var(--st-bg); color: inherit; border: 0; border-left: 4px solid var(--st); font-family: inherit; }
-.eod-run-line b { color: var(--st-fg); }
-.eod-row-wrap { display: flex; flex-direction: column; gap: 4px; }
-.eod-dumped-btn { min-height: 44px; border-radius: 10px; font-size: 14px; font-weight: 700; background: var(--ok-bg); color: var(--ok-fg); border: 1px solid var(--line); }
-.eod-dumped-btn:disabled { opacity: 0.6; }
 .eod-partial-warn { margin: 0 0 8px; font-size: 12.5px; color: var(--warn-fg); background: var(--warn-bg); padding: 8px 10px; border-radius: 8px; }
-.eod-toast { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; background: var(--gray-900, #111); color: #fff; font-size: 14px; box-shadow: var(--shadow-md); }
-.eod-toast button { min-height: 44px; padding: 0 14px; font-weight: 800; color: #93C5FD; }
-.eod-reasons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.eod-chip { min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); color: inherit; }
-.eod-chip.on { background: var(--blue-accent); color: #fff; border-color: var(--blue-accent); }
-.fr-trucks .eod-continue { grid-column: 1 / -1; }

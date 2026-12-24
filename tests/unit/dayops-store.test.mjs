@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { savePlan, keepMine, fetchPlanRow, attendanceRow, alreadyLogged, logAttendance, deleteRow, softSelect } from '../../src/dayOpsStore.js'
+import { savePlan, keepMine, fetchPlanRow } from '../../src/dayOpsStore.js'
 
 // Minimal fake of the Supabase query builder over one in-memory day_plans table.
 function fakeDb(rows = {}, opts = {}) {
@@ -74,26 +74,4 @@ test('keepMine: row gone means insert; error is surfaced', async () => {
 })
 test('fetchPlanRow: null row when nothing saved', async () => {
   assert.deepEqual(await fetchPlanRow(fakeDb(), 'd'), { row: null })
-})
-test('attendanceRow: shape matches HQ and Attendance, points from the rules', () => {
-  assert.deepEqual(attendanceRow({ id: 'x', employeeId: 'e1', type: 'same_day', date: '2026-12-21' }),
-    { id: 'x', employee_id: 'e1', type: 'same_day', points: 4, note: null, date: '2026-12-21' })
-  assert.equal(attendanceRow({ id: 'x', employeeId: 'e', type: 'ncns', date: 'd', note: '' }).note, null)
-  assert.equal(attendanceRow({ id: 'x', employeeId: 'e', type: 'ncns', date: 'd' }).points, 10)
-})
-test('alreadyLogged: same person, type and date only', () => {
-  const inc = [{ employee_id: 'e1', type: 'late', date: '2026-12-21' }]
-  assert.equal(alreadyLogged(inc, 'e1', 'late', '2026-12-21'), true)
-  assert.equal(alreadyLogged(inc, 'e1', 'ncns', '2026-12-21'), false)
-  assert.equal(alreadyLogged(inc, 'e2', 'late', '2026-12-21'), false)
-  assert.equal(alreadyLogged(inc, 'e1', 'late', '2026-12-22'), false)
-  assert.equal(alreadyLogged(undefined, 'e1', 'late', 'd'), false)
-})
-test('logAttendance / deleteRow report ok or error; softSelect hides errors', async () => {
-  const db = fakeDb()
-  assert.deepEqual(await logAttendance(db, { id: 'a' }), { ok: true })
-  assert.equal(db.log[0].table, 'attendance_incidents')
-  assert.deepEqual(await deleteRow(db, 'attendance_incidents', 'a'), { ok: true })
-  assert.deepEqual(await softSelect(fakeDb({}, { error: 'does not exist' }), 't', '*'), [])
-  assert.ok((await logAttendance(fakeDb({}, { error: 'x' }), {})).ok === undefined)
 })

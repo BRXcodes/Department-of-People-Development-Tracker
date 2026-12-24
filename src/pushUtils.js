@@ -92,21 +92,6 @@ export async function unregisterPush() {
   // and the reminder function then deletes the row itself.
   return { ok: true, serverCleaned }
 }
-// A notification straight from this device: checks permission and the service worker, not the server.
-export async function showLocalTest() {
-  try {
-    const reg = await navigator.serviceWorker.getRegistration()
-    if (!reg || Notification.permission !== 'granted') return false
-    await reg.showNotification('Test reminder', { body: 'This device can show reminders.', icon: '/favicon.svg', data: { url: '/' } })
-    return true
-  } catch { return false }
-}
-export function getSubscribedMemberId() {
-  return localStorage.getItem('push_member_id')
-}
-export function setSubscribedMemberId(id) {
-  localStorage.setItem('push_member_id', id)
-}
 export function getSubscribedPerson() {
   return { key: localStorage.getItem('push_person_key'), name: localStorage.getItem('push_person_name') }
 }

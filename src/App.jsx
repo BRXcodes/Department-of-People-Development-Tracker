@@ -8,14 +8,12 @@ import { useHqData } from './hqData'
 import { useFleetSync } from './fleetSync'
 import { getMyName, trackWrite } from './fleetData'
 import { nextCompletion, applyCompletion, mergeCompletions, fetchAllRows, uniqueByName, splitForNewWeek } from './taskLogic'
-import { parseHash, buildHash, resolveRoute, sameRoute, defaultView, BOARD_FREE_VIEWS, PALETTE_TABS } from './nav'
-import { isMissingTable } from './feedbackLogic'
+import { parseHash, buildHash, resolveRoute, defaultView, BOARD_FREE_VIEWS, PALETTE_TABS } from './nav'
 import { archiveOrAsk, completionsFor } from './backupData'
 import { activeRows, softRemove, confirmPermanent } from './softDelete'
 import Header from './components/Header'
 import ErrorBoundary from './components/ErrorBoundary'
 import ToastHost from './components/Toast'
-import InstallPrompt from './components/InstallPrompt'
 // Operator pages stay in the main bundle (small, and weak signal in the yard is where a lazy fetch hurts).
 import Attendance from './components/Attendance'
 import Leaderboard from './components/Leaderboard'
@@ -47,7 +45,7 @@ const MANAGER_PASSWORD = 'BOLT' // case-sensitive. Login only: never reuse it as
 const LAST_ROUTE_KEY = 'last_route'
 const TEAM_KEY = 'active_team'
 
-const PAGE_TITLES = { ...Object.fromEntries(PALETTE_TABS.map(t => [t.view, t.label])), pd: 'People Development', scenarios: 'People Development', engine: 'The SLC Engine', dashboard: 'Tasks', slc: 'SLC Calendar' }
+const PAGE_TITLES = { ...Object.fromEntries(PALETTE_TABS.map(t => [t.view, t.label])), daily: 'Daily Check-in', feedback: 'Feedback', safety: 'Safety', pd: 'People Development', scenarios: 'People Development', engine: 'The SLC Engine', dashboard: 'Tasks', slc: 'SLC Calendar' }
 
 const readStore = (k, fallback = null) => { try { return localStorage.getItem(k) ?? fallback } catch { return fallback } }
 const writeStore = (k, v) => { try { localStorage.setItem(k, v) } catch { /* private mode */ } }
@@ -92,8 +90,6 @@ export default function App() {
   // Fleet login: manager rights, but only the Fleet section is shown.
   const [fleetOnly, setFleetOnly] = useState(() => sessionRole().fleetOnly)
   const [isEngine, setIsEngine] = useState(false) // not persisted: re-prompts each session
-  const [feedbackNew, setFeedbackNew] = useState(0)
-  const [online, setOnline] = useState(() => navigator.onLine !== false)
   const [theme, setTheme] = useState(() => {
     const saved = readStore('theme')
     if (saved === 'dark' || saved === 'light') return saved
@@ -208,14 +204,6 @@ export default function App() {
   }, [isManager])
   useEffect(() => { loadBoard() }, [loadBoard])
 
-  // Online / offline bar.
-  useEffect(() => {
-    const on = () => { setOnline(true); if (boardState === 'error') loadBoard() }
-    const off = () => setOnline(false)
-    window.addEventListener('online', on); window.addEventListener('offline', off)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
-  }, [boardState, loadBoard])
-
   // Midnight in Denver: move the Daily Check-in day forward if it was on the old "today".
   useEffect(() => { setSelectedDay(prev => (prev < today ? today : prev)) }, [today])
 
@@ -254,16 +242,6 @@ export default function App() {
   // Fleet sync: keep truck issues fresh on the pages that show them (hook owned by the fleet builder).
   const truckIds = useMemo(() => yardTrucks.map(m => m.id), [yardTrucks])
   useFleetSync(truckIds, setTasks, boardState === 'ready' && ['eod', 'dashboard', 'daily'].includes(view))
-
-  // Feedback badge for managers: count of new items. Fails soft when the table does not exist yet.
-  useEffect(() => {
-    if (!showHq) { setFeedbackNew(0); return }
-    let dead = false
-    supabase.from('app_feedback').select('id', { count: 'exact', head: true }).eq('status', 'new').then(({ count, error }) => {
-      if (!dead && !error && !isMissingTable(error)) setFeedbackNew(count || 0)
-    })
-    return () => { dead = true }
-  }, [showHq])
 
   // The page a person was on before opening Feedback (sent along with their message).
   const fromView = useRef('')
@@ -477,12 +455,12 @@ export default function App() {
       case 'attendance': return <Attendance isManager={isManager} />
       case 'leaderboard': return <Leaderboard />
       case 'gauntlet': return <Gauntlet />
-      case 'feedback': return <Feedback isManager={showHq} page={fromView.current} onCount={setFeedbackNew} />
+      case 'feedback': return <Feedback isManager={showHq} page={fromView.current} />
       case 'eod': return <EodYard trucks={yardTrucks} tasks={tasks} onReport={() => setReportOpen(true)} isManager={isManager} />
       case 'hq':
         if (!showHq) return null
         return profileId
-          ? <Profile employeeId={profileId} isManager={isManager} board={boardProp} hq={hq} onBack={() => goBack({ view: 'hq' })} />
+          ? <Profile employeeId={profileId} isManager={isManager} board={boardProp} onBack={() => goBack({ view: 'hq' })} />
           : <HQ onGoTab={goTab} isManager={isManager} board={boardProp} hq={hq} onViewProfile={id => navigate({ view: 'hq', profileId: id })} />
       case 'dayplan': return <DayPlanner teams={teams} members={members} />
       case 'slc': return <SlcCalendar isManager={isManager} />
@@ -540,10 +518,8 @@ export default function App() {
         onOpenPalette={() => { setPaletteSeen(true); setPaletteOpen(true) }}
         locked={locked}
         fleetOnly={fleetOnly}
-        feedbackNew={feedbackNew}
       />
       <main className="main" id="main">
-        {!online && <div className="net-bar" role="status">You are offline. Changes will not save until you reconnect.</div>}
         {/* The profile page prints its own h1; every other page gets one here. */}
         {!profileId && <h1 className="sr-only">{title}</h1>}
         <ErrorBoundary resetKey={hash}>
@@ -584,7 +560,6 @@ export default function App() {
           )}
         </Suspense>
       </ErrorBoundary>
-      <InstallPrompt />
       <ToastHost />
     </div>
   )

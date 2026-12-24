@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react'
-import { monthlyTakeaway, weekdayTakeaway, topTakeaway } from '../hqInsights'
 import { monthlyBuckets, weekdayBuckets, daysSince } from '../hqLogic'
 
 function Bars({ data, color }) {
@@ -48,13 +47,11 @@ export default function Insights({ employees, attIncidents, safetyIncidents }) {
       <div className="ins-card">
         <h4>Incidents per month</h4>
         <Bars data={data.monthly} color="var(--blue-accent)" />
-        <p className="ins-take">{monthlyTakeaway(data.monthly)}</p>
         <p className="ins-foot">Attendance and safety combined, last 6 months</p>
       </div>
       <div className="ins-card">
         <h4>Attendance by weekday</h4>
         <Bars data={data.weekday} color="#F97316" />
-        <p className="ins-take">{weekdayTakeaway(data.weekday)}</p>
         <p className="ins-foot">Last 180 days</p>
       </div>
       <div className="ins-card">
@@ -68,7 +65,6 @@ export default function Insights({ employees, attIncidents, safetyIncidents }) {
             ))}
           </ol>
         )}
-        <p className="ins-take">{topTakeaway(data.top, data.total90)}</p>
         <p className="ins-foot">{data.total90} total · {data.clean} people clean for 90+ days</p>
       </div>
     </div>

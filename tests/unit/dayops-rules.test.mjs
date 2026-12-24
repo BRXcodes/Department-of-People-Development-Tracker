@@ -26,10 +26,6 @@ test('status labels keep the wording on screen', () => {
   assert.deepEqual([5, 6, 7, 8].map(R.attStatusLabel), ['Good Standing', 'Warning', 'Warning', 'Critical'])
   assert.deepEqual([0, 1, 2, 3, 4].map(R.clipStatusLabel), ['Good Standing', 'Good Standing', 'Final Warning', 'Termination', 'Termination'])
 })
-test('worstClipType', () => {
-  assert.equal(R.worstClipType([]), null)
-  assert.equal(R.worstClipType([{ type: 'backing' }, { type: 'seatbelt' }, { type: 'seatbelt' }]), 'seatbelt')
-})
 test('findDuplicate ignores case, spacing, empty', () => {
   const list = [{ id: 1, name: 'Mike  Smith' }]
   assert.equal(R.findDuplicate(' mike smith ', list).id, 1)

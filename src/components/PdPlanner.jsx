@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan, loadWeekDayPlans, discardWeek, removeScheduled, saveScenarioResult } from '../pdData'
+import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan, loadWeekDayPlans, discardWeek, removeScheduled } from '../pdData'
 import {
   buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates,
   DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY, NO_PLAN_DAYS, weekPlanItems,
-  pickSlcWeek, lastScenarioFor, taskStatusFor, scenarioImpact, teamImpact, OUTCOMES, OUTCOME_LABEL,
+  pickSlcWeek, lastScenarioFor, taskStatusFor,
 } from '../pdLogic'
 import { denverToday, mondayOf } from '../dates'
 import { linkLeaderboard, RES_AJS_STANDARD } from '../hqLogic'
 import FIcon from './FleetIcons'
-import { LbSyncBadge } from './LbParts'
 import { archiveOrAsk, completionsFor } from '../backupData'
 import './Fleet.css'
 import './Pd.css'
@@ -56,7 +55,6 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
   const boardMembers = useMemo(() => members.filter(m => m.team_id === pdTeam?.id), [members, pdTeam])
   const dates = useMemo(() => weekDates(monday), [monday])
   const todayStr = denverToday()
-  const lbAt = useMemo(() => (data?.snapshots || []).reduce((m, s) => (s.captured_at && (!m || s.captured_at > m) ? s.captured_at : m), null), [data])
   const thisMonday = mondayOf(todayStr)
 
   const model = useMemo(() => {
@@ -68,12 +66,11 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     const { byEntry } = linkLeaderboard(allEntries, data.attMembers)
     const hist = buildHistory(data.snapshots, e => byEntry[e.serviceResourceId] || null)
     const bench = teamBenchmarks(hist)
-    // A scenario counts for cooldown only if it happened: the manager's answer, else its board check-off.
-    const resultById = Object.fromEntries((data.results || []).map(r => [r.schedule_id, r]))
+    // A scenario counts for cooldown only if it happened: its board task was checked off (or is gone).
     const pdBoardIds = new Set(roster.map(r => boardIdFor[r.id]).filter(Boolean))
     const pdTasks = tasks.filter(t => pdBoardIds.has(t.memberId))
     const statusOf = row => taskStatusFor(row, pdTasks, nameOf(row.member_id), label(row.scenario))
-    const lastFor = attId => lastScenarioFor(attId, data.schedule, r => resultById[r.id], statusOf, todayStr)
+    const lastFor = attId => lastScenarioFor(attId, data.schedule, statusOf, todayStr)
     const focus = rankFocus(Object.values(hist.people).map(p => {
       const attId = p.sid // history is keyed by Attendance id
       return { ...focusFor(p, hist, bench, attId ? lastFor(attId) : null), attId, name: (attId && nameOf(attId)) || p.name }
@@ -98,19 +95,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
         mmDone: mm.filter(e => done(r.id, e.date, 'Morning Meeting')).length,
       }
     })
-    // Before / after: res AJS around each past scenario that happened (display only, never "because of").
-    const impactOf = {}
-    const impactAll = []
-    for (const f of focus) {
-      const p = hist.people[f.attId]
-      const rows = data.schedule.filter(s => s.member_id === f.attId && s.scenario !== 'Morning Meeting' && s.date <= todayStr
-        && resultById[s.id]?.outcome !== 'no_show')
-      if (!p || !rows.length) continue
-      const list = scenarioImpact(p, hist, rows)
-      impactOf[f.attId] = list
-      impactAll.push(...list)
-    }
-    return { roster, boardIdFor, nameOf, hist, focus, works, slcWeek, resultById, impactOf, impact: teamImpact(impactAll), existing, standards }
+    return { roster, boardIdFor, nameOf, hist, focus, works, slcWeek, existing, standards }
   }, [data, boardMembers, dates, tasks, todayStr])
 
   function buildDraft() {
@@ -134,8 +119,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
       if (res.newMembers.length) setMembers(prev => [...prev, ...res.newMembers])
       setTasks(prev => [...prev, ...res.newTasks.map(t => ({ ...t, memberId: t.member_id, completions: {} }))])
       setData(d => ({ ...d, schedule: [...d.schedule, ...res.newSchedule] }))
-      const made = res.newSchedule.length
-      setNotice({ text: `Scheduled ${made} item${made === 1 ? '' : 's'} for the week of ${fmtDay(dates[0])}. Each PD member has them as tasks on the People Development board, with a 6 AM reminder.${res.skipped ? ` ${res.skipped} already scheduled, so left alone.` : ''}${res.newMembers.length ? ` Added ${res.newMembers.map(m => m.name).join(', ')} to that board.` : ''}` })
+      setNotice({ text: `Scheduled ${draft.scenarios.length} scenarios and ${draft.meetings.length} morning meetings for the week of ${fmtDay(dates[0])}. Each PD member has them as tasks on the People Development board.${res.skipped ? ` ${res.skipped} already scheduled, so left alone.` : ''}${res.newMembers.length ? ` Added ${res.newMembers.map(m => m.name).join(', ')} to that board.` : ''}` })
       setDraft(null)
     } catch (e) {
       setNotice({ bad: true, text: `Couldn't schedule: ${e.message}` })
@@ -209,14 +193,6 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     } catch (e) {
       setNotice({ bad: true, text: `Couldn't discard the week: ${e.message}. Reload to see what's left.` })
       setDiscard(null)
-    }
-  }
-  async function setResult(e, outcome) {
-    const prev = data.results.find(r => r.schedule_id === e.id)
-    setData(d => ({ ...d, results: [...d.results.filter(r => r.schedule_id !== e.id), { ...(prev || {}), schedule_id: e.id, outcome }] }))
-    try { await saveScenarioResult(e.id, outcome) } catch (err) {
-      setData(d => ({ ...d, results: [...d.results.filter(r => r.schedule_id !== e.id), ...(prev ? [prev] : [])] }))
-      setNotice({ bad: true, text: `Couldn't save that: ${err.message}` })
     }
   }
   async function toggleDayOff(r, idx) {
@@ -358,14 +334,6 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                     </div>
                     <span className="pd-slot-who">{e.scenario === 'Morning Meeting' ? 'Led by ' : ''}{model.nameOf(e.member_id) || '—'}</span>
                     {e.pdRosterId && e.scenario !== 'Morning Meeting' && <span className="pd-slot-pd">with {pdOf(e.pdRosterId)?.name.split(' ')[0]}</span>}
-                    {e.scenario !== 'Morning Meeting' && e.date <= todayStr && !data.resultsMissing && (isManager ? (
-                      <div className="pd-result" role="group" aria-label="How did it go?">
-                        <span className="pd-result-q">How did it go?</span>
-                        {OUTCOMES.map(o => (
-                          <button key={o} className={`pd-result-btn ${model.resultById[e.id]?.outcome === o ? 'on' : ''} ${o}`} aria-pressed={model.resultById[e.id]?.outcome === o} onClick={() => setResult(e, o)}>{OUTCOME_LABEL[o]}</button>
-                        ))}
-                      </div>
-                    ) : model.resultById[e.id] && <span className="pd-slot-pd">{OUTCOME_LABEL[model.resultById[e.id].outcome]}</span>)}
                   </div>
                 ))}
                 {sc.map(({ s, i }) => {
@@ -410,10 +378,6 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
 
       {/* ---------- Focus list ---------- */}
       <section className="pd-section">
-        {model.impact.n > 0 && (
-          <p className="pd-impact-tile">Of {model.impact.n} scenario{model.impact.n === 1 ? '' : 's'} with a month of results after: {model.impact.improved} improved, average {model.impact.avg >= 0 ? '+' : '−'}${Math.abs(Math.round(model.impact.avg))} res AJS. Shows what came after, not what caused it.</p>
-        )}
-        {lbAt && <LbSyncBadge capturedAt={lbAt} />}
         <h3 className="hq-section-title">Who needs it most {flagged.length > 0 && <em className="pd-flag-count">{flagged.length} red flag{flagged.length === 1 ? '' : 's'}</em>}</h3>
         <p className="lb-foot pd-focus-key">Red flags first (low several months running, or a steep drop at the same job count), then Crew Leaders and Wingmen. Bars are monthly res AJS; the line is ${RES_AJS_STANDARD}.</p>
         {focus.length === 0 ? (
@@ -425,9 +389,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                 <span className="pd-rank">{n + 1}</span>
                 <div className="pd-focus-main">
                   <button className="pd-focus-name" onClick={() => onViewProfile?.(f.attId)}>{f.name}</button>
-                  <span className="pd-focus-title">{roster.some(r => r.attId === f.attId) && <em className="pd-tag">Runs scenarios</em>} {f.title || 'No title'}{f.lastScenario ? ` · last scenario ${f.daysSince === 0 ? 'today' : `${f.daysSince}d ago`} (${label(f.lastScenario.scenario)}${f.lastScenario.outcome && OUTCOME_LABEL[f.lastScenario.outcome] ? `, ${OUTCOME_LABEL[f.lastScenario.outcome].toLowerCase()}` : ''})` : ' · no scenario on record'}</span>
-                  {f.isManager && <em className="pd-tag">Manager: not auto-scheduled</em>}
-                  {(() => { const last = model.impactOf[f.attId]?.filter(i => i.delta != null).at(-1); return last ? <span className={`pd-impact ${last.delta >= 0 ? 'up' : 'down'}`}>{`Scenario ${fmtDay(last.date)} (${label(last.scenario)}): res AJS $${Math.round(last.beforeAjs)} → $${Math.round(last.afterAjs)} ${last.partial ? 'so far this month' : 'the next full month'}`}</span> : null })()}
+                  <span className="pd-focus-title">{roster.some(r => r.attId === f.attId) && <em className="pd-tag">Runs scenarios</em>} {f.title || 'No title'}{f.lastScenario ? ` · last scenario ${f.daysSince === 0 ? 'today' : `${f.daysSince}d ago`} (${label(f.lastScenario.scenario)})` : ' · no scenario on record'}</span>
                   <div className={`pd-chips ${openFlags.has(f.attId) ? 'all' : ''}`}>
                     {f.redFlags.map(r => <em key={r.key} className="pd-chip red">🚩 {r.text}</em>)}
                     {f.issues.map(i => <em key={i.key} className="pd-chip">{i.text}</em>)}
