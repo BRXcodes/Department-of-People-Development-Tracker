@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { uid } from '../store'
 import { CATEGORIES, CATEGORY, findDuplicate, truckNumber, daysOpen, ageLabel } from '../fleetLogic'
-import { insertIssue, updateIssue, deleteIssue, toLocal, getMyName, setMyName } from '../fleetData'
+import { insertIssue, updateIssue, deleteIssue, bumpIssue, fetchOpenForTruck, hasFleetColumns, toLocal, getMyName, setMyName } from '../fleetData'
+import { useFleetSync } from '../fleetSync'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 
@@ -18,9 +19,14 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
   const [name, setName] = useState(getMyName())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [stuck, setStuck] = useState(false)   // extras failed to save: offer retry or close anyway
+  const [colsReady, setColsReady] = useState(true)
+  useEffect(() => { hasFleetColumns().then(setColsReady) }, [])
+  const truckIds = useMemo(() => trucks.map(t => t.id), [trucks])
+  useFleetSync(truckIds, setTasks)
 
   useEffect(() => {
-    const onKey = e => { if (e.key === 'Escape') finish() }
+    const onKey = e => { if (e.key === 'Escape') finish(stuck) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
@@ -31,9 +37,20 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
 
   function pickTruck(id) { setTruckId(id); setStep('what') }
 
-  function pickCategory(key) {
+  async function pickCategory(key) {
     if (key === 'other') { setStep('other'); return }
-    const existing = findDuplicate(truckId, key, tasks)
+    if (busy) return
+    let existing = findDuplicate(truckId, key, tasks)
+    if (!existing) {
+      // Another phone may have reported this a moment ago. Check the database, fail soft if offline.
+      setBusy(true)
+      try {
+        const fresh = await fetchOpenForTruck(truckId)
+        existing = findDuplicate(truckId, key, fresh)
+        if (existing) setTasks(prev => (prev.some(t => t.id === existing.id) ? prev : [...prev, existing]))
+      } catch { /* save anyway */ }
+      setBusy(false)
+    }
     if (existing) { setDup({ issue: existing, category: key }); setStep('dup'); return }
     saveNew(key, CATEGORY[key].label)
   }
@@ -61,12 +78,12 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
     if (busy) return
     setBusy(true); setError(null)
     const issue = dup.issue
-    const before = { report_count: issue.report_count || 1, last_reported_at: issue.last_reported_at || null }
-    const fields = { report_count: before.report_count + 1, last_reported_at: new Date().toISOString() }
     try {
-      await updateIssue(issue.id, fields)
+      const { fields, before } = await bumpIssue(issue.id)
+      before.down = !!issue.down; before.priority = issue.priority
       setTasks(prev => prev.map(t => (t.id === issue.id ? { ...t, ...fields } : t)))
       setResult({ mode: 'bump', issue: { ...issue, ...fields }, before })
+      setDown(!!issue.down)
       setStep('done')
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
@@ -79,29 +96,43 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
         await deleteIssue(result.issue.id)
         setTasks(prev => prev.filter(t => t.id !== result.issue.id))
       } else {
-        await updateIssue(result.issue.id, result.before)
-        setTasks(prev => prev.map(t => (t.id === result.issue.id ? { ...t, ...result.before } : t)))
+        const back = { ...result.before }
+        await updateIssue(result.issue.id, back)
+        setTasks(prev => prev.map(t => (t.id === result.issue.id ? { ...t, ...back } : t)))
       }
       onClose()
     } catch (e) { setError(e.message); setBusy(false) }
   }
 
-  // Save the optional extras (note, can't drive, name) when closing the done screen.
-  async function finish() {
-    if (step !== 'done' || !result) { onClose(); return }
+  // "Can't drive it" is saved the moment it is tapped, so closing the app cannot lose it.
+  async function toggleDown(on) {
+    if (!result || busy) return
+    const prevDown = down
+    setDown(on); setError(null)
+    const base = result.mode === 'bump' ? (result.before.priority || result.issue.priority) : (CATEGORY[result.issue.category]?.priority || 'medium')
+    const fields = on ? { down: true, priority: 'urgent' } : { down: false, priority: result.mode === 'bump' ? base : CATEGORY[result.issue.category]?.priority || 'medium' }
+    try {
+      await updateIssue(result.issue.id, fields)
+      setTasks(prev => prev.map(t => (t.id === result.issue.id ? { ...t, ...fields } : t)))
+    } catch (e) { setDown(prevDown); setError(e.message) }
+  }
+
+  // Save the optional extras (note, name) when closing the done screen.
+  async function finish(force = false) {
+    if (step !== 'done' || !result || force === true) { onClose(); return }
     const fields = {}
     const savedName = setMyName(name)
     if (savedName && !result.issue.reported_by && result.mode === 'new') fields.reported_by = savedName
     if (note.trim()) {
       const prev = result.issue.description || ''
-      fields.description = prev ? `${prev}\n${note.trim()}` : note.trim()
+      const line = result.mode === 'bump' && savedName ? `${note.trim()} (${savedName})` : note.trim()
+      fields.description = prev ? `${prev}\n${line}` : line
     }
-    if (down) { fields.down = true; fields.priority = 'urgent' }
     if (Object.keys(fields).length) {
       try {
         await updateIssue(result.issue.id, fields)
         setTasks(prev => prev.map(t => (t.id === result.issue.id ? { ...t, ...fields } : t)))
-      } catch (e) { setError(e.message); return }
+      } catch (e) { setError(e.message); setStuck(true); return }
     }
     onClose()
   }
@@ -109,7 +140,7 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
   const catLabel = key => CATEGORY[key]?.label || 'Issue'
 
   return (
-    <div className="fr-overlay" onClick={finish}>
+    <div className="fr-overlay" onClick={() => finish()}>
       <div className="fr-sheet" role="dialog" aria-modal="true" aria-label="Report a truck problem" onClick={e => e.stopPropagation()}>
         <div className="fr-grab" aria-hidden="true" />
         <div className="fr-head">
@@ -125,10 +156,10 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
             {step === 'dup' && 'Already reported'}
             {step === 'done' && (result?.mode === 'bump' ? 'Report added' : 'Reported')}
           </h2>
-          <button className="fr-close" onClick={finish} aria-label="Close"><FIcon name="x" /></button>
+          <button className="fr-close" onClick={() => finish()} aria-label="Close"><FIcon name="x" /></button>
         </div>
 
-        {error && <p className="fr-error">Couldn't save: {error}</p>}
+        {error && <p className="fr-error" role="alert">Couldn't save: {error}</p>}
 
         {step === 'truck' && (
           <div className="fr-trucks">
@@ -187,7 +218,7 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
             </p>
 
             <label className={`fr-toggle ${down ? 'on' : ''}`}>
-              <input type="checkbox" checked={down} onChange={e => setDown(e.target.checked)} />
+              <input type="checkbox" checked={down} onChange={e => toggleDown(e.target.checked)} disabled={busy} />
               <FIcon name="stop" size={18} />
               <span>Can't drive it</span>
             </label>
@@ -201,8 +232,10 @@ export default function FleetReport({ trucks, tasks, presetTruckId = null, setTa
 
             <div className="fr-done-actions">
               <button className="fr-secondary" onClick={undo} disabled={busy}><FIcon name="undo" size={15} /> Undo</button>
-              <button className="btn-confirm fr-big" onClick={finish} disabled={busy}>Done</button>
+              <button className="btn-confirm fr-big" onClick={() => finish()} disabled={busy}>{stuck ? 'Retry' : 'Done'}</button>
             </div>
+            {stuck && <button className="fr-secondary fr-close-anyway" onClick={() => onClose()}>Close anyway</button>}
+            {!colsReady && <p className="fr-warn">Heads up: "Can't drive" and names are not saved on this server yet. Tell the fleet manager.</p>}
           </div>
         )}
       </div>

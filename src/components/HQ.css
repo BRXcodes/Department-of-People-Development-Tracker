@@ -302,3 +302,7 @@
 .hero-find:hover { background: rgba(255,255,255,0.16); }
 .hero-find:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 700px) { .hero-find { position: static; align-self: flex-start; margin-top: 10px; } }
+
+.hq-stale-note { margin: 0 0 10px; font-size: 12px; color: var(--gray-500); }
+.hq-link { position: relative; }
+.hq-link::after { content: ''; position: absolute; inset: -12px -4px; }

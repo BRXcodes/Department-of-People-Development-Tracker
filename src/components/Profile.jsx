@@ -1,29 +1,20 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { toastError } from '../toast'
 import { supabase } from '../supabase'
+import { denverToday } from '../dates'
 import { uid } from '../store'
-import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries, toDayStr } from '../hqLogic'
+import { linkTaskMembers, taskStats, linkLeaderboard, leaderRow, RES_AJS_STANDARD, mergeLeaderEntries, ATT_TYPES, attColor, attPoints } from '../hqLogic'
+import { rolloffDate, isActiveIncident } from '../dayOpsRules'
 import { fetchLatestLeaderboard, syncedAgo } from '../leaderboardData'
 import './Profile.css'
 
-const ATT_TYPES = {
-  ncns: { label: 'No Call No Show', points: 10 },
-  same_day: { label: 'Same Day Call Out', points: 4 },
-  late_30: { label: '30+ Min Late', points: 2 },
-  late: { label: 'Late', points: 1 },
-}
 const CLIP_LABELS = {
   seatbelt: 'Seatbelt Violation',
   distracted: 'Distracted Driving',
   backing: 'Backing Without a Spotter',
 }
-const ATT_THRESHOLDS = { yellow: 6, red: 8 }
 const SAFETY_TERMINATION = 3
 
-function attColor(pts) {
-  if (pts >= ATT_THRESHOLDS.red) return 'red'
-  if (pts >= ATT_THRESHOLDS.yellow) return 'yellow'
-  return 'green'
-}
 function safetyColor(max) {
   if (max >= SAFETY_TERMINATION) return 'red'
   if (max === SAFETY_TERMINATION - 1) return 'yellow'
@@ -48,6 +39,8 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   const [coachingLogs, setCoachingLogs] = useState([])
   const [wins, setWins] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const loadSeq = useRef(0) // only the newest load may write state (tap A then B quickly)
 
   // Edit profile state
   const [editMode, setEditMode] = useState(false)
@@ -72,10 +65,11 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
   useEffect(() => { if (employeeId) loadProfile() }, [employeeId])
 
   async function loadProfile() {
-    setLoading(true)
+    const seq = ++loadSeq.current
+    setLoading(true); setLoadError(false)
     const [
-      { data: am }, { data: ai },
-      { data: prof }, { data: cl }, { data: ew },
+      { data: am, error: e1 }, { data: ai, error: e2 },
+      { data: prof, error: e3 }, { data: cl, error: e4 }, { data: ew, error: e5 },
     ] = await Promise.all([
       supabase.from('attendance_members').select('*').eq('id', employeeId).maybeSingle(),
       supabase.from('attendance_incidents').select('*').eq('employee_id', employeeId).order('date', { ascending: false }),
@@ -94,10 +88,14 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
       sm = (all || []).find(s => s.name.trim().toLowerCase() === am.name.trim().toLowerCase()) || null
     }
     let si = []
+    let siErr = null
     if (sm) {
-      const { data } = await supabase.from('safety_incidents').select('*').eq('employee_id', sm.id).order('date', { ascending: false })
-      si = data || []
+      const { data, error } = await supabase.from('safety_incidents').select('*').eq('employee_id', sm.id).order('date', { ascending: false })
+      si = data || []; siErr = error
     }
+    if (seq !== loadSeq.current) return // a newer person was opened while this one loaded
+    // A failed query must not look like "no history": say so.
+    if ([e1, e2, e3, e4, e5, siErr].some(Boolean)) { console.error([e1, e2, e3, e4, e5, siErr].filter(Boolean)); setLoadError(true) }
 
     setAttMember(am)
     setAttIncidents(ai || [])
@@ -114,7 +112,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
     setLoading(false)
   }
 
-  const attPts = useMemo(() => attIncidents.reduce((s, i) => s + (ATT_TYPES[i.type]?.points ?? i.points ?? 0), 0), [attIncidents])
+  const attPts = useMemo(() => attPoints(attIncidents), [attIncidents])
   const safetyMax = useMemo(() => {
     const counts = { seatbelt: 0, distracted: 0, backing: 0 }
     for (const i of safetyIncidents) if (counts[i.type] != null) counts[i.type]++
@@ -170,7 +168,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
       updated_at: new Date().toISOString(),
     }
     const { error } = await supabase.from('employee_profiles').upsert(row)
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); toastError('Could not save the profile. Check your connection and try again.'); return }
     setProfile(row)
     setEditMode(false)
   }
@@ -188,7 +186,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
       follow_up_date: coachFollowUp || null,
     }
     const { error } = await supabase.from('coaching_logs').insert(row)
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); toastError('Could not save the 1-on-1. What you typed is still here: try again.'); return }
     setCoachingLogs(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
     setCoachModal(false)
     setCoachTitle(''); setCoachOutcome(''); setCoachAction(''); setCoachFollowUp('')
@@ -196,16 +194,16 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
 
   async function resolveCoaching(logId) {
     const { error } = await supabase.from('coaching_logs').update({ completed_at: new Date().toISOString() }).eq('id', logId)
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); toastError('Could not mark that done. Try again.'); return }
     setCoachingLogs(prev => prev.map(c => c.id === logId ? { ...c, completed_at: new Date().toISOString() } : c))
   }
 
   async function saveWin(e) {
     e.preventDefault()
     const id = uid()
-    const row = { id, employee_id: employeeId, title: winTitle.trim(), note: winNote.trim() || null, date: toDayStr(new Date()) }
+    const row = { id, employee_id: employeeId, title: winTitle.trim(), note: winNote.trim() || null, date: denverToday() }
     const { error } = await supabase.from('employee_wins').insert(row)
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); toastError('Could not save the win. What you typed is still here: try again.'); return }
     setWins(prev => [{ ...row, created_at: new Date().toISOString() }, ...prev])
     setWinModal(false)
     setWinTitle(''); setWinNote('')
@@ -376,6 +374,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
               </div>
             </div>
 
+            {loadError && <p className="profile-empty" role="alert">Some of this profile could not load, so what you see may be incomplete. Go back and open it again.</p>}
             {/* Unified timeline */}
             <h3 className="profile-section-title">Full Timeline</h3>
             {timeline.length === 0 ? (
@@ -414,7 +413,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
               <div key={inc.id} className="profile-inc-item">
                 <div className="profile-inc-info">
                   <span className="profile-inc-type">{ATT_TYPES[inc.type]?.label || inc.type}</span>
-                  <span className="profile-inc-date">{formatDate(inc.date)}</span>
+                  <span className="profile-inc-date">{formatDate(inc.date)}{rolloffDate(inc) && (isActiveIncident(inc) ? ` · drops off ${formatDate(rolloffDate(inc))}` : ' · rolled off')}</span>
                   {inc.note && <span className="profile-inc-note">{inc.note}</span>}
                 </div>
                 <span className="profile-inc-pts">+{ATT_TYPES[inc.type]?.points ?? inc.points}</span>
@@ -449,7 +448,7 @@ export default function Profile({ employeeId, isManager, onBack, board }) {
               <div key={inc.id} className="profile-inc-item">
                 <div className="profile-inc-info">
                   <span className="profile-inc-type">{CLIP_LABELS[inc.type] || inc.type}</span>
-                  <span className="profile-inc-date">{formatDate(inc.date)}</span>
+                  <span className="profile-inc-date">{formatDate(inc.date)}{rolloffDate(inc) && (isActiveIncident(inc) ? ` · drops off ${formatDate(rolloffDate(inc))}` : ' · rolled off')}</span>
                   {inc.note && <span className="profile-inc-note">{inc.note}</span>}
                 </div>
               </div>

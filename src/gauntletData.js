@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { activeRows } from './softDelete'
 import { mountainDate, weekStart } from './gauntlet/index.js'
 import { normName, buildScoreRow, classifySaveError } from './gauntlet/hubLogic.js'
 
@@ -8,7 +9,7 @@ const READ = 'gauntlet_scores_public'
 
 /** Operator names for the "Who's playing?" chips. Returns { names, error }. */
 export async function loadRoster() {
-  const { data, error } = await supabase.from('attendance_members').select('name').order('name')
+  const { data, error } = await activeRows('attendance_members', f => { const q = supabase.from('attendance_members').select('name').order('name'); return f ? q.is('removed_at', null) : q })
   if (error) return { names: [], error }
   const seen = new Set()
   const names = []

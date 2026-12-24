@@ -5,7 +5,7 @@ import Spark from './Spark'
 import Insights from './Insights'
 import HQHero from './HQHero'
 import { buildNeeds } from '../hqBrief'
-import { fetchLatestLeaderboard } from '../leaderboardData'
+import { useHqData } from '../hqData'
 import {
   ATT_TYPES, CLIP_TYPES, attPoints, clipCounts, clipMax, attColor, clipColor, worstColor,
   riskScore, streakDays, nextMilestone, riskNotes, detectPatterns, monthlyBuckets,
@@ -42,16 +42,17 @@ function useMedia(query) {
 }
 
 // onGoTab is optional: when the parent passes it, "See Leaderboard" becomes a button.
-export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
-  const [attMembers, setAttMembers] = useState([])
-  const [attIncidents, setAttIncidents] = useState([])
-  const [safetyMembers, setSafetyMembers] = useState([])
-  const [safetyIncidents, setSafetyIncidents] = useState([])
-  const [coachingLogs, setCoachingLogs] = useState([])
-  const [wins, setWins] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState(null)
-
+// `hq` is optional: when the parent passes the result of useHqData() the data is shared and survives
+// profile and tab switches. Without it HQ loads (and caches) its own.
+export default function HQ({ isManager, onViewProfile, board, onGoTab, hq: hqProp }) {
+  const own = useHqData({ enabled: !hqProp })
+  const hq = hqProp || own
+  const { attMembers, attIncidents, safetyMembers, safetyIncidents, coachingLogs, wins, leader, loading, loadError } = hq
+  const setAttIncidents = f => hq.set('attIncidents', f)
+  const setSafetyMembers = f => hq.set('safetyMembers', f)
+  const setSafetyIncidents = f => hq.set('safetyIncidents', f)
+  const setCoachingLogs = f => hq.set('coachingLogs', f)
+  const setWins = f => hq.set('wins', f)
   const [filter, setFilter] = useState('all') // all | attention | green
   const [search, setSearch] = useState('')
   const [sortBy, setSortBy] = useState('risk') // risk | name | streak
@@ -82,11 +83,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   const [qError, setQError] = useState(null)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => { loadAll() }, [])
-
   // Latest synced leaderboard (optional: HQ works without it)
-  const [leader, setLeader] = useState(null)
-  useEffect(() => { fetchLatestLeaderboard('this_month').then(r => setLeader(r.snapshot)) }, [])
   const perfById = useMemo(() => {
     if (!leader) return {}
     const entries = mergeLeaderEntries(leader.entries) // one row per person
@@ -99,32 +96,6 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     }
     return out
   }, [leader, attMembers])
-
-  async function loadAll() {
-    setLoading(true)
-    setLoadError(null)
-    const results = await Promise.all([
-      supabase.from('attendance_members').select('*').order('name'),
-      supabase.from('attendance_incidents').select('*'),
-      supabase.from('safety_members').select('*').order('name'),
-      supabase.from('safety_incidents').select('*'),
-      supabase.from('coaching_logs').select('*').order('created_at', { ascending: false }),
-      supabase.from('employee_wins').select('*').order('date', { ascending: false }),
-    ])
-    const [am, ai, sm, si, cl, ew] = results
-    // Attendance + safety are required. HQ tables are optional until the SQL has been run.
-    const hardErr = [am, ai, sm, si].find(r => r.error)
-    const hqErr = [cl, ew].find(r => r.error)
-    if (hardErr) setLoadError(`Could not load team data: ${hardErr.error.message}`)
-    else if (hqErr) setLoadError('Coaching and wins tables are missing. Run supabase/hq_tables.sql in the Supabase SQL editor.')
-    setAttMembers(am.data || [])
-    setAttIncidents(ai.data || [])
-    setSafetyMembers(sm.data || [])
-    setSafetyIncidents(si.data || [])
-    setCoachingLogs(cl.data || [])
-    setWins(ew.data || [])
-    setLoading(false)
-  }
 
   // Task boards (Operations, People Development...) list people by first name. Link them to Attendance.
   const taskLink = useMemo(() => {
@@ -275,7 +246,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   async function resolveCoaching(logId) {
     const completed_at = new Date().toISOString()
     const { error } = await supabase.from('coaching_logs').update({ completed_at }).eq('id', logId)
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); alert("Couldn't save. Check your connection and try again."); return }
     setCoachingLogs(prev => prev.map(c => (c.id === logId ? { ...c, completed_at } : c)))
   }
 
@@ -347,7 +318,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     }
   }
 
-  if (loading) {
+  if (loading && !attMembers.length) {
     return (
       <div className="hq-loading">
         <div className="loading-spinner" />
@@ -357,6 +328,7 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
   }
 
   const needs = buildNeeds(brief)
+  const stale = hq.updatedAt > 0 && Date.now() - hq.updatedAt > 24 * 3600000
   const needLimit = isPhone ? 5 : 8
   const needsShown = needsAll ? needs : needs.slice(0, needLimit)
   const ajsTotal = employees.filter(e => perfById[e.id]?.resJobs > 0).length
@@ -391,7 +363,9 @@ export default function HQ({ isManager, onViewProfile, board, onGoTab }) {
     <div className="hq">
       <HQHero needCount={needs.length} onJump={jumpToNeeds} onFind={findSomeone} />
 
-      {loadError && <div className="hq-banner">{loadError}</div>}
+      {loadError && <div className="hq-banner" role="alert">{loadError}</div>}
+      {hq.hqTablesMissing && <div className="hq-banner" role="alert">Coaching and wins tables are missing. Run supabase/hq_tables.sql in the Supabase SQL editor.</div>}
+      {stale && <p className="hq-stale-note">Showing data from {new Date(hq.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.</p>}
 
       <div className="hq-top">
         {/* ---------- Needs you today ---------- */}

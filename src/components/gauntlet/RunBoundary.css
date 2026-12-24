@@ -1,0 +1,3 @@
+/* Gauntlet run crash card and keyboard focus */
+.gx-crash { margin: 14px 0; border-top: 4px solid var(--bad); }
+.gx-shell :focus-visible { outline: 3px solid var(--accent-1, #5B5BF7); outline-offset: 2px; }

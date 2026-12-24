@@ -1,5 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchLatestLeaderboard, fetchRouteDays, syncedAgo } from '../leaderboardData'
+import { monthLabel } from '../lbLogic'
 import { leaderRow, RES_AJS_STANDARD, jobsToStandard, perJob, routePriceIndex, pricesForRow, daysInPeriod, priceDistribution, discountSummary, mergeLeaderEntries, PRICE_BANDS, ROLE_GROUPS } from '../hqLogic'
 import './Leaderboard.css'
 
@@ -32,7 +33,8 @@ export default function Leaderboard() {
     let alive = true
     setState({ loading: true })
     setRoutes(null)
-    fetchLatestLeaderboard(period).then(async r => {
+    setOpenKey(null)
+    fetchLatestLeaderboard(period, { carryOver: true }).then(async r => {
       if (!alive) return
       setState({ loading: false, ...r })
       const date = r.snapshot?.period_date
@@ -66,6 +68,7 @@ export default function Leaderboard() {
   }
 
   const podium = [...rows].filter(r => r.rank != null).sort((a, b) => a.rank - b.rank).slice(0, 3)
+  const monthName = monthLabel(state.snapshot?.period_date)
   const stale = state.snapshot && Date.now() - Date.parse(state.snapshot.captured_at) > 26 * 3600000
   const team = useMemo(() => {
     const withRes = rows.filter(r => r.resJobs > 0)
@@ -113,6 +116,8 @@ export default function Leaderboard() {
         <div className="hq-empty">No jobs on the leaderboard for this period yet.</div>
       ) : (
         <>
+          {state.carriedOver && <p className="lb-note">No jobs this month yet. Showing {monthName}'s final board until the first job is in.</p>}
+          {state.fallback && <p className="lb-note">Last month's board hasn't synced. Showing the board for {monthName}.</p>}
           <div className="lb-podium">
             {podium.map((r, i) => (
               <div key={r.key} className={`lb-podium-card place-${i + 1}`}>
@@ -314,7 +319,7 @@ function PriceChart({ r, routes }) {
   if (routes.missingTable || routes.days.length === 0) {
     return (
       <div className="lb-pp">{head}
-        <p className="lb-detail-note">Job prices show after the next sync from ops (Team Manager Sync 1.3{routes.missingTable ? ' and supabase/route_days.sql' : ''}).</p>
+        <p className="lb-detail-note">{routes.error && !routes.missingTable ? `Couldn't load job prices (${routes.error.message}).` : <>Job prices show after the next sync from ops (Team Manager Sync 1.3{routes.missingTable ? ' and supabase/route_days.sql' : ''}).</>}</p>
       </div>
     )
   }

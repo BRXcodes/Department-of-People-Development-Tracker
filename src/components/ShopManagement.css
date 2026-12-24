@@ -340,3 +340,6 @@
   border-color: var(--accent-solid);
   color: white;
 }
+
+.shop-msg { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--surface-2); border: 1px solid var(--line); }
+.shop-msg.bad { background: var(--bad-bg); color: var(--bad-fg); border-color: transparent; }

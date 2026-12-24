@@ -2,6 +2,7 @@
 // Pure logic, no React or network. People are keyed by their name on the SLC Calendar
 // (lowercased), because the SLC is the only list of who works that day.
 import { linkLeaderboard, cleanLeaderName } from './hqLogic.js'
+import { SENIORS } from './dayOpsRules.js'
 
 export const norm = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
 const pad = n => String(n).padStart(2, '0')
@@ -25,8 +26,8 @@ export function shiftRole(shift) {
   if (/crew|start time|scenario/.test(s)) return 'crew'
   return 'other'
 }
-// Senior crew, marked with a Senior tag in the planner. Matched to SLC names like everything else.
-export const SENIORS = ['Brandon Ernest', 'Braxton Case', 'Tohi Heimuli', 'Keaton Shunk', 'Ritchie Gutierrez']
+// Senior crew, marked with a Senior tag in the planner. The list lives in dayOpsRules.js (one constant).
+export { SENIORS }
 export function seniorKeys(match) { return new Set(SENIORS.map(n => match(n)).filter(Boolean)) }
 export const ROLE_LABEL = { lead: 'Lead', crew: 'Crew', ops: 'Ops', maint: 'Truck Maint', other: 'Other' }
 export const isAfternoon = shift => /afternoon|2nd shift/i.test(String(shift || ''))

@@ -54,3 +54,18 @@ async function saveStops(rows) {
   if (!res.ok) return { ok: false, error: `Supabase ${res.status}: ${(await res.text()).slice(0, 160)}` }
   return { ok: true }
 }
+
+// Auto sync (1.6+): every 2 hours, ask an open ops tab to sync. Does nothing when no ops tab is open
+// (the sync needs the ops page's login session). Needs only the "alarms" permission.
+const SYNC_ALARM = 'tm-sync'
+function ensureAlarm() { chrome.alarms.get(SYNC_ALARM, a => { if (!a) chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 120, delayInMinutes: 5 }) }) }
+chrome.runtime.onInstalled.addListener(ensureAlarm)
+chrome.runtime.onStartup.addListener(ensureAlarm)
+ensureAlarm()
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name !== SYNC_ALARM) return
+  chrome.tabs.query({ url: 'https://ops.1800gotjunk.com/*' }, tabs => {
+    const tab = tabs && tabs[0]
+    if (tab?.id != null) chrome.tabs.sendMessage(tab.id, { type: 'sync-now' }, () => void chrome.runtime.lastError)
+  })
+})

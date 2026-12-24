@@ -430,3 +430,5 @@
   .slc-search { flex: 1 1 100%; min-width: 0; }
   .slc-filter-select { flex: 1 1 0; min-width: 0; }
 }
+
+.slc-import-error { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--bad-bg, #FEE2E2); color: var(--bad-fg, #991B1B); }

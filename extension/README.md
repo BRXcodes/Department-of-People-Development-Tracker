@@ -20,3 +20,8 @@ a manager with this extension opens any ops page while logged in. At most once a
 
 Click the extension icon to see the last sync time or any error.
 To install on another manager's computer, copy this folder including `config.js` and repeat step 3.
+## 1.6 changes
+- **Safer route sync:** a day whose answer is empty or in an unexpected shape never replaces a saved day. The popup shows a note when that happens.
+- **Auto sync (new permission `alarms`):** every 2 hours the extension asks an already-open ops.1800gotjunk.com tab to sync (the normal 60 minute limit still applies). If no ops tab is open nothing happens; the sync needs the ops page's login. `alarms` shows no permission warning in Chrome, and no host permissions were added. To get it, click **Reload** on `chrome://extensions` for this extension on each manager's computer, then reload open ops tabs.
+- Old per-day data kept in the extension's own storage is trimmed to the last 60 days.
+- Fields uploaded did not change, so there is no re-pull of history.

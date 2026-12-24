@@ -74,6 +74,10 @@ export default function ShopManagement({ isManager }) {
   // Manager note editing
   const [noteEditId, setNoteEditId] = useState(null)
   const [noteDraft, setNoteDraft] = useState('')
+  const [msg, setMsg] = useState(null)       // { text, bad }
+  const [posting, setPosting] = useState(false)
+  const fail = (what, e) => { console.error(e); setMsg({ text: `${what}: ${e.message || e}`, bad: true }) }
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 5000); return () => clearTimeout(t) }, [msg])
 
   useEffect(() => {
     loadPosts()
@@ -85,7 +89,7 @@ export default function ShopManagement({ isManager }) {
       .from('shop_posts')
       .select('*')
       .order('created_at', { ascending: false })
-    if (error) console.error(error)
+    if (error) { fail("Couldn't load the board", error) }
     setPosts(data || [])
     setLoading(false)
   }
@@ -93,7 +97,8 @@ export default function ShopManagement({ isManager }) {
   async function submitPost(e) {
     e.preventDefault()
     const t = title.trim()
-    if (!t) return
+    if (!t || posting) return
+    setPosting(true)
     const id = uid()
     const post = {
       id,
@@ -107,7 +112,8 @@ export default function ShopManagement({ isManager }) {
       manager_note: null,
     }
     const { error } = await supabase.from('shop_posts').insert(post)
-    if (error) { console.error(error); return }
+    setPosting(false)
+    if (error) { fail("Couldn't post", error); return }
     setPosts(prev => [{ ...post, created_at: new Date().toISOString() }, ...prev])
     setTitle('')
     setBody('')
@@ -119,41 +125,51 @@ export default function ShopManagement({ isManager }) {
   async function toggleUpvote(post) {
     const hasVoted = voted.has(post.id)
     const delta = hasVoted ? -1 : 1
-    const newCount = Math.max(0, (post.upvotes || 0) + delta)
-    const { error } = await supabase.from('shop_posts').update({ upvotes: newCount }).eq('id', post.id)
-    if (error) { console.error(error); return }
+    // Read the live count first so two phones voting together do not overwrite each other.
+    let newCount = Math.max(0, (post.upvotes || 0) + delta)
+    for (let i = 0; i < 3; i++) {
+      const { data: row, error: e1 } = await supabase.from('shop_posts').select('upvotes').eq('id', post.id).single()
+      if (e1) { fail("Couldn't vote", e1); return }
+      const cur = row.upvotes || 0
+      newCount = Math.max(0, cur + delta)
+      const { data: hit, error } = await supabase.from('shop_posts').update({ upvotes: newCount }).eq('id', post.id).eq('upvotes', cur).select('id')
+      if (error) { fail("Couldn't vote", error); return }
+      if (hit && hit.length) break
+      if (i === 2) { fail("Couldn't vote", new Error('busy, try again')); return }
+    }
     setPosts(prev => prev.map(p => p.id === post.id ? { ...p, upvotes: newCount } : p))
     const next = new Set(voted)
     if (hasVoted) next.delete(post.id); else next.add(post.id)
     setVoted(next)
     saveVotedSet(next)
   }
-
   async function setStatus(id, status) {
     const { error } = await supabase.from('shop_posts').update({ status }).eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't change status", error); return }
     setPosts(prev => prev.map(p => p.id === id ? { ...p, status } : p))
   }
 
   async function togglePin(post) {
     const pinned = !post.pinned
     const { error } = await supabase.from('shop_posts').update({ pinned }).eq('id', post.id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't pin", error); return }
     setPosts(prev => prev.map(p => p.id === post.id ? { ...p, pinned } : p))
   }
 
   async function saveNote(id) {
     const note = noteDraft.trim() || null
     const { error } = await supabase.from('shop_posts').update({ manager_note: note }).eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't save the reply", error); return }
     setPosts(prev => prev.map(p => p.id === id ? { ...p, manager_note: note } : p))
     setNoteEditId(null)
     setNoteDraft('')
   }
 
   async function removePost(id) {
+    const p = posts.find(x => x.id === id)
+    if (!window.confirm(`Delete "${p?.title || 'this post'}"? This can't be undone.`)) return
     const { error } = await supabase.from('shop_posts').delete().eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't delete", error); return }
     setPosts(prev => prev.filter(p => p.id !== id))
   }
 
@@ -190,6 +206,7 @@ export default function ShopManagement({ isManager }) {
         </button>
       </div>
 
+      {msg && <div className={`shop-msg ${msg.bad ? 'bad' : ''}`} role={msg.bad ? 'alert' : 'status'}>{msg.text}</div>}
       {/* Filters */}
       <div className="shop-filters">
         <div className="shop-filter-row">
@@ -331,6 +348,7 @@ export default function ShopManagement({ isManager }) {
             </div>
             <form onSubmit={submitPost}>
               <div className="modal-body">
+                {msg?.bad && <p className="shop-msg bad" role="alert">{msg.text}</p>}
                 <label className="field-label">Title *</label>
                 <input
                   className="field-input"
@@ -373,7 +391,7 @@ export default function ShopManagement({ isManager }) {
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn-cancel" onClick={() => setAddModal(false)}>Cancel</button>
-                <button type="submit" className="btn-confirm" disabled={!title.trim()}>Post</button>
+                <button type="submit" className="btn-confirm" disabled={!title.trim() || posting}>Post</button>
               </div>
             </form>
           </div>

@@ -45,6 +45,7 @@ function stats(rows) {
     nps: wavg(e => (typeof e.nps === 'number' ? e.nps : null), e => e.npsResponseCount),
     npsResponses: sum(e => e.npsResponseCount),
     title: main.title || '',
+    role: main.roleCode || '',
     name: cleanLeaderName(main.firstName, main.lastName),
   }
 }
@@ -72,13 +73,13 @@ export function buildHistory(snapshots, keyOf = e => e.serviceResourceId || clea
     for (const e of entries || []) { const k = keyOf(e); if (k) (g[k] ||= []).push(e) }
     return g
   }
-  const touch = (k, s) => (people[k] ||= { sid: k, name: s.name, title: s.title, history: {}, current: null })
+  const touch = (k, s) => (people[k] ||= { sid: k, name: s.name, title: s.title, role: s.role, history: {}, current: null })
   for (const m of months) for (const [k, rows] of Object.entries(group(newest[m].entries))) { const s = stats(rows); touch(k, s).history[m] = s }
   let cur = null
   if (current) {
     const day = Number(String(current.period_date).slice(8, 10)) || 1
     cur = { key: monthKey(current.period_date), asOf: current.period_date, fraction: Math.min(1, day / daysInMonth(current.period_date)) }
-    for (const [k, rows] of Object.entries(group(current.entries))) { const s = stats(rows); const p = touch(k, s); p.current = s; p.title = s.title || p.title; p.name = s.name || p.name }
+    for (const [k, rows] of Object.entries(group(current.entries))) { const s = stats(rows); const p = touch(k, s); p.current = s; p.title = s.title || p.title; p.role = s.role || p.role; p.name = s.name || p.name }
   }
   return { months, current: cur, people }
 }
@@ -105,7 +106,18 @@ export function teamBenchmarks(hist) {
 const money = n => `$${Math.round(n)}`
 const ladderNext = s => SCENARIO_LADDER[Math.min(SCENARIO_LADDER.length - 1, SCENARIO_LADDER.indexOf(s) + 1)]
 
-// Score one person. lastScenario: { date, scenario } of their most recent scenario as the trainee, or null.
+// Managers are not scenario trainees (they stay in the ranked list, tagged, but are never auto-scheduled).
+export const MANAGER_TITLE = /manager|owner|director/i
+export const isManagerTitle = title => MANAGER_TITLE.test(String(title || ''))
+// Leaderboard roleCode: CEL = Crew, CSL = Crew Lead, SSL = Senior. The code is the source of truth;
+// the title is only used when a row has no code.
+export const CREW_ROLES = ['CEL', 'CSL', 'SSL']
+export function isCrewPerson(person) {
+  if (isManagerTitle(person.title)) return false
+  if (person.role) return CREW_ROLES.includes(String(person.role).toUpperCase())
+  return /crew leader|wingman|\bcel\b/i.test(person.title || '')
+}
+// Score one person. lastScenario: { date, scenario } of their most recent scenario that really happened (see lastScenarioFor), or null.
 export function focusFor(person, hist, bench, lastScenario = null, today = new Date()) {
   const completed = hist.months.map(k => ({ k, s: person.history[k] })).filter(x => x.s && x.s.resJobs >= MIN_RES_JOBS && x.s.resAjs != null)
   const cur = person.current && person.current.resJobs >= MIN_RES_JOBS && person.current.resAjs != null ? person.current : null
@@ -190,10 +202,10 @@ export function focusFor(person, hist, bench, lastScenario = null, today = new D
     else if (daysSince >= 0 && daysSince < COOLDOWN_DAYS) score *= 0.5
   }
 
-  const isCrew = /crew leader|wingman|\bcel\b/i.test(person.title)
-  const tier = redFlags.length ? 0 : isCrew ? 1 : 2
+  const isManager = isManagerTitle(person.title)
+  const tier = redFlags.length ? 0 : isCrewPerson(person) ? 1 : 2
   return {
-    sid: person.sid, name: person.name, title: person.title, tier, score: Math.round(score),
+    sid: person.sid, name: person.name, title: person.title, role: person.role || '', isManager, tier, score: Math.round(score),
     redFlags, issues, suggested, daysSince, lastScenario,
     trend: hist.months.map(k => ({ k, ajs: person.history[k]?.resAjs ?? null, jobs: person.history[k]?.resJobs ?? 0 }))
       .concat(cur ? [{ k: hist.current.key, ajs: cur.resAjs, jobs: cur.resJobs, partial: true }] : []),
@@ -244,7 +256,7 @@ export function planWeek({ roster, candidates, works, dates, existing = [], toda
   for (const group of groups) {
     for (const c of candidates) {
       if (group.every(r => scen[r.id] >= SCENARIOS_PER_PD)) break
-      if (!c.attId || pdAtt.has(c.attId) || trainedThisWeek.has(c.attId)) continue
+      if (!c.attId || c.isManager || pdAtt.has(c.attId) || trainedThisWeek.has(c.attId)) continue
       // Best slot: PD member with the fewest so far, on the least-busy day both of them work.
       let best = null
       for (const r of group) {
@@ -302,3 +314,54 @@ export function weekPlanItems({ schedule, tasks, dayPlans, boardIds, dates }) {
     dayPlans: (dayPlans || []).filter(p => inWeek(String(p.day).slice(0, 10)) && (p.plan?.routes || []).length > 0),
   }
 }
+
+// ---------- which past scenarios really happened ----------
+// The PD-board task status ('done' | 'missed' | undefined) for a scheduled scenario, or 'none' when its task is gone
+// (New Week clears finished tasks, so a missing task says nothing). board = [{ memberId, name, days, completions }].
+export function taskStatusFor(row, boardTasks, traineeName, label) {
+  const ids = [row.assignee_id, row.assignee2_id].filter(Boolean)
+  const t = boardTasks.find(x => ids.includes(x.memberId) && (x.days || []).length === 1 && x.days[0] === row.date
+    && String(x.name || '').startsWith(label) && (!traineeName || String(x.name).includes(traineeName)))
+  return t ? (t.completions?.[row.date] || 'open') : 'none'
+}
+// Does a past scenario row count for cooldown and the ladder? A task that was checked off counts, a task still
+// open or marked missed does not, and a task that no longer exists (board was cleared) counts, because we can't tell.
+export function countedScenario(row, status) {
+  return status === 'done' || status === 'none' ? { date: row.date, scenario: row.scenario } : null
+}
+// Latest counted scenario for one trainee. rows: scenario_schedule rows; statusOf(row) -> task status.
+// Only rows dated today or earlier are considered.
+export function lastScenarioFor(attId, rows, statusOf, todayStr) {
+  return rows
+    .filter(r => r.member_id === attId && r.scenario !== 'Morning Meeting' && r.date <= todayStr)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(r => countedScenario(r, statusOf(r)))
+    .find(Boolean) || null
+}
+// ---------- SLC schedule for the planned week ----------
+// slcWeeks: slc_schedule rows, newest first. Only the row for exactly this Monday counts; never another week.
+export function pickSlcWeek(slcWeeks, monday) {
+  return (slcWeeks || []).find(w => String(w.week_start).slice(0, 10) === monday) || null
+}
+// Name on the SLC schedule -> works(dayIdx). "Tohi Heimuli" there is "Tohi Heimulli" on Attendance,
+// so match full name first, then first name + first 4 letters of the last name.
+export function slcLookup(slc, attMembers) {
+  const norm = s => String(s).trim().toLowerCase().replace(/\s+/g, ' ')
+  const rows = (slc?.data || []).map(r => ({ n: norm(r.name), shifts: r.shifts || [] }))
+  const byAtt = {}
+  for (const a of attMembers) {
+    const n = norm(a.name)
+    const [f, ...rest] = n.split(' ')
+    const l = rest.join(' ')
+    let row = rows.find(r => r.n === n)
+    if (!row && l.length >= 4) {
+      const near = rows.filter(r => { const [rf, ...rr] = r.n.split(' '); return rf === f && rr.join(' ').slice(0, 4) === l.slice(0, 4) })
+      if (near.length === 1) row = near[0]
+    }
+    if (row) byAtt[a.id] = row.shifts
+  }
+  return (attId, idx) => (byAtt[attId] ? !!byAtt[attId][idx] : null)
+}
+
+// Scenarios and morning meetings remind the PD member at 6 AM (Salt Lake time) on the day.
+export const PD_REMINDER = '06:00'

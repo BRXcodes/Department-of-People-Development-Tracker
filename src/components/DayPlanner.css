@@ -14,7 +14,10 @@
 .dp-day.active small { color: rgba(255,255,255,0.8); }
 
 .dp-banner { padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 13.5px; }
+.dp-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dp-banner.bad { background: var(--bad-bg); color: var(--bad-fg); border: 1px solid var(--bad); }
+.dp-banner-btns { display: flex; gap: 8px; }
+.dp-banner-btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid currentColor; background: var(--surface); color: inherit; font-weight: 700; font-size: 13.5px; }
 
 /* Must be in */
 .dp-must { padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 14px; }
@@ -130,3 +133,4 @@
 .dark .dp-tags em.dp-senior { color: #FCD34D; }
 .dp-role.r-ops { background: rgba(236,72,153,0.13); color: #DB2777; }
 .dark .dp-role.r-ops { color: #F9A8D4; }
+

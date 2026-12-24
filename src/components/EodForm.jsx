@@ -8,15 +8,19 @@ import FIcon from './FleetIcons'
 import './Fleet.css'
 import './Eod.css'
 
-const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+import { denverToday } from '../dates'
+const todayStr = () => denverToday()
 const emptyForm = truckId => ({ truckId: truckId || null, load: null, dump: null, gas: null, gasNote: '', name: getMyName(), photos: {} })
 
 export default function EodForm({ trucks, downs = {}, presetTruckId = null, onClose, onSubmitted }) {
+  // A draft is restored only when the form opens on a specific truck.
   const [form, setForm] = useState(() => {
-    const draft = loadDraft(presetTruckId)
+    const draft = presetTruckId ? loadDraft(presetTruckId) : null
     return draft ? { ...draft, name: draft.name || getMyName() } : emptyForm(presetTruckId)
   })
-  const [restored] = useState(() => !!loadDraft(presetTruckId))
+  const [restored] = useState(() => !!(presetTruckId && loadDraft(presetTruckId)))
+  const idRef = useRef(null)                      // one report id per form, so a retry can't make a second row
+  if (!idRef.current) idRef.current = uid()
   const [previews, setPreviews] = useState({})    // slot -> object URL
   const [uploads, setUploads] = useState({})      // slot -> 'uploading' | 'error'
   const [uploadErr, setUploadErr] = useState({})
@@ -79,7 +83,7 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
   async function submit() {
     if (missing.length || busyUploading || submitting) return
     setSubmitting(true); setError(null)
-    const row = buildReport(form, truck.name, uid())
+    const row = buildReport(form, truck.name, idRef.current)
     try {
       await insertReport(row)
       setMyName(form.name)

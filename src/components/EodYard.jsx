@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  latestByTruck, latestUpdateByTruck, currentStatus, reportFlags, isFresh, matchesFilter, daysAgo, ageLabel,
+  reportFlags, isFresh, isFreshStatus, matchesFilter, daysAgo, ageLabel,
   statusLabel, gasLabel, PHOTO_SLOTS, timeLabel, PHOTO_DAYS, downByTruck, downText, LOADS, DUMPS, missingForUpdate, buildUpdate,
+  yardStatus,
 } from '../eodLogic'
-import { fetchRecentReports, fetchLatestReports, fetchStatusUpdates, insertStatusUpdate, photoUrl, cleanupOldPhotos } from '../eodData'
+import { loadYardStatus, insertStatusUpdate, photoUrl, cleanupOldPhotos } from '../eodData'
 import { getMyName, setMyName } from '../fleetData'
 import { uid } from '../store'
 import { truckNumber } from '../fleetLogic'
+import { denverToday } from '../dates'
 import EodForm from './EodForm'
 import FIcon from './FleetIcons'
 import './Fleet.css'
@@ -25,7 +27,7 @@ const FILTERS = [
 const SLOT_LABEL = Object.fromEntries(PHOTO_SLOTS.map(s => [s.key, s.label]))
 // Color follows the truck's current status (last EOD or manager update), however old.
 const statusClass = st => (!st ? 'none' : st.load === 'mt' ? 'mt' : st.load === 'partial' ? 'partial' : st.dump)
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const today = () => denverToday()
 function GasMeter({ gas }) {
   return <span className={`eod-gauge sm ${gas === '1/4' || gas === '1/2' ? 'low' : ''}`} data-level={gas} title={gasLabel(gas)} aria-label={gasLabel(gas)}><i /><i /><i /><i /></span>
 }
@@ -95,14 +97,11 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
   const [form, setForm] = useState(null)       // { truckId } | null
   const [lightbox, setLightbox] = useState(null)
   const [showNone, setShowNone] = useState(false) // trucks with no EOD are folded into one row
+  const handledHash = useRef(false)
 
   const load = useCallback(async () => {
-    const r = await fetchRecentReports(PHOTO_DAYS + 1)
-    const u = await fetchStatusUpdates()
-    // A truck with no report this week still shows its last known status: look further back for just those trucks.
-    const have = new Set(r.reports.map(x => x.truck_id))
-    const older = r.error ? [] : await fetchLatestReports(trucksRef.current.filter(t => !have.has(t.id)).map(t => t.id)).catch(() => [])
-    setState({ loading: false, ...r, reports: [...r.reports, ...older], updates: u.updates, updatesMissing: u.missingTable })
+    const y = await loadYardStatus(trucksRef.current.map(t => t.id), PHOTO_DAYS + 1)
+    setState({ loading: false, reports: y.reports, updates: y.updates, error: y.error, missingTable: y.missingTable, updatesMissing: y.updatesMissing, updatesError: y.updatesError, partial: y.partial })
   }, [])
 
   useEffect(() => {
@@ -113,12 +112,16 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [load])
 
-  // #eod=17 opens the form for Truck 17 (link saved on crew phones).
+  // #eod=17 opens the form for Truck 17 (link saved on crew phones). Runs once, then clears the hash
+  // so closing the form (or any re-render) doesn't reopen it.
   useEffect(() => {
+    if (handledHash.current || !trucks.length) return
     const m = window.location.hash.match(/eod=(\d+)/)
+    handledHash.current = true
     if (!m) return
     const t = trucks.find(x => truckNumber(x.name) === Number(m[1]))
     if (t) setForm({ truckId: t.id })
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
   }, [trucks])
 
   useEffect(() => {
@@ -127,24 +130,24 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     return () => window.removeEventListener('keydown', onKey)
   }, [lightbox, form])
 
-  const latest = useMemo(() => latestByTruck(state.reports), [state.reports])
-  const latestUpd = useMemo(() => latestUpdateByTruck(state.updates), [state.updates])
+  const { latest, latestUpd, byTruck } = useMemo(() => yardStatus(state.reports, state.updates, trucks.map(t => t.id)), [state.reports, state.updates, trucks])
   const downs = useMemo(() => downByTruck(tasks), [tasks])
-  // Can't-drive trucks first (don't send them out), then trucks checked in tonight, then the rest by number.
+  // Can't-drive trucks first (don't send them out), then trucks checked in (EOD or manager update), then the rest by number.
   const rows = useMemo(() => trucks
     .map(t => {
       const r = latest[t.id] || null
-      const st = currentStatus(r, latestUpd[t.id])
-      const fresh = isFresh(r)
-      return { truck: t, r, st, fresh, flags: reportFlags(r), down: downs[t.id] || null }
+      const st = byTruck[t.id] || null
+      const fresh = isFreshStatus(st)   // status is recent (EOD or manager update)
+      const rfresh = isFresh(r)         // the EOD report itself is recent: gas, photos and flags belong to it
+      return { truck: t, r, st, fresh, rfresh, flags: reportFlags(r), down: downs[t.id] || null }
     })
-    .sort((a, b) => (b.down ? 1 : 0) - (a.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, latestUpd, downs])
+    .sort((a, b) => (b.down ? 1 : 0) - (a.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, byTruck, downs])
   const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, rows.filter(x => matchesFilter(f.key, x.st, x.fresh, x.down)).length])), [rows])
   const shown = rows.filter(x => matchesFilter(filter, x.st, x.fresh, x.down))
   const downCount = rows.filter(x => x.down).length
   const running = rows.filter(x => !x.down)
   const submitted = running.filter(x => x.fresh).length
-  const needsLook = running.filter(x => x.fresh && x.flags.some(f => f.level !== 'muted')).length
+  const needsLook = running.filter(x => x.rfresh && x.flags.some(f => f.level !== 'muted')).length
   const open = rows.find(x => x.truck.id === openId)
   const history = open ? [
     ...state.reports.filter(r => r.truck_id === open.truck.id).map(r => ({ id: r.id, at: r.submitted_at, title: statusLabel(r), meta: `${gasLabel(r.gas)} · ${r.submitted_by}` })),
@@ -158,7 +161,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     setEditing(false)
   }
   const noEod = shown.filter(x => !x.down && !x.st) // never had an End of Day or an update
-  const renderRow = ({ truck, r, st, fresh, flags, down }) => down ? (
+  const renderRow = ({ truck, r, st, rfresh, flags, down }) => down ? (
     <button key={truck.id} className="eod-row s-down" onClick={() => { setOpenId(truck.id); setEditing(false) }}>
       <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
       <span className="eod-row-main">
@@ -176,15 +179,15 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
           {st ? <>{st.source === 'update' ? 'Updated by ' : ''}{st.by} · {timeLabel(st.at)}</> : 'No End of Day on record'}
         </span>
         {st?.note && <span className="eod-row-comment">“{st.note}”</span>}
-        {((fresh && flags.length > 0) || (!fresh && r)) && (
+        {((rfresh && flags.length > 0) || (!rfresh && r)) && (
           <span className="eod-flags">
-            {fresh && flags.map(f => <em key={f.key} className={`eod-flag ${f.level}`}>{f.text}</em>)}
-            {!fresh && r && <em className={`eod-flag ${daysAgo(r.submitted_at) >= 2 ? 'warn' : 'muted'}`}>Last EOD {ageLabel(r.submitted_at)}</em>}
+            {rfresh && flags.map(f => <em key={f.key} className={`eod-flag ${f.level}`}>{f.text}</em>)}
+            {!rfresh && r && <em className={`eod-flag ${daysAgo(r.submitted_at) >= 2 ? 'warn' : 'muted'}`}>Last EOD {ageLabel(r.submitted_at)}</em>}
           </span>
         )}
       </span>
-      {fresh && r && <span className="eod-row-gas"><GasMeter gas={r.gas} /><small>{r.gas === 'full' ? 'Full' : r.gas}</small></span>}
-      {fresh && r && (
+      {rfresh && r && <span className="eod-row-gas"><GasMeter gas={r.gas} /><small>{r.gas === 'full' ? 'Full' : r.gas}</small></span>}
+      {rfresh && r && (
         <span className="eod-thumbs" aria-hidden="true">
           {r.photos.map(p => <img key={p.slot} src={photoUrl(p.path)} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />)}
         </span>
@@ -213,13 +216,15 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
           </button>
         </div>
       </div>
-
       {state.missingTable ? (
         <div className="hq-empty"><strong>End of Day isn't set up yet.</strong><span>Run supabase/eod_tables.sql in the Supabase SQL editor.</span></div>
       ) : state.error ? (
         <div className="hq-empty">Couldn't load check-ins: {state.error.message} <button className="fl-link" onClick={load}>Try again</button></div>
       ) : (
         <>
+          {(state.updatesError || state.partial) && (
+            <p className="eod-partial-warn">Some statuses couldn't load and may be out of date. <button className="fl-link" onClick={load}>Try again</button></p>
+          )}
           <div className="fl-filters">
             {FILTERS.map(f => (counts[f.key] > 0 || f.key === 'all') && (
               <button key={f.key} className={`fl-filter ${filter === f.key ? 'active' : ''} eod-f-${f.key}`} onClick={() => setFilter(f.key)}>
@@ -244,7 +249,6 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
           <p className="lb-foot">A truck keeps its last status until a new End of Day{isManager ? ' or update' : ''} replaces it. Photos are kept {PHOTO_DAYS} days.</p>
         </>
       )}
-
 
       {open && (
         <div className="fl-panel-overlay" onClick={() => setOpenId(null)}>

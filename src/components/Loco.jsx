@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { uid } from '../store'
+import { statusPatch } from '../locoLogic'
 import './Loco.css'
 
 const STATUSES = [
@@ -38,6 +39,9 @@ export default function Loco({ isManager }) {
   const [addOpen, setAddOpen] = useState(false)
   const [filter, setFilter] = useState('active') // active | all | visited
   const [expandedId, setExpandedId] = useState(null)
+  const [err, setErr] = useState(null)
+  const fail = (what, e) => { console.error(e); setErr(`${what}: ${e.message || e}`) }
+  useEffect(() => { if (!err) return; const t = setTimeout(() => setErr(null), 6000); return () => clearTimeout(t) }, [err])
 
   // Add form (national CSA fields)
   const [opId, setOpId] = useState('')
@@ -56,7 +60,7 @@ export default function Loco({ isManager }) {
       .from('loco_opportunities')
       .select('*')
       .order('appointment_at', { ascending: true, nullsFirst: false })
-    if (error) console.error(error)
+    if (error) fail("Couldn't load", error)
     setOpps(data || [])
     setLoading(false)
   }
@@ -80,28 +84,33 @@ export default function Loco({ isManager }) {
       visited_at: null,
     }
     const { error } = await supabase.from('loco_opportunities').insert(row)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't add", error); return }
     setOpps(prev => [...prev, row])
     setOpId(''); setAccount(''); setContactName(''); setContactPhone(''); setAddress(''); setAppt(''); setNatNotes('')
     setAddOpen(false)
   }
 
   async function updateOpp(id, patch) {
+    const old = opps.find(o => o.id === id)
+    const was = old ? Object.fromEntries(Object.keys(patch).map(k => [k, old[k]])) : {}
     setOpps(prev => prev.map(o => o.id === id ? { ...o, ...patch } : o))
     const { error } = await supabase.from('loco_opportunities').update(patch).eq('id', id)
-    if (error) console.error(error)
+    if (error) {
+      setOpps(prev => prev.map(o => o.id === id ? { ...o, ...was } : o)) // put it back
+      fail("Couldn't save, change undone", error)
+    }
   }
 
   async function setStatus(opp, status) {
-    const patch = { status }
-    // Stamp the visit time the first time it moves off "scheduled".
-    if (status !== 'scheduled' && !opp.visited_at) patch.visited_at = new Date().toISOString()
-    updateOpp(opp.id, patch)
+    // Only Visited and Closed stamp a visit time. Not Home and Rescheduled do not.
+    updateOpp(opp.id, statusPatch(opp, status))
   }
 
   async function removeOpp(id) {
+    const o = opps.find(x => x.id === id)
+    if (!window.confirm(`Delete ${o?.account_name || 'this opportunity'}? This can't be undone.`)) return
     const { error } = await supabase.from('loco_opportunities').delete().eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't delete", error); return }
     setOpps(prev => prev.filter(o => o.id !== id))
     if (expandedId === id) setExpandedId(null)
   }
@@ -131,6 +140,7 @@ export default function Loco({ isManager }) {
         </button>
       </div>
 
+      {err && <div className="loco-err" role="alert">{err}</div>}
       <div className="loco-filters">
         <button className={`loco-pill ${filter === 'active' ? 'active' : ''}`} onClick={() => setFilter('active')}>
           To Visit

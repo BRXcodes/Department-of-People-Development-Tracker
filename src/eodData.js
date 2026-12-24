@@ -1,5 +1,12 @@
 import { supabase } from './supabase'
-import { expiredFolders } from './eodLogic'
+// SHARED STATUS LOADER (for FleetBoard and anything else that shows a truck's EOD status):
+//   import { loadYardStatus } from './eodData'            // path as seen from src/
+//   const y = await loadYardStatus(trucks.map(t => t.id)) // trucks = [{ id, name }]
+//   y.byTruck[truckId]  -> currentStatus(): { load, dump, at, by, note, source:'eod'|'update', report } or null
+//   y.reports / y.updates / y.latest / y.latestUpd, y.error, y.missingTable, y.updatesMissing, y.partial (older statuses failed to load)
+// Print it with statusLabel(st) from eodLogic; use isFreshStatus(st) to decide if it is "last night's".
+// Gas and photos come from st.report (only trust them when isFresh(st.report)).
+import { expiredFolders, yardStatus } from './eodLogic'
 
 const BUCKET = 'eod-photos'
 const MAX_SIDE = 1280
@@ -72,17 +79,26 @@ export async function fetchRecentReports(days = 8) {
 }
 
 // The newest report for each of these trucks, however old (so a truck that sat unused for two weeks still shows its status).
+// One query for all of them; the newest per truck is picked here. Throws on error.
 export async function fetchLatestReports(truckIds) {
-  const rows = await Promise.all(truckIds.map(id =>
-    supabase.from('eod_reports').select('*').eq('truck_id', id).order('submitted_at', { ascending: false }).limit(1).then(r => r.data?.[0] || null)))
+  if (!truckIds.length) return []
+  // One small query per truck, so a truck idle for weeks is never crowded out by other trucks' rows.
+  const rows = await Promise.all(truckIds.map(async id => {
+    const { data, error } = await supabase.from('eod_reports').select('*').eq('truck_id', id).order('submitted_at', { ascending: false }).limit(1)
+    if (error) throw new Error(error.message)
+    return data?.[0] || null
+  }))
   return rows.filter(Boolean)
 }
 // Manager status updates. { updates, missingTable }
 export async function fetchStatusUpdates(days = 120) {
   const since = new Date(Date.now() - days * 86400000).toISOString()
   const { data, error } = await supabase.from('eod_status_updates').select('*').gte('updated_at', since).order('updated_at', { ascending: false })
-  if (error) return { updates: [], missingTable: /does not exist|could not find the table|schema cache/i.test(error.message) }
-  return { updates: data || [], missingTable: false }
+  if (error) {
+    const missingTable = /does not exist|could not find the table|schema cache/i.test(error.message)
+    return { updates: [], missingTable, error: missingTable ? null : error }
+  }
+  return { updates: data || [], missingTable: false, error: null }
 }
 export async function insertStatusUpdate(row) {
   const { data, error } = await supabase.from('eod_status_updates').insert(row).select().single()
@@ -126,3 +142,17 @@ export function loadDraft(truckId) {
   } catch { return null }
 }
 export function clearDraft() { localStorage.removeItem(DRAFT_KEY) }
+
+// Everything a screen needs to show truck status. truckIds: ids of the trucks to cover.
+// Never throws. { reports, updates, latest, latestUpd, byTruck, error, missingTable, updatesMissing, updatesError, partial }
+export async function loadYardStatus(truckIds, days = 8) {
+  const r = await fetchRecentReports(days)
+  const u = await fetchStatusUpdates()
+  let older = [], partial = false
+  if (!r.error) {
+    const have = new Set(r.reports.map(x => x.truck_id))
+    try { older = await fetchLatestReports(truckIds.filter(id => !have.has(id))) } catch { partial = true }
+  }
+  const reports = [...r.reports, ...older]
+  return { ...yardStatus(reports, u.updates, truckIds), reports, updates: u.updates, error: r.error, missingTable: r.missingTable, updatesMissing: u.missingTable, updatesError: u.error || null, partial }
+}

@@ -115,3 +115,25 @@ export function ageLabel(days) {
   if (days === 1) return '1 day'
   return `${days} days`
 }
+
+// ---------- live sync ----------
+// Merge freshly fetched truck rows (raw DB rows) into the app's task list.
+// Only rows of `truckIds` are touched. Rows just inserted here and not yet visible remotely stay for 60 s.
+export const RECENT_MS = 60000
+export function mergeTasks(prev, fresh, truckIds, now = Date.now()) {
+  const scope = new Set(truckIds)
+  const freshRows = fresh.filter(r => scope.has(r.member_id))
+  const freshById = new Map(freshRows.map(r => [r.id, r]))
+  const result = []
+  for (const t of prev) {
+    if (!scope.has(t.memberId)) { result.push(t); continue }
+    const r = freshById.get(t.id)
+    if (r) { result.push({ ...t, ...r, memberId: r.member_id, completions: t.completions || {} }); freshById.delete(t.id); continue }
+    const at = Date.parse(t.reported_at || '')
+    if (!isNaN(at) && now - at < RECENT_MS) result.push(t) // just inserted here
+  }
+  for (const r of freshById.values()) result.push({ ...r, memberId: r.member_id, completions: {} })
+  return result
+}
+// True only when the database says the column/table is missing. Network and server errors return false so they are never cached as "missing".
+export const columnMissing = error => !!error && (error.code === '42703' || /column|schema cache|does not exist/i.test(error.message || '') && !/fetch|network|timeout/i.test(error.message || ''))

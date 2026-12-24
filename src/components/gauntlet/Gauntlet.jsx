@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { daily, practice, lesson, mountainDate, weekStart as weekStartOf, SCENARIO_VERSION, LESSON_TITLES } from '../../gauntlet/index.js'
+import { practice, lesson, mountainDate, weekStart as weekStartOf, SCENARIO_VERSION, LESSON_TITLES } from '../../gauntlet/index.js'
+import { buildDaily } from '../../gauntlet/buildDaily.js'
+import { validDailyCache } from '../../gauntlet/dailyCache.js'
+import { RUN_KEY, encodeRun, decodeRun, hasProgress } from '../../gauntlet/runStore.js'
 import {
   normName, sameName, buildBoard, lessonStars, lessonPasses, isUnlocked, recordLesson, lessonPassed, safeParse, LESSON_COUNT, PASSES_NEEDED,
   DEFAULT_PASS_PCT, bandOf, myWeek, pendingScores, pruneDone, playerKey,
@@ -7,6 +10,7 @@ import {
 import { nextBandLine } from '../../gauntlet/score.js'
 import { loadRoster, saveDailyScore, loadRecentScores, loadMyResults } from '../../gauntletData.js'
 import Play from './Play.jsx'
+import RunBoundary from './RunBoundary.jsx'
 import { signed } from './gxShared.js'
 import './Gauntlet.css'
 
@@ -107,25 +111,25 @@ export default function Gauntlet() {
     return () => { alive = false }
   }, [needName]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Build today's Daily after first paint (about 200 ms), cached per date on this device.
+  // Today's Daily: from the device cache when it checks out, else built in a Web Worker (the screen stays smooth; falls back to the main thread).
   useEffect(() => {
     const cached = read(K_DAILY, null)
-    if (cached?.day === today && cached.v === SCENARIO_VERSION && cached.scenario && cached.best) {
+    if (validDailyCache(cached, today, SCENARIO_VERSION)) {
       setDayState({ status: 'ready', day: today, scenario: cached.scenario, best: cached.best })
       return
     }
+    let alive = true
     setDayState({ status: 'building' })
-    const t = setTimeout(() => {
-      try {
-        const { scenario, best } = daily(today)
-        write(K_DAILY, { v: SCENARIO_VERSION, day: today, scenario, best })
-        setDayState({ status: 'ready', day: today, scenario, best })
-      } catch (e) {
-        console.warn('Gauntlet: could not build the Daily', e)
-        setDayState({ status: 'error' })
-      }
-    }, 30)
-    return () => clearTimeout(t)
+    const job = buildDaily(today)
+    job.promise.then(({ scenario, best }) => {
+      if (!alive) return
+      write(K_DAILY, { v: SCENARIO_VERSION, day: today, scenario, best })
+      setDayState({ status: 'ready', day: today, scenario, best })
+    }).catch(e => {
+      console.warn('Gauntlet: could not build the Daily', e)
+      if (alive) setDayState({ status: 'error' })
+    })
+    return () => { alive = false; job.cancel() }
   }, [today])
 
   const refreshWeek = useCallback(() => {
@@ -167,7 +171,13 @@ export default function Gauntlet() {
   }, [persist])
   useEffect(() => {
     flushPending()
-    const onVisible = () => { if (document.visibilityState === 'visible') flushPending() }
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      flushPending()
+      // A phone left open overnight must not keep showing yesterday's Daily.
+      const d = mountainDate()
+      setToday(t => (!playRef.current && d !== t ? d : t))
+    }
     window.addEventListener('online', flushPending)
     document.addEventListener('visibilitychange', onVisible)
     return () => { window.removeEventListener('online', flushPending); document.removeEventListener('visibilitychange', onVisible) }
@@ -195,6 +205,7 @@ export default function Gauntlet() {
         player: normName(player), day: s.day, planOver: s.planOver, curveOver: s.curveOver, totalOver: s.totalOver, stars: s.stars,
         planCost: s.planCost, bestCost: s.bestCost, overtime: s.overtime, dumps: s.dumps, skills: s.skills, plan: s.plan, saved: false,
       }
+      try { localStorage.removeItem(RUN_KEY) } catch { /* ignore */ }
       const key = doneKey(s.day, player)
       setDone(d => { const n = { ...d, [key]: rec }; write(K_DONE, pruneDone(n)); return n })
       persist(player, rec)
@@ -211,6 +222,8 @@ export default function Gauntlet() {
     if (dayState.status !== 'ready') return
     const again = !!myToday() || startedToday()
     setNotice(''); setSaveNote(null)
+    const resume = resumableRun()
+    if (resume) { setPlay({ scenario: dayState.scenario, best: dayState.best, mode: 'daily', scored: true, resume, key: Date.now() }); return }
     setPlay({ scenario: dayState.scenario, best: dayState.best, mode: again ? 'practice' : 'daily', scored: !again, key: Date.now() })
   }
   const startLesson = n => {
@@ -228,6 +241,19 @@ export default function Gauntlet() {
     }, 30)
   }
 
+  // A scored Daily that was started on this device and not finished (reload, phone sleep, app switch).
+  function resumableRun() {
+    if (dayState.status !== 'ready' || myToday()) return null
+    try {
+      const r = decodeRun(dayState.scenario, 'daily', localStorage.getItem(RUN_KEY), player)
+      return hasProgress(r) ? r : null
+    } catch { return null }
+  }
+  const saveRun = state => {
+    const p = playRef.current
+    if (!p) return
+    try { if (!state) localStorage.removeItem(RUN_KEY); else localStorage.setItem(RUN_KEY, encodeRun(p.scenario, p.mode, state, player)) } catch { /* storage full or blocked: the run just can't be resumed */ }
+  }
   function startedToday() {
     try { return (JSON.parse(localStorage.getItem(K_STARTED) || '[]')).includes(doneKey(today, player)) } catch { return false }
   }
@@ -269,7 +295,10 @@ export default function Gauntlet() {
   if (play) {
     return (
       <div className="gx-shell" ref={rootRef}>
-        <Play key={play.key} scenario={play.scenario} best={play.best} mode={play.mode} onFinish={onFinish} onExit={exitPlay} onPlanLocked={play.scored ? markStarted : undefined} />
+        <RunBoundary key={play.key} resumed={!!play.resume} onExit={exitPlay}>
+          <Play scenario={play.scenario} best={play.best} mode={play.mode} onFinish={onFinish} onExit={exitPlay} onPlanLocked={play.scored ? markStarted : undefined}
+            resume={play.resume} onRunState={play.scored ? saveRun : undefined} />
+        </RunBoundary>
         {saveNote && <SaveNote status={saveNote.status} />}
       </div>
     )
@@ -282,6 +311,7 @@ export default function Gauntlet() {
   const rank = bandOf(rows, player)
   const wk = myWeek(thisWeek, player)
   const ready = dayState.status === 'ready'
+  const resume = resumableRun()
   const sc = dayState.scenario
   return (
     <div className="gx-shell" ref={rootRef}>
@@ -300,7 +330,6 @@ export default function Gauntlet() {
         </header>
 
         {notice && <div className="gx-notice" role="status">{notice}</div>}
-
         <div className="gx-hubgrid">
           <div className="gx-col">
             <article className="gx-card gx-rank" aria-labelledby="gx-rank-h">
@@ -323,13 +352,14 @@ export default function Gauntlet() {
                 <div className="gx-played">
                   <Stars n={my.stars} />
                   <p><b>Played today: {my.totalOver === 0 ? 'matched the best day' : `${signed(my.totalOver)} min`}</b>{my.totalOver > 0 ? ' over the best day.' : my.totalOver < 0 ? ' vs the best day.' : '.'}</p>
-                  {my.saved === false && <p className="gx-empty">Saving your score...</p>}
+                  {my.saved === false && <p className="gx-empty">{week.missingTable ? 'Saved on this device only.' : 'Saving your score...'}</p>}
                 </div>
-              ) : startedToday() ? <p className="gx-sub">You locked in today's day but didn't finish, so it can't be scored again. Replays are practice.</p>
+              ) : resume ? <p className="gx-sub">Your run is saved. Pick it up where you left off; it still counts.</p>
+                : startedToday() ? <p className="gx-sub">You locked in today's day but didn't finish, so it can't be scored again. Replays are practice.</p>
                 : <p className="gx-sub">Same day for everyone. Your first run counts once you lock in. Plan for about 5 to 10 minutes.</p>}
               <div className="gx-actions">
                 <button type="button" className="gx-btn gx-btn--primary gx-btn--big" disabled={!ready || week.loading} onClick={startDaily}>
-                  {my || startedToday() ? 'Practice today again' : 'Play today\'s day'}
+                  {resume ? 'Continue today\'s day' : my || startedToday() ? 'Practice today again' : 'Play today\'s day'}
                 </button>
               </div>
               {my && <p className="gx-empty">Another run is practice and isn't saved.</p>}

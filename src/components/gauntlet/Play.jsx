@@ -54,15 +54,25 @@ const Coach = ({ lines }) => lines?.length ? (
   <div className="gx-coach"><h3>What to learn</h3><ol>{lines.map((l, i) => <li key={i}>{l}</li>)}</ol></div>
 ) : null
 
-export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLocked }) {
+/**
+ * Props: scenario, best, mode, onFinish, onExit, onPlanLocked,
+ *   resume ({ stage, plan, lockedPlan, curvePlan } from runStore.decodeRun: pick up a scored Daily where it stopped),
+ *   onRunState(state | null) (called with the plan after every move of a scored Daily, and null when it is finished).
+ */
+export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLocked, resume = null, onRunState = null }) {
   const isDay = scenario.kind !== 'lesson'
   const hasCurve = isDay || !!scenario.curveball   // lesson 7 trains the curveball too
   // A scored Daily reveals nothing (no best plan, no coaching) until the very end, so it can't be scouted.
   const scoredDaily = scenario.kind === 'daily' && mode === 'daily'
   const [run, setRun] = useState(0)
-  const [stage, setStage] = useState('intro')
-  const [round, setRound] = useState(null)   // planning round: { plan, result, score, coach }
-  const [cb, setCb] = useState(null)
+  const [stage, setStage] = useState(() => (resume ? (resume.stage === 'curve' ? 'curve' : 'plan') : 'intro'))
+  const [round, setRound] = useState(() => {   // planning round: { plan, result, score, coach }
+    if (!resume || resume.stage !== 'curve') return null
+    const plan = resume.lockedPlan, result = evaluate(scenario, plan)
+    return { plan, result, score: scorePlan(result.cost, best), coach: coach(scenario, plan, best) }
+  })
+  const [cb, setCb] = useState(() => (resume && resume.stage === 'curve' ? startCurveball(scenario, resume.lockedPlan) : null))
+  const track = scoredDaily && run === 0 ? onRunState : null
   const [curve, setCurve] = useState(null)   // { plan, c, daily }
   const firedRef = useRef(false)
   const topRef = useRef(null)
@@ -77,14 +87,17 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
     setRound(res)
     if (scoredDaily && run === 0) {
       onPlanLocked?.()
-      setCb(startCurveball(scenario, plan))
+      const c = startCurveball(scenario, plan)
+      setCb(c)
       setStage('curve')
+      onRunState?.({ stage: 'curve', plan, lockedPlan: plan, curvePlan: c.plan })
     } else setStage('planRes')
     if (!hasCurve) fire({ planOver: score.over, stars: score.stars, planCost: result.cost })
   }
   const startCurve = () => { setCb(startCurveball(scenario, round.plan)); setStage('curve') }
   const lockCurve = plan => {
     const c = scoreCurveball(cb.scenario, cb.plan, plan, cb.frozen)
+    onRunState?.(null)   // finished: nothing left to resume
     const daily = scoreDaily(round.score.over, c.over, best.cost)
     setCurve({ plan, c, daily })
     setStage('final')
@@ -147,7 +160,8 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
     return (
       <div className="gx-play">
         {top}
-        <Board key={`plan${run}`} scenario={scenario} plan={emptyPlan(scenario)} onLock={lockPlan} />
+        <Board key={`plan${run}`} scenario={scenario} plan={run === 0 && resume?.stage === 'plan' ? resume.plan : emptyPlan(scenario)} onLock={lockPlan}
+          onPlanChange={track ? p => track({ stage: 'plan', plan: p }) : null} />
       </div>
     )
   }
@@ -194,7 +208,8 @@ export default function Play({ scenario, best, mode, onFinish, onExit, onPlanLoc
             <span>Stops your trucks have already driven are locked. Place the new job, and you may reorder stops that are still ahead.</span>
           </div>
         </div>
-        <Board key={`curve${run}`} scenario={cb.scenario} plan={cb.plan} frozen={cb.frozen} pinJobId={j.id} lockLabel="Lock in" onLock={lockCurve} />
+        <Board key={`curve${run}`} scenario={cb.scenario} plan={run === 0 && resume?.curvePlan ? resume.curvePlan : cb.plan} frozen={cb.frozen} pinJobId={j.id} lockLabel="Lock in" onLock={lockCurve}
+          onPlanChange={track ? p => track({ stage: 'curve', plan: round.plan, lockedPlan: round.plan, curvePlan: p }) : null} />
       </div>
     )
   }

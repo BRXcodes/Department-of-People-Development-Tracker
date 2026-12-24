@@ -6,7 +6,7 @@
 -- To get one back, ask for it to be restored from its `data` (tasks, completions, schedule rows...).
 CREATE TABLE IF NOT EXISTS archives (
   id BIGSERIAL PRIMARY KEY,
-  kind TEXT NOT NULL,              -- 'new_week' | 'discard_week'
+  kind TEXT NOT NULL,              -- 'new_week' | 'discard_week' (+ more kinds: see pd_archives_kinds.sql)
   label TEXT NOT NULL,             -- e.g. 'People Development board' or 'Week of 2026-12-14'
   data JSONB NOT NULL,             -- the rows that were deleted
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

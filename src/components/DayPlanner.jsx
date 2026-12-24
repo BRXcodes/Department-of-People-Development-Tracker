@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   pickSlcWeek, workingPeople, offCount, makeMatcher, dayDuties, placedKeys, placePerson, benchPerson, swapPeople,
   replaceSeat, routeOf, planWarnings, shareText, teamNames, addTeam, removeTeam, setTeam, newTeam,
-  addDays, dayStr, weekdayName, shortDay, mondayOf, firstName, titleCase, ROLE_LABEL, ZONES, seniorKeys,
+  addDays, weekdayName, shortDay, mondayOf, firstName, titleCase, ROLE_LABEL, ZONES, seniorKeys,
 } from '../dayPlanLogic'
-import { loadDay, boardNameResolver, savePlan } from '../dayPlanData'
+import { loadDay, boardNameResolver, savePlan, keepMine } from '../dayPlanData'
+import { denverToday } from '../dates'
+import { toastError } from '../toast'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 import './DayPlanner.css'
@@ -16,7 +18,7 @@ const byRoleName = (a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.r
 const SEATS = 2
 
 function dayChips() {
-  const today = dayStr(new Date())
+  const today = denverToday()
   return Array.from({ length: 8 }, (_, i) => {
     const d = addDays(today, i)
     const dt = new Date(d + 'T12:00')
@@ -26,25 +28,99 @@ function dayChips() {
 const dutyText = t => (t.kind === 'mm' ? 'Morning Meeting' : `${t.text}${t.with ? ` · ${t.with}` : ''}`)
 
 export default function DayPlanner({ teams, members }) {
-  const [date, setDate] = useState(() => addDays(dayStr(new Date()), 1))
-  const [data, setData] = useState(null)
+  const [date, setDate] = useState(() => addDays(denverToday(), 1))
+  const [data, setData] = useState(null)      // loadDay() result plus the date it is for
   const [plan, setPlan] = useState(null)      // { v, routes: [{ id, zone, trucks, crew }] }
   const [version, setVersion] = useState(null)
   const [save, setSave] = useState({ state: 'idle' })
   const [sheet, setSheet] = useState(null)    // { kind: 'seat', routeId, key? } | { kind: 'person', key }
   const [copied, setCopied] = useState(false)
-  const dirty = useRef(false)
+  // Refs hold the latest plan so a save never uses a stale closure.
+  const dateRef = useRef(date)
+  const planRef = useRef(null)
+  const versionRef = useRef(null)
+  const dirty = useRef(false)       // a change that is not saved yet
+  const blocked = useRef(false)     // conflict: don't auto-save until the manager chooses
+  const tableMissing = useRef(false)
+  const timer = useRef(null)
+  const chain = useRef(Promise.resolve())  // saves run one after another
+  const reqId = useRef(0)                  // stale-load guard
   const pdBoard = useMemo(() => members.filter(m => m.team_id === teams.find(t => t.name === PD_TEAM)?.id), [teams, members])
-
   const load = useCallback(async d => {
-    setData(null); setPlan(null); setVersion(null); setSave({ state: 'idle' }); dirty.current = false
+    const my = ++reqId.current
+    dateRef.current = d; planRef.current = null; dirty.current = false; blocked.current = false
+    clearTimeout(timer.current)
+    setData(null); setPlan(null); setVersion(null); setSave({ state: 'idle' }); setSheet(null)
     const r = await loadDay(d)
-    setData({ ...r, date: d })
-    setPlan(r.saved?.plan || { v: 2, routes: [] })
-    setVersion(r.saved?.version ?? null)
+    if (my !== reqId.current) return   // a newer day was asked for; drop this answer
+    const p = r.saved?.plan || { v: 2, routes: [] }
+    tableMissing.current = !!r.planTableMissing
+    planRef.current = p; versionRef.current = r.saved?.version ?? null
+    setData({ ...r, date: d }); setPlan(p); setVersion(versionRef.current)
   }, [])
   useEffect(() => { load(date) }, [date, load])
-
+  function finishSave(snap, r) {
+    if (dateRef.current !== snap.date) return
+    if (r.ok) {
+      versionRef.current = r.version; setVersion(r.version)
+      setSave({ state: dirty.current ? 'saving' : 'saved' })
+    } else {
+      dirty.current = true
+      if (r.conflict) { blocked.current = true; setSave({ state: 'conflict' }) }
+      else setSave({ state: 'error', message: r.error?.message })
+    }
+  }
+  // Save now (if there is anything unsaved). Resolves when the save finished.
+  const flush = useCallback(() => {
+    clearTimeout(timer.current)
+    chain.current = chain.current.then(async () => {
+      if (!dirty.current || blocked.current || !planRef.current || tableMissing.current) return
+      const snap = { date: dateRef.current, plan: planRef.current, version: versionRef.current }
+      dirty.current = false
+      setSave({ state: 'saving' })
+      finishSave(snap, await savePlan(snap.date, snap.plan, snap.version))
+    })
+    return chain.current
+  }, [])
+  // Leaving the tab, hiding the page or closing it saves what is pending.
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', flush)
+    // Closing the tab with an unsaved or conflicting plan asks first.
+    const onUnload = e => { if (dirty.current || blocked.current) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('beforeunload', onUnload)
+      // Leaving the planner: save, and if that did not work say so (the screen is gone, so use a sticky toast).
+      flush().then(() => {
+        if (dirty.current || blocked.current) toastError("Day Planner changes did not save. Open the Day Planner and check the day before you leave it again.", { sticky: true })
+      })
+    }
+  }, [flush])
+  function update(next) {
+    planRef.current = next
+    dirty.current = !tableMissing.current
+    setPlan(next)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(flush, 700)
+  }
+  async function goto(d) {
+    if (d === date) return
+    await flush()
+    if (dirty.current && !window.confirm("This day hasn't saved yet. Switch anyway and lose your changes?")) return
+    setDate(d)
+  }
+  async function useTheirs() { blocked.current = false; await load(date) }
+  async function doKeepMine() {
+    setSave({ state: 'saving' })
+    const r = await keepMine(date, planRef.current)
+    if (r.ok) { blocked.current = false; dirty.current = false; versionRef.current = r.version; setVersion(r.version); setSave({ state: 'saved' }) }
+    else if (r.conflict) setSave({ state: 'conflict' })
+    else setSave({ state: 'error', message: r.error?.message })
+  }
   const model = useMemo(() => {
     if (!data) return null
     const slc = pickSlcWeek(data.slc ? [data.slc] : [], date)
@@ -56,23 +132,7 @@ export default function DayPlanner({ teams, members }) {
     const duties = dayDuties(data.schedule, { resolveAtt, resolveBoard: boardNameResolver(data.roster, pdBoard), match })
     return { slc, people, duties, byKey: Object.fromEntries(people.map(p => [p.key, p])), off: offCount(slc, date) }
   }, [data, date, pdBoard])
-
-  // Save a moment after the last change.
-  useEffect(() => {
-    if (!dirty.current || !plan || !data || data.planTableMissing) return
-    const t = setTimeout(async () => {
-      setSave({ state: 'saving' })
-      const r = await savePlan(date, plan, version)
-      if (r.ok) { setVersion(r.version); setSave({ state: 'saved' }); dirty.current = false }
-      else if (r.conflict) setSave({ state: 'conflict' })
-      else setSave({ state: 'error', message: r.error?.message })
-    }, 700)
-    return () => clearTimeout(t)
-  }, [plan]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function update(next) { dirty.current = true; setPlan(next) }
-
-  if (!data || !model || !plan) return <div className="hq-loading"><div className="loading-spinner" /><p>Loading the day...</p></div>
+  if (!data || !model || !plan || data.date !== date) return <div className="hq-loading"><div className="loading-spinner" /><p>Loading the day...</p></div>
 
   const { people, byKey, duties } = model
   const dayName = weekdayName(date)
@@ -106,6 +166,7 @@ export default function DayPlanner({ teams, members }) {
 
   const saveText = data.planTableMissing ? 'Not saved: run supabase/day_plans.sql'
     : save.state === 'saving' ? 'Saving...' : save.state === 'error' ? `Not saved: ${save.message || 'error'}`
+    : save.state === 'conflict' ? 'Not saved'
     : save.state === 'saved' || version ? 'Saved' : ''
 
   const zoneButtons = (big = false) => (
@@ -139,14 +200,23 @@ export default function DayPlanner({ teams, members }) {
 
       <div className="dp-days" role="tablist">
         {dayChips().map(c => (
-          <button key={c.d} role="tab" aria-selected={c.d === date} className={`dp-day ${c.d === date ? 'active' : ''}`} onClick={() => setDate(c.d)}>
+          <button key={c.d} role="tab" aria-selected={c.d === date} className={`dp-day ${c.d === date ? 'active' : ''}`} onClick={() => goto(c.d)}>
             <b>{c.label}</b><small>{c.sub}</small>
           </button>
         ))}
       </div>
 
       {save.state === 'conflict' && (
-        <div className="dp-banner bad">Someone else changed this plan. <button className="fl-link" onClick={() => load(date)}>Load their version</button></div>
+        <div className="dp-banner bad">
+          Someone else changed this plan.
+          <span className="dp-banner-btns">
+            <button className="dp-banner-btn" onClick={doKeepMine}>Keep mine</button>
+            <button className="dp-banner-btn" onClick={useTheirs}>Use theirs</button>
+          </span>
+        </div>
+      )}
+      {save.state === 'error' && (
+        <div className="dp-banner bad">Couldn't save this plan. <span className="dp-banner-btns"><button className="dp-banner-btn" onClick={flush}>Try again</button></span></div>
       )}
 
       {!model.slc ? (
@@ -266,7 +336,6 @@ export default function DayPlanner({ teams, members }) {
     </div>
   )
 }
-
 function Person({ p, name, tags }) {
   return (
     <span className="dp-person">

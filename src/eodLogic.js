@@ -18,7 +18,6 @@ export const GAS = [
   { key: 'full', label: 'Full' },
 ]
 export const LOW_GAS = new Set(['1/4', '1/2'])
-
 export const PHOTO_SLOTS = [
   { key: 'bed', label: 'Truck bed', hint: 'Shows MT or the load' },
   { key: 'cab', label: 'Cab', hint: 'Clean, no trash in seats' },
@@ -178,6 +177,19 @@ export function matchesFilter(filter, st, fresh, down) {
   if (filter === 'mt') return st.load === 'mt'
   if (filter === 'partial') return st.load === 'partial'
   return st.load === 'full' && st.dump === filter
+}
+// A status (from currentStatus) counts as "checked in" when its newest fact, EOD or manager update, is recent.
+export function isFreshStatus(st, now = Date.now()) {
+  return !!st && now - Date.parse(st.at) <= FRESH_HOURS * H
+}
+// Shared by the yard list and the Fleet board: reports + updates -> each truck's current status.
+// Returns { latest, latestUpd, byTruck } where byTruck[truckId] = currentStatus(...) or null.
+export function yardStatus(reports, updates, truckIds) {
+  const latest = latestByTruck(reports || [])
+  const latestUpd = latestUpdateByTruck(updates || [])
+  const byTruck = {}
+  for (const id of truckIds) byTruck[id] = currentStatus(latest[id] || null, latestUpd[id] || null)
+  return { latest, latestUpd, byTruck }
 }
 export function missingForUpdate(form) {
   const out = []

@@ -27,10 +27,11 @@ function LoadBar({ peak, cap = 8 }) {
 
 /**
  * Planning board.
- * Props: scenario, plan (starting plan), frozen (curveball stage), onLock(plan, result), lockLabel, pinJobId.
+ * Props: scenario, plan (starting plan), frozen (curveball stage), onLock(plan, result), lockLabel, pinJobId,
+ *   onPlanChange(plan) (after every move and undo, so a run can be saved).
  * Re-mount with a new `key` to start over with another plan.
  */
-export default function Board({ scenario, plan: startPlan, frozen = null, onLock, lockLabel = 'Lock in', pinJobId = null }) {
+export default function Board({ scenario, plan: startPlan, frozen = null, onLock, lockLabel = 'Lock in', pinJobId = null, onPlanChange = null }) {
   const opts = useMemo(() => (frozen ? { frozen } : {}), [frozen])
   const [hist, setHist] = useState([startPlan])
   const plan = hist[hist.length - 1]
@@ -60,6 +61,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
     const before = result.minutes
     const after = evaluate(scenario, next, opts).minutes
     setHist(h => [...h, next])
+    onPlanChange?.(next)
     setChip({ text: `${signed(after - before)} min`, kind: kind === 'neutral' ? 'neutral' : after - before < 0 ? 'good' : after - before > 0 ? 'bad' : 'neutral', k: Date.now() })
     setLive(`${text} Total ${after} minutes, ${after - before >= 0 ? (after - before) + ' more' : (before - after) + ' less'}.`)
     setSel(null)
@@ -75,6 +77,7 @@ export default function Board({ scenario, plan: startPlan, frozen = null, onLock
   const undo = () => {
     if (hist.length < 2) return
     setHist(h => h.slice(0, -1)); setSel(null); setChip(null); setLive('Undid the last move.')
+    onPlanChange?.(hist[hist.length - 2])
   }
   const pick = id => {
     if (locked.has(id)) return

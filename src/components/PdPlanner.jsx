@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { loadPdData, saveDaysOff, slcLookup, rosterBoardLinks, approvePlan, loadWeekDayPlans, discardWeek, removeScheduled } from '../pdData'
 import {
-  buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates, dayStr,
+  buildHistory, teamBenchmarks, focusFor, rankFocus, planWeek, defaultPlanWeek, weekDates,
   DAY_NAMES, SCENARIO_LADDER, SCENARIO_INFO, SCENARIOS_PER_PD, MEETINGS_PER_PD, MAX_SCENARIOS_PER_DAY, NO_PLAN_DAYS, weekPlanItems,
+  pickSlcWeek, lastScenarioFor, taskStatusFor,
 } from '../pdLogic'
+import { denverToday, mondayOf } from '../dates'
 import { linkLeaderboard, RES_AJS_STANDARD } from '../hqLogic'
 import FIcon from './FleetIcons'
 import { archiveOrAsk, completionsFor } from '../backupData'
@@ -12,6 +14,8 @@ import './Pd.css'
 
 const PD_TEAM = 'People Development'
 const label = s => (['BTL 3.3', 'Raffle BTL', 'Morning Meeting'].includes(s) ? s : `Scenario ${s}`)
+// 'YYYY-MM-DD' -> local Date at midnight (the Salt Lake calendar day, whatever zone the phone is in)
+const localDay = str => { const [y, m, d] = str.split('-').map(Number); return new Date(y, m - 1, d) }
 const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 const monthName = k => new Date(k + '-15T12:00:00').toLocaleDateString('en-US', { month: 'short' })
 
@@ -30,7 +34,7 @@ function Trend({ points }) {
 
 export default function PdPlanner({ teams, members, tasks, setTasks, setMembers, isManager, onViewProfile }) {
   const [data, setData] = useState(null)
-  const [monday, setMonday] = useState(() => defaultPlanWeek())
+  const [monday, setMonday] = useState(() => defaultPlanWeek(localDay(denverToday())))
   const [draft, setDraft] = useState(null)          // { scenarios, meetings, short, skipped }
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -50,8 +54,8 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
   const pdTeam = teams.find(t => t.name === PD_TEAM)
   const boardMembers = useMemo(() => members.filter(m => m.team_id === pdTeam?.id), [members, pdTeam])
   const dates = useMemo(() => weekDates(monday), [monday])
-  const todayStr = dayStr(new Date())
-  const thisMonday = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayStr(d) })()
+  const todayStr = denverToday()
+  const thisMonday = mondayOf(todayStr)
 
   const model = useMemo(() => {
     if (!data) return null
@@ -62,14 +66,18 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
     const { byEntry } = linkLeaderboard(allEntries, data.attMembers)
     const hist = buildHistory(data.snapshots, e => byEntry[e.serviceResourceId] || null)
     const bench = teamBenchmarks(hist)
-    const lastFor = attId => data.schedule
-      .filter(s => s.member_id === attId && s.scenario !== 'Morning Meeting' && s.date <= todayStr)
-      .sort((a, b) => b.date.localeCompare(a.date))[0] || null
+    // A scenario counts for cooldown only if it happened: its board task was checked off (or is gone).
+    const pdBoardIds = new Set(roster.map(r => boardIdFor[r.id]).filter(Boolean))
+    const pdTasks = tasks.filter(t => pdBoardIds.has(t.memberId))
+    const statusOf = row => taskStatusFor(row, pdTasks, nameOf(row.member_id), label(row.scenario))
+    const lastFor = attId => lastScenarioFor(attId, data.schedule, statusOf, todayStr)
     const focus = rankFocus(Object.values(hist.people).map(p => {
       const attId = p.sid // history is keyed by Attendance id
       return { ...focusFor(p, hist, bench, attId ? lastFor(attId) : null), attId, name: (attId && nameOf(attId)) || p.name }
     }).filter(f => f.attId))
-    const works = slcLookup(data.slc, data.attMembers)
+    // Crew days come from the SLC row for exactly this week. A different week would give wrong answers, so none = unknown.
+    const slcWeek = pickSlcWeek(data.slcWeeks, dates[0])
+    const works = slcLookup(slcWeek, data.attMembers)
     const weekRows = data.schedule.filter(s => s.date >= dates[0] && s.date <= dates[6])
     const existing = weekRows.map(s => ({ ...s, pdRosterId: rosterIdFor[s.assignee_id] || rosterIdFor[s.assignee2_id] || null }))
     // Standards: what each PD member has this week, and what they've checked off on their board.
@@ -87,7 +95,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
         mmDone: mm.filter(e => done(r.id, e.date, 'Morning Meeting')).length,
       }
     })
-    return { roster, boardIdFor, nameOf, hist, focus, works, existing, standards }
+    return { roster, boardIdFor, nameOf, hist, focus, works, slcWeek, existing, standards }
   }, [data, boardMembers, dates, tasks, todayStr])
 
   function buildDraft() {
@@ -111,7 +119,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
       if (res.newMembers.length) setMembers(prev => [...prev, ...res.newMembers])
       setTasks(prev => [...prev, ...res.newTasks.map(t => ({ ...t, memberId: t.member_id, completions: {} }))])
       setData(d => ({ ...d, schedule: [...d.schedule, ...res.newSchedule] }))
-      setNotice({ text: `Scheduled ${draft.scenarios.length} scenarios and ${draft.meetings.length} morning meetings for the week of ${fmtDay(dates[0])}. Each PD member has them as tasks on the People Development board.${res.newMembers.length ? ` Added ${res.newMembers.map(m => m.name).join(', ')} to that board.` : ''}` })
+      setNotice({ text: `Scheduled ${draft.scenarios.length} scenarios and ${draft.meetings.length} morning meetings for the week of ${fmtDay(dates[0])}. Each PD member has them as tasks on the People Development board.${res.skipped ? ` ${res.skipped} already scheduled, so left alone.` : ''}${res.newMembers.length ? ` Added ${res.newMembers.map(m => m.name).join(', ')} to that board.` : ''}` })
       setDraft(null)
     } catch (e) {
       setNotice({ bad: true, text: `Couldn't schedule: ${e.message}` })
@@ -138,6 +146,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
       if (res.newMembers.length) setMembers(prev => [...prev, ...res.newMembers])
       setTasks(prev => [...prev, ...res.newTasks.map(t => ({ ...t, memberId: t.member_id, completions: {} }))])
       setData(d => ({ ...d, schedule: [...d.schedule, ...res.newSchedule] }))
+      if (res.skipped) { setNotice({ text: `${label(kind)} on ${fmtDay(date)} was already scheduled.` }); setAddFor(null); return }
       setNotice({ text: `Added ${label(kind)}${kind === 'Morning Meeting' ? ` led by ${pd.name.split(' ')[0]}` : ` for ${trainee.name} with ${pd.name.split(' ')[0]}`} on ${fmtDay(date)}. It's on ${pd.name.split(' ')[0]}'s board.` })
       setAddFor(null)
     } catch (e) { setNotice({ bad: true, text: `Couldn't add it: ${e.message}` }) } finally { setSaving(false) }
@@ -293,7 +302,9 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
             )
           )}
         </div>
-        {data.slc && <p className="lb-foot">Crew days come from the SLC schedule for the week of {fmtDay(data.slc.week_start)}. PD days off come from the cards above.</p>}
+        {model.slcWeek
+          ? <p className="lb-foot">Crew days come from the SLC schedule for the week of {fmtDay(model.slcWeek.week_start.slice(0, 10))}. PD days off come from the cards above.</p>
+          : dates[6] >= todayStr && <div className="pd-notice bad" role="status">The SLC schedule for the week of {fmtDay(dates[0])} isn't uploaded, so crew days are unknown. The plan can't check who is working, and every pick says to confirm. Upload it on the SLC tab first if you can.</div>}
 
         {draft && (draft.short.length > 0 || draft.skipped.length > 0) && (
           <div className="pd-short">
@@ -327,7 +338,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                 ))}
                 {sc.map(({ s, i }) => {
                   const availablePd = roster.filter(r => !r.daysOff.includes(idx))
-                  const swaps = focus.filter(f => !roster.some(r => r.attId === f.attId) && (!used.has(f.attId) || f.attId === s.trainee.attId) && model.works(f.attId, idx) !== false)
+                  const swaps = focus.filter(f => !f.isManager && !roster.some(r => r.attId === f.attId) && (!used.has(f.attId) || f.attId === s.trainee.attId) && model.works(f.attId, idx) !== false)
                   return (
                     <div key={i} className={`pd-slot draft ${s.trainee.tier === 0 ? 'flag' : ''}`}>
                       <div className="pd-slot-top">
@@ -343,7 +354,7 @@ export default function PdPlanner({ teams, members, tasks, setTasks, setMembers,
                         {availablePd.map(r => <option key={r.id} value={r.id}>with {r.name.split(' ')[0]}</option>)}
                       </select>
                       <span className="pd-slot-why">{s.trainee.redFlags[0]?.text || s.trainee.issues[0]?.text || 'Keep sharp: full run'}</span>
-                      {model.works(s.trainee.attId, idx) === null && <span className="pd-slot-warn">Not on the SLC schedule: confirm they're in</span>}
+                      {model.works(s.trainee.attId, idx) === null && <span className="pd-slot-warn">{model.slcWeek ? "Not on the SLC schedule: confirm they're in" : 'SLC schedule not uploaded: confirm they work this day'}</span>}
                     </div>
                   )
                 })}

@@ -1,34 +1,19 @@
-import React, { useState, useEffect } from 'react'
-import { toDayStr } from '../hqLogic'
+import React, { useState, useEffect, useRef } from 'react'
+import { CLIP_TYPES, CLIP_LIMIT, clipColor, clipStatusLabel, clipLabel, clipCounts, clipMax, findDuplicate } from '../dayOpsRules'
+import { ERR_TEXT } from '../dayOpsStore'
+import { archiveOrAsk } from '../backupData'
 import { supabase } from '../supabase'
+import { denverToday } from '../dates'
+import { activeRows, softRemove, softDeleteOn, confirmPermanent } from '../softDelete'
+import RemovedPeople from './RemovedPeople'
 import { uid } from '../store'
 import './Safety.css'
 
-// Clip types tracked separately. 3 of the SAME type = termination.
-const CLIP_TYPES = [
-  { value: 'seatbelt', label: 'Seatbelt Violation', short: 'Seatbelt' },
-  { value: 'distracted', label: 'Distracted Driving', short: 'Distracted' },
-  { value: 'backing', label: 'Backing Without a Spotter', short: 'Backing' },
-]
-const TERMINATION_COUNT = 3
-
-function clipLabel(type) {
-  return CLIP_TYPES.find(t => t.value === type)?.label || type
-}
-
-// Status is driven by the worst (highest) single-type count.
-function getStatusColor(maxCount) {
-  if (maxCount >= TERMINATION_COUNT) return 'red'
-  if (maxCount === TERMINATION_COUNT - 1) return 'yellow'
-  return 'green'
-}
-
-function getStatusLabel(maxCount) {
-  if (maxCount >= TERMINATION_COUNT) return 'Termination'
-  if (maxCount === TERMINATION_COUNT - 1) return 'Final Warning'
-  return 'Good Standing'
-}
-
+// Clip types, limits, colors and labels come from dayOpsRules.js (shared with the Day Planner).
+// 3 of the SAME type = termination.
+const TERMINATION_COUNT = CLIP_LIMIT
+const getStatusColor = clipColor
+const getStatusLabel = clipStatusLabel
 export default function Safety({ isManager }) {
   const [employees, setEmployees] = useState([])
   const [incidents, setIncidents] = useState([])
@@ -38,10 +23,15 @@ export default function Safety({ isManager }) {
   const [addName, setAddName] = useState('')
   const [clipType, setClipType] = useState('seatbelt')
   const [clipNote, setClipNote] = useState('')
-  const [clipDate, setClipDate] = useState(() => toDayStr(new Date()))
+  const [clipDate, setClipDate] = useState(() => denverToday())
   const [filterStatus, setFilterStatus] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [expandedId, setExpandedId] = useState(null)
+  const [err, setErr] = useState(null)
+  const [removeTarget, setRemoveTarget] = useState(null)
+  const [removing, setRemoving] = useState(false)
+  const [toast, setToast] = useState(null)
+  const toastTimer = useRef(null)
 
   useEffect(() => {
     loadSafety()
@@ -53,11 +43,12 @@ export default function Safety({ isManager }) {
       { data: empData, error: empErr },
       { data: incData, error: incErr },
     ] = await Promise.all([
-      supabase.from('safety_members').select('*').order('name'),
+      activeRows('safety_members', f => { const q = supabase.from('safety_members').select('*'); return (f ? q.is('removed_at', null) : q).order('name') }),
       supabase.from('safety_incidents').select('*').order('created_at', { ascending: false }),
     ])
     if (empErr) console.error(empErr)
     if (incErr) console.error(incErr)
+    setErr(empErr || incErr ? "Couldn't load the safety board. Check your connection and try again." : null)
     setEmployees(empData || [])
     setIncidents(incData || [])
     setLoading(false)
@@ -67,21 +58,33 @@ export default function Safety({ isManager }) {
     e.preventDefault()
     const name = addName.trim()
     if (!name) return
+    if (findDuplicate(name, employees)) { setErr(`${name} is already on the list`); return }
     const id = uid()
     const { error } = await supabase.from('safety_members').insert({ id, name })
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); setErr(ERR_TEXT); return }
+    setErr(null)
     setEmployees(prev => [...prev, { id, name }].sort((a, b) => a.name.localeCompare(b.name)))
     setAddName('')
     setAddModal(false)
   }
 
-  async function removeEmployee(id) {
-    const { error } = await supabase.from('safety_members').delete().eq('id', id)
-    if (error) { console.error(error); return }
-    setEmployees(prev => prev.filter(e => e.id !== id))
-    setIncidents(prev => prev.filter(i => i.employee_id !== id))
+  // Asks first (removeTarget), saves a backup, then deletes. Soft remove: clips are kept and can be restored (a real delete only if removed_at is missing).
+  async function removeEmployee() {
+    const emp = removeTarget
+    if (!emp || removing) return
+    setRemoving(true)
+    const mine = incidents.filter(i => i.employee_id === emp.id)
+    const okToDelete = await archiveOrAsk('safety_member', emp.name, { member: { id: emp.id, name: emp.name }, incidents: mine })
+    if (!okToDelete) { setRemoving(false); return }
+    const { error, cancelled } = await softRemove(supabase, 'safety_members', [emp.id], undefined, confirmPermanent(emp.name))
+    setRemoving(false)
+    if (cancelled) { setRemoveTarget(null); return }
+    if (error) { console.error(error); setErr(ERR_TEXT); setRemoveTarget(null); return }
+    setErr(null)
+    setEmployees(prev => prev.filter(e => e.id !== emp.id))
+    setIncidents(prev => prev.filter(i => i.employee_id !== emp.id))
+    setRemoveTarget(null)
   }
-
   async function logClip(e) {
     e.preventDefault()
     if (!logModal) return
@@ -93,34 +96,32 @@ export default function Safety({ isManager }) {
       note: clipNote.trim() || null,
       date: clipDate,
     })
-    if (error) { console.error(error); return }
+    if (error) { console.error(error); setErr(ERR_TEXT); return }
+    setErr(null)
     setIncidents(prev => [{ id, employee_id: logModal, type: clipType, note: clipNote.trim() || null, date: clipDate, created_at: new Date().toISOString() }, ...prev])
     setLogModal(null)
     setClipType('seatbelt')
     setClipNote('')
-    setClipDate(toDayStr(new Date()))
+    setClipDate(denverToday())
   }
 
-  async function removeIncident(incidentId) {
-    const { error } = await supabase.from('safety_incidents').delete().eq('id', incidentId)
-    if (error) { console.error(error); return }
-    setIncidents(prev => prev.filter(i => i.id !== incidentId))
+  // Deletes now, offers Undo for 5 seconds (undo puts the same row back).
+  async function removeIncident(inc) {
+    const { error } = await supabase.from('safety_incidents').delete().eq('id', inc.id)
+    if (error) { console.error(error); setErr(ERR_TEXT); return }
+    setErr(null)
+    setIncidents(prev => prev.filter(i => i.id !== inc.id))
+    clearTimeout(toastTimer.current)
+    setToast({ text: 'Clip removed', undo: async () => {
+      const { error: e2 } = await supabase.from('safety_incidents').insert({ id: inc.id, employee_id: inc.employee_id, type: inc.type, note: inc.note, date: inc.date })
+      if (e2) { console.error(e2); setErr("Couldn't undo. Log the clip again."); return }
+      setIncidents(prev => [inc, ...prev])
+    } })
+    toastTimer.current = setTimeout(() => setToast(null), 5000)
   }
-
   // Count of each clip type for an employee, e.g. { seatbelt: 2, distracted: 0, backing: 1 }
-  function getCounts(employeeId) {
-    const counts = {}
-    for (const t of CLIP_TYPES) counts[t.value] = 0
-    for (const i of incidents) {
-      if (i.employee_id === employeeId && counts[i.type] != null) counts[i.type]++
-    }
-    return counts
-  }
-
-  function getMaxCount(employeeId) {
-    return Math.max(0, ...Object.values(getCounts(employeeId)))
-  }
-
+  const getCounts = employeeId => clipCounts(incidents.filter(i => i.employee_id === employeeId))
+  const getMaxCount = employeeId => clipMax(incidents.filter(i => i.employee_id === employeeId))
   const filteredEmployees = employees
     .map(emp => ({ ...emp, counts: getCounts(emp.id), maxCount: getMaxCount(emp.id) }))
     .filter(emp => {
@@ -162,23 +163,24 @@ export default function Safety({ isManager }) {
 
       {/* Stats cards */}
       <div className="safety-stats">
-        <div className="saf-stat green" onClick={() => setFilterStatus(f => f === 'green' ? 'all' : 'green')}>
+        <button type="button" className="saf-stat green" aria-pressed={filterStatus === 'green'} onClick={() => setFilterStatus(f => f === 'green' ? 'all' : 'green')}>
           <span className="saf-stat-num">{stats.green}</span>
           <span className="saf-stat-label">Good Standing</span>
           <span className="saf-stat-range">0-1 of any type</span>
-        </div>
-        <div className="saf-stat yellow" onClick={() => setFilterStatus(f => f === 'yellow' ? 'all' : 'yellow')}>
+        </button>
+        <button type="button" className="saf-stat yellow" aria-pressed={filterStatus === 'yellow'} onClick={() => setFilterStatus(f => f === 'yellow' ? 'all' : 'yellow')}>
           <span className="saf-stat-num">{stats.yellow}</span>
           <span className="saf-stat-label">Final Warning</span>
           <span className="saf-stat-range">2 of one type</span>
-        </div>
-        <div className="saf-stat red" onClick={() => setFilterStatus(f => f === 'red' ? 'all' : 'red')}>
+        </button>
+        <button type="button" className="saf-stat red" aria-pressed={filterStatus === 'red'} onClick={() => setFilterStatus(f => f === 'red' ? 'all' : 'red')}>
           <span className="saf-stat-num">{stats.red}</span>
           <span className="saf-stat-label">Termination</span>
           <span className="saf-stat-range">3 of one type</span>
-        </div>
+        </button>
       </div>
 
+      {err && <div className="saf-error" role="alert">{err}<button type="button" onClick={() => setErr(null)} aria-label="Dismiss">✕</button></div>}
       {/* Search */}
       <div className="safety-toolbar">
         <input
@@ -255,17 +257,17 @@ export default function Safety({ isManager }) {
                           <div className="saf-incident-info">
                             <span className="saf-incident-type">{clipLabel(inc.type)}</span>
                             <span className="saf-incident-date">{inc.date}</span>
-                            {inc.note && <span className="saf-incident-note">{inc.note}</span>}
+                            {inc.note && isManager && <span className="saf-incident-note">{inc.note}</span>}
                           </div>
                           {isManager && (
-                            <button className="saf-incident-remove" onClick={() => removeIncident(inc.id)} aria-label="Remove clip">✕</button>
+                            <button className="saf-incident-remove" onClick={() => removeIncident(inc)} aria-label="Remove clip">✕</button>
                           )}
                         </div>
                       ))}
                     </div>
                   )}
                   {isManager && (
-                    <button className="saf-remove-emp" onClick={() => removeEmployee(emp.id)}>Remove Driver</button>
+                    <button className="saf-remove-emp" onClick={() => setRemoveTarget({ id: emp.id, name: emp.name, count: empIncidents.length })}>Remove Driver</button>
                   )}
                 </div>
               )}
@@ -302,6 +304,30 @@ export default function Safety({ isManager }) {
         </div>
       )}
 
+      {/* Remove Driver: confirm */}
+      {removeTarget && (
+        <div className="modal-overlay" onClick={() => !removing && setRemoveTarget(null)}>
+          <div className="modal" style={{ maxWidth: 380 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>Remove {removeTarget.name}?</h2>
+              <button className="modal-close" onClick={() => setRemoveTarget(null)} disabled={removing}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p>{softDeleteOn('safety_members') ? `Their ${removeTarget.count} clip${removeTarget.count === 1 ? '' : 's'} stay saved and you can restore them.` : `This also deletes ${removeTarget.count} clip${removeTarget.count === 1 ? '' : 's'}. A backup is saved first.`}</p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn-cancel" onClick={() => setRemoveTarget(null)} disabled={removing}>Keep</button>
+              <button type="button" className="saf-confirm-remove" onClick={removeEmployee} disabled={removing}>{removing ? 'Removing...' : 'Remove'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {toast && (
+        <div className="saf-toast" role="status">
+          <span>{toast.text}</span>
+          <button type="button" onClick={() => { const u = toast.undo; clearTimeout(toastTimer.current); setToast(null); u() }}>Undo</button>
+        </div>
+      )}
       {/* Log Clip Modal */}
       {logModal && (
         <div className="modal-overlay" onClick={() => setLogModal(null)}>
@@ -354,6 +380,7 @@ export default function Safety({ isManager }) {
           </div>
         </div>
       )}
+      {isManager && <RemovedPeople table="safety_members" reloadKey={employees.length} onRestored={loadSafety} />}
     </div>
   )
 }

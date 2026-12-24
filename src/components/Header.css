@@ -190,6 +190,7 @@
   color: rgba(255,255,255,0.4);
   padding: 0 8px 0 0;
   line-height: 0;
+  position: relative;
   transition: color 0.15s;
 }
 
@@ -334,3 +335,5 @@
     font-size: 14px;
   }
 }
+
+.team-tab-rename::after { content: ''; position: absolute; inset: -16px -4px -16px -8px; }

@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react'
 import './Header.css'
 import './Modal.css'
 import { exportAll, downloadJson } from '../backupData'
+import { useToday, denverToday, addDays, dowOf } from '../dates'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
 export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette, locked = false, fleetOnly = false }) {
+  const today = useToday()
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [loginModal, setLoginModal] = useState(false)
@@ -37,6 +39,19 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     tabsRef.current?.querySelector('.sub-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [view, activeTeamId])
 
+  // Escape closes the drawer and whichever dialog is open.
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key !== 'Escape') return
+      if (loginModal) { setLoginModal(false); setPassword(''); setLoginError(false) }
+      else if (addTeamModal) { setAddTeamModal(false); setNewTeamName('') }
+      else if (confirmReset) setConfirmReset(false)
+      else if (menuOpen) setMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [loginModal, addTeamModal, confirmReset, menuOpen])
+
   // ---------- Sections: 5 groups instead of 11 flat tabs ----------
   const truckTeam = teams.find(t => t.name === TRUCK_TEAM_NAME)
   const taskTeams = teams.filter(t => t.id !== truckTeam?.id)
@@ -44,8 +59,9 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   // locked: no manager login yet, so the only page is End of Day.
   const section = view === 'gauntlet' ? 'gauntlet'
-    : locked ? (view === 'leaderboard' ? 'leaderboard' : view === 'attendance' ? 'attendance' : 'eod') :
-    ['hq', 'attendance', 'leaderboard'].includes(view) ? 'people'
+    : view === 'engine' ? 'engine'
+    : locked ? (['leaderboard', 'attendance', 'feedback'].includes(view) ? view : 'eod') :
+    ['hq', 'attendance', 'leaderboard', 'feedback'].includes(view) ? 'people'
     : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
     : ['slc', 'dayplan', 'loco'].includes(view) ? 'planning'
@@ -56,7 +72,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
   const onBoard = ['dashboard', 'daily'].includes(view) && (section === 'tasks' || section === 'fleet')
 
-  const sections = locked ? [{ key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }, { key: 'attendance', label: 'Attendance' }, { key: 'gauntlet', label: 'Gauntlet' }] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }] : [
+  const sections = locked ? [{ key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }, { key: 'attendance', label: 'Attendance' }, { key: 'gauntlet', label: 'Gauntlet' }, { key: 'feedback', label: 'Feedback' }, ...(isEngine ? [{ key: 'engine', label: 'The SLC Engine' }] : [])] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }, { key: 'feedback', label: 'Feedback' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
     { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
@@ -75,6 +91,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   function goSection(key) {
     if (key === 'eod') { setView('eod'); return }
+    if (key === 'feedback') { setView('feedback'); return }
     if (key === 'leaderboard') { setView('leaderboard'); return }
     if (key === 'attendance' && locked) { setView('attendance'); return }
     if (key === 'gauntlet') { setView('gauntlet'); return }
@@ -98,6 +115,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       ...(isManager ? [{ key: 'hq', label: 'Overview', active: view === 'hq', go: () => setView('hq') }] : []),
       { key: 'attendance', label: 'Attendance', active: view === 'attendance', go: () => setView('attendance') },
       { key: 'leaderboard', label: 'Leaderboard', active: view === 'leaderboard', go: () => setView('leaderboard') },
+      ...(isManager ? [{ key: 'feedback', label: 'Feedback', active: view === 'feedback', go: () => setView('feedback') }] : []),
     ]
     : section === 'tasks' ? taskTeams.map(t => ({
       key: t.id, teamId: t.id, label: t.name, renamable: true,
@@ -162,6 +180,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     pd: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></>,
     attendance: <><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></>,
     leaderboard: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></>,
+    feedback: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
     eod: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></>,
   }
   const Icon = ({ name, size = 18 }) => (
@@ -193,7 +212,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
   return (
   <>
-    <aside className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
+    <aside id="main-sidebar" className={`sidebar ${menuOpen ? 'open' : ''}`} aria-label="Main navigation">
       <div className="sb-brand">
         <div className="brand-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -241,7 +260,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           <button className="sb-foot-btn" disabled={!!backup} onClick={async () => {
             try {
               const data = await exportAll(t => setBackup(t))
-              downloadJson(data, `team-manager-backup-${new Date().toLocaleDateString('en-CA')}.json`)
+              downloadJson(data, `team-manager-backup-${denverToday()}.json`)
             } catch (e) { window.alert(`Backup failed: ${e.message}`) }
             setBackup(null)
           }} title="Download every table as one file">
@@ -260,7 +279,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
     <header className="header topbar">
       <div className="tb-row">
-        <button className="hamburger" onClick={() => setMenuOpen(m => !m)} aria-label="Open menu">
+        <button className="hamburger" onClick={() => setMenuOpen(m => !m)} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="main-sidebar">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
         <span className={`tb-title ${subTabs.length ? '' : 'solo'}`}>{pageTitle}</span>
@@ -319,13 +338,11 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
           {isManager && view === 'daily' && (
             <div className="day-picker">
               {Array.from({ length: 7 }, (_, i) => {
-                const today = new Date()
-                const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)
-                const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-                const dayAbbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]
+                const dateStr = addDays(today, i)
+                const dayAbbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dowOf(dateStr)]
                 return (
                   <button key={dateStr} className={`day-btn ${selectedDay === dateStr ? 'active' : ''}`} onClick={() => setSelectedDay(dateStr)}>
-                    {dayAbbr} {d.getDate()}
+                    {dayAbbr} {Number(dateStr.slice(8))}
                   </button>
                 )
               })}
@@ -337,10 +354,10 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
     {confirmReset && (
       <div className="modal-overlay" onClick={() => setConfirmReset(false)}>
-        <div className="modal" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-reset" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
           <div className="modal-header">
-            <h2>Start New Week?</h2>
-            <button className="modal-close" onClick={() => setConfirmReset(false)}>✕</button>
+            <h2 id="dlg-reset">Start New Week?</h2>
+            <button className="modal-close" aria-label="Close" onClick={() => setConfirmReset(false)}>✕</button>
           </div>
           <div className="modal-body">
             <p style={{ fontSize: 14, color: 'var(--gray-600)', lineHeight: 1.6 }}>
@@ -362,15 +379,17 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
     {loginModal && (
       <div className="modal-overlay" onClick={() => { setLoginModal(false); setPassword(''); setLoginError(false) }}>
-        <div className="modal" style={{ maxWidth: 360 }} onClick={e => e.stopPropagation()}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-login" style={{ maxWidth: 360 }} onClick={e => e.stopPropagation()}>
           <div className="modal-header">
-            <h2>Manager Login</h2>
-            <button className="modal-close" onClick={() => { setLoginModal(false); setPassword(''); setLoginError(false) }}>✕</button>
+            <h2 id="dlg-login">Manager Login</h2>
+            <button className="modal-close" aria-label="Close" onClick={() => { setLoginModal(false); setPassword(''); setLoginError(false) }}>✕</button>
           </div>
           <form onSubmit={handleLoginSubmit}>
             <div className="modal-body">
-              <label className="field-label">Password</label>
+              <label className="field-label" htmlFor="mgr-pw">Password</label>
               <input
+                id="mgr-pw"
+                autoComplete="current-password"
                 className={`field-input ${loginError ? 'input-error' : ''}`}
                 type="password"
                 value={password}
@@ -391,15 +410,16 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
 
     {addTeamModal && (
       <div className="modal-overlay" onClick={() => { setAddTeamModal(false); setNewTeamName('') }}>
-        <div className="modal" style={{ maxWidth: 360 }} onClick={e => e.stopPropagation()}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="dlg-team" style={{ maxWidth: 360 }} onClick={e => e.stopPropagation()}>
           <div className="modal-header">
-            <h2>Add New Team</h2>
-            <button className="modal-close" onClick={() => { setAddTeamModal(false); setNewTeamName('') }}>✕</button>
+            <h2 id="dlg-team">Add New Team</h2>
+            <button className="modal-close" aria-label="Close" onClick={() => { setAddTeamModal(false); setNewTeamName('') }}>✕</button>
           </div>
           <form onSubmit={handleAddTeam}>
             <div className="modal-body">
-              <label className="field-label">Team Name</label>
+              <label className="field-label" htmlFor="team-name">Team Name</label>
               <input
+                id="team-name"
                 className="field-input"
                 type="text"
                 value={newTeamName}

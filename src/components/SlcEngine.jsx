@@ -24,6 +24,9 @@ export default function SlcEngine() {
   const [loading, setLoading] = useState(true)
   const [addOpen, setAddOpen] = useState(false)
   const [addName, setAddName] = useState('')
+  const [err, setErr] = useState(null)
+  const fail = (what, e) => { console.error(e); setErr(`${what}: ${e.message || e}`) }
+  useEffect(() => { if (!err) return; const t = setTimeout(() => setErr(null), 6000); return () => clearTimeout(t) }, [err])
 
   useEffect(() => { loadAll() }, [])
 
@@ -36,7 +39,7 @@ export default function SlcEngine() {
       supabase.from('engine_employees').select('*').order('sort_order').order('created_at'),
       supabase.from('attendance_members').select('name').order('name'),
     ])
-    if (eErr) console.error(eErr)
+    if (eErr) fail("Couldn't load the board", eErr)
     if (aErr) console.error(aErr)
     setEmployees(engData || [])
     setAttendanceNames((attData || []).map(a => a.name))
@@ -53,23 +56,29 @@ export default function SlcEngine() {
       sort_order: employees.length,
     }
     const { error } = await supabase.from('engine_employees').insert(row)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't add", error); return }
     setEmployees(prev => [...prev, row])
     setAddName('')
     setAddOpen(false)
   }
 
   async function removeEmployee(id) {
+    const emp = employees.find(e => e.id === id)
+    if (!window.confirm(`Remove ${emp?.name || 'this person'} from the board? Their notes will be deleted.`)) return
     const { error } = await supabase.from('engine_employees').delete().eq('id', id)
-    if (error) { console.error(error); return }
+    if (error) { fail("Couldn't remove", error); return }
     setEmployees(prev => prev.filter(e => e.id !== id))
   }
 
   // Optimistic field update + persist.
   async function updateField(id, field, value) {
+    const old = employees.find(e => e.id === id)?.[field]
     setEmployees(prev => prev.map(e => e.id === id ? { ...e, [field]: value } : e))
     const { error } = await supabase.from('engine_employees').update({ [field]: value }).eq('id', id)
-    if (error) console.error(error)
+    if (error) {
+      setEmployees(prev => prev.map(e => e.id === id ? { ...e, [field]: old } : e)) // put it back
+      fail("Couldn't save, change undone", error)
+    }
   }
 
   if (loading) {
@@ -90,6 +99,7 @@ export default function SlcEngine() {
         <button className="btn btn-primary" onClick={() => setAddOpen(true)}>+ Add Employee</button>
       </div>
 
+      {err && <div className="engine-err" role="alert">{err}</div>}
       {employees.length === 0 && (
         <div className="engine-empty">
           <p>No employees on the board yet.</p>
@@ -161,6 +171,7 @@ export default function SlcEngine() {
                 <textarea
                   className="engine-textarea"
                   rows={2}
+                  key={emp.id + ':' + (emp.comments || '')}
                   defaultValue={emp.comments || ''}
                   placeholder="Priorities from the last 1-on-1..."
                   onBlur={e => { if (e.target.value !== (emp.comments || '')) updateField(emp.id, 'comments', e.target.value) }}
@@ -173,6 +184,7 @@ export default function SlcEngine() {
                   <textarea
                     className="engine-textarea"
                     rows={2}
+                    key={emp.id + ':' + (emp.strengths || '')}
                     defaultValue={emp.strengths || ''}
                     placeholder="e.g. Great at bidding house cleanouts"
                     onBlur={e => { if (e.target.value !== (emp.strengths || '')) updateField(emp.id, 'strengths', e.target.value) }}
@@ -183,6 +195,7 @@ export default function SlcEngine() {
                   <textarea
                     className="engine-textarea"
                     rows={2}
+                    key={emp.id + ':' + (emp.weaknesses || '')}
                     defaultValue={emp.weaknesses || ''}
                     placeholder="e.g. Struggles on bedload / dirt jobs"
                     onBlur={e => { if (e.target.value !== (emp.weaknesses || '')) updateField(emp.id, 'weaknesses', e.target.value) }}

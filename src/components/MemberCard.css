@@ -94,15 +94,6 @@
   text-align: right;
 }
 
-.expand-icon {
-  color: var(--gray-300);
-  line-height: 0;
-  transition: transform 0.2s;
-}
-
-.expand-icon.open {
-  transform: rotate(180deg);
-}
 
 .member-tasks {
   padding: 10px 12px 12px;

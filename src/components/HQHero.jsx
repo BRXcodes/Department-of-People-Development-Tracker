@@ -25,8 +25,9 @@ export function CountUp({ value }) {
   return <>{useCountUp(value)}</>
 }
 
+import { denverWall } from '../dates'
 function greeting() {
-  const h = new Date().getHours()
+  const h = denverWall().getHours()
   if (h < 12) return 'Good morning'
   if (h < 17) return 'Good afternoon'
   return 'Good evening'
@@ -35,7 +36,7 @@ function greeting() {
 // Compact hero: greeting + date, then the headline. The headline count is the number of rows in
 // the "Needs you today" list, and tapping it scrolls there.
 export default function HQHero({ needCount, onJump, onFind }) {
-  const date = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  const date = denverWall().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
   const done = needCount === 0
   return (
     <section className="hero" aria-label="Today at a glance">

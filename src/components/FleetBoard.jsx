@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { buildFleet, summarize, inferCategory, CATEGORY, PRIORITY_LABEL, daysOpen, ageLabel, STALE_DAYS, truckNumber } from '../fleetLogic'
 import { updateIssue, deleteIssue, hasFleetColumns, getMyName, setMyName } from '../fleetData'
+import { useFleetSync } from '../fleetSync'
 import FleetReport from './FleetReport'
-import { fetchRecentReports } from '../eodData'
-import { latestByTruck, isFresh, statusLabel } from '../eodLogic'
+import { loadYardStatus } from '../eodData'
+import { isFresh, isFreshStatus, statusLabel } from '../eodLogic'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 
@@ -29,10 +30,15 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
   const [editingName, setEditingName] = useState(false)
   const [colsReady, setColsReady] = useState(true)
   const toastTimer = useRef(null)
-
+  const truckIds = useMemo(() => trucks.map(t => t.id), [trucks])
+  useFleetSync(truckIds, setTasks)
   useEffect(() => { hasFleetColumns().then(setColsReady) }, [])
   const [eod, setEod] = useState({})
-  useEffect(() => { fetchRecentReports(2).then(r => setEod(latestByTruck(r.reports))) }, [])
+  useEffect(() => {
+    let live = true
+    loadYardStatus(truckIds, 2).then(y => { if (live) setEod(y.byTruck || {}) }).catch(() => {})
+    return () => { live = false }
+  }, [truckIds])
   useEffect(() => {
     const sync = () => setName(getMyName())
     window.addEventListener('tm-fleet-name', sync)
@@ -83,12 +89,17 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
   }
 
   async function reopen(issue, fromUndo = false) {
+    const cur = tasks.find(t => t.id === issue.id) || issue
     const fields = { resolved_at: null, resolved_by: null }
+    const was = { resolved_at: cur.resolved_at, resolved_by: cur.resolved_by }
     patch(issue.id, fields)
     try {
       await updateIssue(issue.id, fields)
       showToast({ text: fromUndo ? 'Undone' : `Reopened: ${issue.name}` })
-    } catch (e) { showToast({ text: `Couldn't save: ${e.message}` }) }
+    } catch (e) {
+      patch(issue.id, was)
+      showToast({ text: `Couldn't save: ${e.message}` })
+    }
   }
 
   async function remove(issue) {
@@ -152,7 +163,7 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
       <div className="fl-filters" role="tablist">
         {FILTERS.map(f => {
           const n = f.key === 'all' ? fleet.length : f.key === 'down' ? sum.down : sum[f.key]
-          if (f.key === 'down' && n === 0) return null
+          if (f.key === 'down' && n === 0 && filter !== 'down') return null
           return (
             <button key={f.key} role="tab" aria-selected={filter === f.key}
               className={`fl-filter f-${f.key} ${filter === f.key ? 'active' : ''}`} onClick={() => setFilter(f.key)}>
@@ -192,8 +203,8 @@ export default function FleetBoard({ trucks, tasks, isManager, setTasks, onEdit 
                     </span>
                   </>
                 )}
-                {isFresh(eod[r.truck.id]) && (
-                  <span className="fl-tile-eod">EOD: {statusLabel(eod[r.truck.id])} · {eod[r.truck.id].gas === 'full' ? 'full gas' : `${eod[r.truck.id].gas} gas`}</span>
+                {isFreshStatus(eod[r.truck.id]) && (
+                  <span className="fl-tile-eod">EOD: {statusLabel(eod[r.truck.id])}{isFresh(eod[r.truck.id].report) ? ` · ${eod[r.truck.id].report.gas === 'full' ? 'full gas' : `${eod[r.truck.id].report.gas} gas`}` : ''}</span>
                 )}
                 <span className="fl-chev" aria-hidden="true">›</span>
               </button>

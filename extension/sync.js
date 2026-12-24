@@ -84,8 +84,13 @@ var TMSync = (function () {
     }
     return out
   }
+  // The routes array inside an /api/routes response (bare array, .routes or .data), or null when the shape is not recognised.
+  // A recognised empty array means "no routes that day"; null means "unexpected response, do not trust it".
+  function routesArray(json) {
+    return Array.isArray(json) ? json : Array.isArray(json?.routes) ? json.routes : Array.isArray(json?.data) ? json.data : null
+  }
   function stripRoutes(json) {
-    const routes = Array.isArray(json) ? json : Array.isArray(json?.routes) ? json.routes : Array.isArray(json?.data) ? json.data : []
+    const routes = routesArray(json) || []
     const jobs = []
     for (const r of routes) {
       const crew = (Array.isArray(r?.crewMembers) ? r.crewMembers : [])
@@ -100,8 +105,16 @@ var TMSync = (function () {
     }
     return jobs
   }
+  // Per-day maps kept in extension storage (stopDigests, dayCounts) would grow forever: keep the last PRUNE_DAYS days.
+  const PRUNE_DAYS = 60
+  function pruneByDay(map, now = new Date()) {
+    const cut = dayStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - PRUNE_DAYS))
+    const out = {}
+    for (const [k, v] of Object.entries(map || {})) if (k >= cut) out[k] = v
+    return out
+  }
   function stopsDigest(rows) { let h = 5381; const t = JSON.stringify(rows); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h) }
-  return { stopsDigest, periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION, routeDates, stripRoutes, ROUTE_LOOKBACK }
+  return { stopsDigest, periods, backfillPeriods, strip, due, MIN_INTERVAL_MIN, FIELDS_TO_KEEP, SYNC_VERSION, routeDates, stripRoutes, routesArray, ROUTE_LOOKBACK, PRUNE_DAYS, pruneByDay }
 })()
 
 if (typeof module !== 'undefined') module.exports = TMSync
