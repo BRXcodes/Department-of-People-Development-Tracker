@@ -187,7 +187,8 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
         )}
       </span>
       {rfresh && r && <span className="eod-row-gas"><GasMeter gas={r.gas} /><small>{r.gas === 'full' ? 'Full' : r.gas}</small></span>}
-      {rfresh && r && (
+      {/* Photos stay on the row until the files are cleaned up (PHOTO_DAYS), not just while the report is fresh. */}
+      {r && r.photos?.length > 0 && daysAgo(r.submitted_at) <= PHOTO_DAYS && (
         <span className="eod-thumbs" aria-hidden="true">
           {r.photos.map(p => <img key={p.slot} src={photoUrl(p.path)} alt="" loading="lazy" onError={e => { e.currentTarget.style.visibility = 'hidden' }} />)}
         </span>
