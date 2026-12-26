@@ -107,6 +107,21 @@ export async function insertStatusUpdate(row) {
   }
   return data
 }
+// Crew assignments (who is in which truck). Needs supabase/eod_crew.sql. { rows, missingTable }
+export async function fetchCrew(days = 14) {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+  const { data, error } = await supabase.from('eod_crew').select('*').gte('day', since).order('day', { ascending: false })
+  if (error) {
+    const missingTable = /does not exist|could not find the table|schema cache/i.test(error.message)
+    return { rows: [], missingTable, error: missingTable ? null : error }
+  }
+  return { rows: data || [], missingTable: false, error: null }
+}
+export async function saveCrew(row) {
+  const { data, error } = await supabase.from('eod_crew').upsert(row, { onConflict: 'day,truck_id' }).select().single()
+  if (error) { const e = new Error(error.message); e.missingTable = /does not exist|could not find the table|schema cache/i.test(error.message); throw e }
+  return data
+}
 // Delete photo folders older than 7 days. Runs at most once a day per device.
 // The storage rules only allow deleting photos older than 7 days, so this can't remove fresh ones.
 export async function cleanupOldPhotos(todayStr) {
