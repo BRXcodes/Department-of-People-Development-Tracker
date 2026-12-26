@@ -33,7 +33,7 @@ test('fleet-only stays in fleet', () => {
   assert.equal(defaultView(fleet), 'dashboard')
 })
 test('engine view needs the engine flag', () => {
-  assert.equal(resolveRoute({ view: 'engine' }, mgr).view, 'hq')
+  assert.equal(resolveRoute({ view: 'engine' }, mgr).view, 'eod')
   assert.equal(resolveRoute({ view: 'engine' }, { isManager: true, isEngine: true }).view, 'engine')
   assert.ok(allowedViews(eng).includes('engine'))
   assert.equal(resolveRoute({ view: 'hq' }, eng).view, 'eod')
@@ -43,4 +43,9 @@ test('manager can open every manager view', () => {
 })
 test('palette tabs are all real manager views', () => {
   for (const t of PALETTE_TABS) assert.ok(MANAGER_VIEWS.includes(t.view), t.view)
+})
+test('managers land on End of Day', () => {
+  assert.equal(defaultView(mgr), 'eod')
+  assert.equal(resolveRoute(null, mgr).view, 'eod')
+  assert.equal(resolveRoute({ view: 'hq' }, mgr).view, 'hq')
 })
