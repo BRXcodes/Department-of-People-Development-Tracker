@@ -4,12 +4,14 @@ import {
   statusLabel, gasLabel, PHOTO_SLOTS, timeLabel, PHOTO_DAYS, downByTruck, downText, LOADS, DUMPS, missingForUpdate, buildUpdate,
   yardStatus,
 } from '../eodLogic'
-import { loadYardStatus, insertStatusUpdate, photoUrl, cleanupOldPhotos } from '../eodData'
+import { loadYardStatus, insertStatusUpdate, photoUrl, cleanupOldPhotos, fetchCrew } from '../eodData'
+import { crewFor, crewLabel, crewHistory, missingEod } from '../eodCrewLogic'
 import { getMyName, setMyName } from '../fleetData'
 import { uid } from '../store'
 import { truckNumber } from '../fleetLogic'
-import { denverToday } from '../dates'
+import { denverToday, denverDayOf, denverWall } from '../dates'
 import EodForm from './EodForm'
+import EodCrew from './EodCrew'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 import './Eod.css'
@@ -96,11 +98,13 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
   const [openId, setOpenId] = useState(null)
   const [form, setForm] = useState(null)       // { truckId } | null
   const [lightbox, setLightbox] = useState(null)
+  const [crew, setCrew] = useState([]) // eod_crew rows (who was in which truck); empty if the table isn't set up
   const [showNone, setShowNone] = useState(false) // trucks with no EOD are folded into one row
   const handledHash = useRef(false)
 
   const load = useCallback(async () => {
     const y = await loadYardStatus(trucksRef.current.map(t => t.id), PHOTO_DAYS + 1)
+    fetchCrew(14).then(c => setCrew(c.rows)).catch(() => {})
     setState({ loading: false, reports: y.reports, updates: y.updates, error: y.error, missingTable: y.missingTable, updatesMissing: y.updatesMissing, updatesError: y.updatesError, partial: y.partial })
   }, [])
 
@@ -139,9 +143,12 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
       const st = byTruck[t.id] || null
       const fresh = isFreshStatus(st)   // status is recent (EOD or manager update)
       const rfresh = isFresh(r)         // the EOD report itself is recent: gas, photos and flags belong to it
-      return { truck: t, r, st, fresh, rfresh, flags: reportFlags(r), down: downs[t.id] || null }
+      const day = denverToday(), hour = denverWall().getHours()
+      const crewToday = crewFor(crew, t.id, day)
+      const missing = missingEod(crew, t.id, r?.submitted_at || null, day, hour, denverDayOf)
+      return { truck: t, r, st, fresh, rfresh, flags: reportFlags(r), down: downs[t.id] || null, crewToday, missing }
     })
-    .sort((a, b) => (b.down ? 1 : 0) - (a.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, byTruck, downs])
+    .sort((a, b) => (b.down ? 1 : 0) - (a.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, byTruck, downs, crew])
   const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, rows.filter(x => matchesFilter(f.key, x.st, x.fresh, x.down)).length])), [rows])
   const shown = rows.filter(x => matchesFilter(filter, x.st, x.fresh, x.down))
   const downCount = rows.filter(x => x.down).length
@@ -161,7 +168,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     setEditing(false)
   }
   const noEod = shown.filter(x => !x.down && !x.st) // never had an End of Day or an update
-  const renderRow = ({ truck, r, st, rfresh, flags, down }) => down ? (
+  const renderRow = ({ truck, r, st, rfresh, flags, down, crewToday, missing }) => down ? (
     <button key={truck.id} className="eod-row s-down" onClick={() => { setOpenId(truck.id); setEditing(false) }}>
       <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
       <span className="eod-row-main">
@@ -178,6 +185,8 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
         <span className="eod-row-meta">
           {st ? <>{st.source === 'update' ? 'Updated by ' : ''}{st.by} · {timeLabel(st.at)}</> : 'No End of Day on record'}
         </span>
+        {crewToday && crewLabel(crewToday) && <span className="eod-row-crew">In the truck: {crewLabel(crewToday)}</span>}
+        {missing && <span className="eod-flags"><em className="eod-flag bad">No EOD from {missing.people.join(', ')}</em></span>}
         {st?.note && <span className="eod-row-comment">“{st.note}”</span>}
         {((rfresh && flags.length > 0) || (!rfresh && r)) && (
           <span className="eod-flags">
@@ -279,6 +288,12 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
                   {open.st.note && <p>“{open.st.note}”</p>}
                 </div>
               )}
+              {(() => { const h = crewHistory(crew.filter(c => c.day !== denverToday()), open.truck.id, 7); return h.length ? (
+                <div className="eod-crew-log"><b>Past crews</b>
+                  {h.map(c => <span key={c.day}>{new Date(`${c.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })} · {crewLabel(c)}</span>)}
+                </div>) : null })()}
+              {open.missing && <p className="eod-flag block bad">No End of Day yet for {new Date(`${open.missing.day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}. Crew was {open.missing.people.join(', ')}.</p>}
+              {isManager && <EodCrew key={open.truck.id} truck={open.truck} rows={crew} onSaved={row => setCrew(cs => [row, ...cs.filter(c => !(c.day === row.day && c.truck_id === row.truck_id))])} />}
               {isManager && (editing ? (
                 <StatusForm key={open.truck.id} truck={open.truck} st={open.st} missingTable={state.updatesMissing} onSaved={onStatusSaved} onCancel={() => setEditing(false)} />
               ) : (
