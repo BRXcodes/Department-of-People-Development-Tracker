@@ -42,7 +42,6 @@ import './App.css'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 const MANAGER_PASSWORD = 'BOLT' // case-sensitive. Login only: never reuse it as the Gauntlet coach code.
-const LAST_ROUTE_KEY = 'last_route'
 const TEAM_KEY = 'active_team'
 
 const PAGE_TITLES = { ...Object.fromEntries(PALETTE_TABS.map(t => [t.view, t.label])), daily: 'Daily Check-in', feedback: 'Feedback', safety: 'Safety', pd: 'People Development', scenarios: 'People Development', engine: 'The SLC Engine', dashboard: 'Tasks', slc: 'SLC Calendar' }
@@ -59,10 +58,6 @@ function sessionRole() {
 function initialRoute(role) {
   const fromHash = parseHash(window.location.hash)
   if (fromHash) return resolveRoute(fromHash, role)
-  if (role.isManager && !role.fleetOnly) {
-    const saved = parseHash(readStore(LAST_ROUTE_KEY, ''))
-    if (saved) return resolveRoute(saved, role)
-  }
   return { view: defaultView(role), profileId: null }
 }
 
@@ -140,7 +135,6 @@ export default function App() {
     if (!legacy && window.location.hash !== hash) {
       try { window.history.replaceState({ app: true, i: window.history.state?.i ?? 0 }, '', hash) } catch { /* ignore */ }
     }
-    if (isManager && !fleetOnly) writeStore(LAST_ROUTE_KEY, buildHash({ view: cur.view, profileId: null }))
     const y = scrollMap.current[hash] || 0
     requestAnimationFrame(() => window.scrollTo(0, y))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -263,8 +257,7 @@ export default function App() {
       try { sessionStorage.setItem('mgr', '1') } catch { /* ignore */ }
       const next = { isManager: true, fleetOnly: false, isEngine }
       setIsManager(true); setFleetOnly(false)
-      const saved = parseHash(readStore(LAST_ROUTE_KEY, ''))
-      navigate(saved || { view: 'hq' }, { replace: true, as: next })
+      navigate({ view: 'eod' }, { replace: true, as: next })
       return true
     }
     if (password.trim().toLowerCase() === 'fleet') {

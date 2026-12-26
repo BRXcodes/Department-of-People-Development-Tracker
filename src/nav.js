@@ -22,7 +22,7 @@ export function allowedViews(role) {
 export function defaultView(role) {
   const { isManager, fleetOnly } = roleOf(role)
   if (isManager && fleetOnly) return 'dashboard'
-  return isManager ? 'hq' : 'eod'
+  return 'eod' // End of Day is the page used most, for managers too
 }
 
 const VIEW_RE = /^[a-z]+$/
