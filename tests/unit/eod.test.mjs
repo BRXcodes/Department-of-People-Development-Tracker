@@ -84,7 +84,8 @@ console.log('dump tests pass')
   assert.equal(E.matchesFilter('none', partialOrtiz, true, null), false)
   assert.equal(E.matchesFilter('none', null, false, null), true)          // nothing on record
   assert.equal(E.matchesFilter('mt', null, false, null), false)
-  assert.equal(E.matchesFilter('partial', partialOrtiz, true, [{}]), false) // can't-drive trucks only under All / Can't drive
+  assert.equal(E.matchesFilter('partial', partialOrtiz, true, [{}]), true) // a can't-drive truck still shows under its status
+  assert.equal(E.matchesFilter('mt', partialOrtiz, true, [{}]), false)
   // update form rules
   assert.deepEqual(E.missingForUpdate({ load: 'partial', dump: null, name: ' ' }), ['where it dumps', 'your name'])
   assert.deepEqual(E.missingForUpdate({ load: 'mt', name: 'Mo' }), [])

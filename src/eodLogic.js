@@ -171,7 +171,6 @@ export function ageLabel(iso, now = Date.now()) {
 export function matchesFilter(filter, st, fresh, down) {
   if (filter === 'all') return true
   if (filter === 'down') return !!down
-  if (down) return false // can't-drive trucks only show under All and Can't drive
   if (filter === 'none') return !st
   if (!st) return false
   if (filter === 'mt') return st.load === 'mt'

@@ -142,9 +142,10 @@
 }
 /* Can't drive (from the Fleet board) */
 .s-down { --st: var(--bad); --st-fg: var(--bad-fg); --st-bg: var(--bad-bg); }
-.eod-row.s-down { background: var(--bad-bg); border-color: var(--bad); }
-.eod-row.s-down .eod-row-status { display: inline-flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: 0.02em; }
-.eod-row.s-down .eod-row-meta { color: var(--bad-fg); }
+/* Can't drive: the truck keeps its normal status; a red banner and red outline make it impossible to miss. */
+.eod-row.is-down { background: var(--bad-bg); border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.eod-down-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: var(--bad); border-radius: 6px; padding: 3px 8px; align-self: flex-start; max-width: 100%; }
+.eod-down-banner em { font-style: normal; font-weight: 600; text-transform: none; letter-spacing: 0; flex-basis: 100%; }
 .eod-down-count { color: var(--bad-fg); font-weight: 700; }
 .eod-f-down.active, .eod-f-down { color: var(--bad-fg); }
 .eod-down-box { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 12px; border-radius: 10px; background: var(--bad-bg); border: 1px solid var(--bad); color: var(--bad-fg); font-size: 13px; }
