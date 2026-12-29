@@ -168,19 +168,11 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     setEditing(false)
   }
   const noEod = shown.filter(x => !x.down && !x.st) // never had an End of Day or an update
-  const renderRow = ({ truck, r, st, rfresh, flags, down, crewToday, missing }) => down ? (
-    <button key={truck.id} className="eod-row s-down" onClick={() => { setOpenId(truck.id); setEditing(false) }}>
+  const renderRow = ({ truck, r, st, rfresh, flags, down, crewToday, missing }) => (
+    <button key={truck.id} className={`eod-row s-${statusClass(st)}${down ? ' is-down' : ''}`} onClick={() => { setOpenId(truck.id); setEditing(false) }}>
       <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
       <span className="eod-row-main">
-        <span className="eod-row-status"><FIcon name="stop" size={17} stroke={2.6} /> Can't drive</span>
-        <span className="eod-row-meta"><b>Don't send this truck out.</b> {downText(down)}</span>
-      </span>
-      <span className="fl-chev" aria-hidden="true">›</span>
-    </button>
-  ) : (
-    <button key={truck.id} className={`eod-row s-${statusClass(st)}`} onClick={() => { setOpenId(truck.id); setEditing(false) }}>
-      <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
-      <span className="eod-row-main">
+        {down && <span className="eod-down-banner"><FIcon name="stop" size={14} stroke={2.8} /> Can't drive<em>Don't send this truck out. {downText(down)}</em></span>}
         <span className="eod-row-status">{st ? statusLabel(st) : 'No EOD'}</span>
         <span className="eod-row-meta">
           {st ? <>{st.source === 'update' ? 'Updated by ' : ''}{st.by} · {timeLabel(st.at)}</> : 'No End of Day on record'}
