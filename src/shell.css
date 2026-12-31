@@ -108,6 +108,7 @@
 .topbar .sub-tab-btn { color: var(--chrome-muted); font-size: 13px; padding: 7px 12px; }
 .topbar .sub-tab.active .sub-tab-btn { color: var(--chrome-fg); }
 .topbar .sub-tab-btn:hover { color: var(--chrome-fg); }
+.sub-tab-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; margin-left: 5px; border-radius: 999px; background: var(--bad, #F43F5E); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 1; vertical-align: middle; }
 .topbar .team-tab-rename { color: var(--chrome-muted); padding: 0 8px 0 0; }
 .topbar .team-tab-add {
   border: 1px dashed var(--chrome-line) !important; color: var(--chrome-muted) !important;

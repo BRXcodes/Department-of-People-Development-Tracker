@@ -48,6 +48,8 @@ export function missingForSubmit(form) {
   if (LOW_GAS.has(form.gas) && !String(form.gasNote || '').trim()) out.push('why it isn\'t gassed')
   const photosLeft = PHOTO_SLOTS.filter(s => !form.photos?.[s.key]?.path).length
   if (photosLeft) out.push(`${photosLeft} photo${photosLeft === 1 ? '' : 's'}`)
+  if (form.gassedUp == null) out.push('gassed up?')
+  if (form.gassedUp && !form.fuelPhotoDone) out.push('pump photo')
   if (!String(form.name || '').trim()) out.push('your name')
   return out
 }
@@ -102,6 +104,12 @@ export function isFresh(r, now = Date.now()) {
 
 export function photoPath(dayStr, truckNum, slot, id) {
   return `${dayStr}/${truckNum}-${slot}-${id}.jpg`
+}
+// Fuel pump-screen photos live under their own top-level folder (not a YYYY-MM-DD one), so the 7-day EOD
+// photo cleanup (expiredFolders, which only matches date-named root folders) never touches them. They are
+// kept for the whole rebate audit, not just a week.
+export function fuelPhotoPath(dayStr, truckNum, id) {
+  return `fuel/${dayStr}/${truckNum}-${id}.jpg`
 }
 
 // Date folders ("2026-12-08") older than PHOTO_DAYS, given today's date string.

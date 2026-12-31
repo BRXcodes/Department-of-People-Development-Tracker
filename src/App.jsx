@@ -18,6 +18,9 @@ import ToastHost from './components/Toast'
 import Attendance from './components/Attendance'
 import Leaderboard from './components/Leaderboard'
 import EodYard from './components/EodYard'
+import FleetFuel from './components/FleetFuel'
+import { fetchFuelLogs } from './eodData'
+import { needsAttention } from './fuelLogic'
 import FleetReport from './components/FleetReport'
 import Feedback from './components/Feedback'
 // Everything else loads when first opened.
@@ -236,6 +239,18 @@ export default function App() {
   // Fleet sync: keep truck issues fresh on the pages that show them (hook owned by the fleet builder).
   const truckIds = useMemo(() => yardTrucks.map(m => m.id), [yardTrucks])
   useFleetSync(truckIds, setTasks, boardState === 'ready' && ['eod', 'dashboard', 'daily'].includes(view))
+  // Fuel tab badge: how many pump photos are waiting for a manager's approve/correct. Light poll, manager-only.
+  const [fuelAttn, setFuelAttn] = useState(0)
+  useEffect(() => {
+    if (!isManager) { setFuelAttn(0); return }
+    let live = true
+    const check = () => fetchFuelLogs(14).then(r => { if (live) setFuelAttn(needsAttention(r.rows).length) }).catch(() => {})
+    check()
+    const id = setInterval(check, 5 * 60000)
+    const onVis = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { live = false; clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
+  }, [isManager])
 
   // The page a person was on before opening Feedback (sent along with their message).
   const fromView = useRef('')
@@ -450,6 +465,7 @@ export default function App() {
       case 'gauntlet': return <Gauntlet />
       case 'feedback': return <Feedback isManager={showHq} page={fromView.current} />
       case 'eod': return <EodYard trucks={yardTrucks} tasks={tasks} onReport={() => setReportOpen(true)} isManager={isManager} />
+      case 'fuel': return <FleetFuel trucks={yardTrucks} isManager={isManager} />
       case 'hq':
         if (!showHq) return null
         return profileId
@@ -511,6 +527,7 @@ export default function App() {
         onOpenPalette={() => { setPaletteSeen(true); setPaletteOpen(true) }}
         locked={locked}
         fleetOnly={fleetOnly}
+        fuelAttn={fuelAttn}
       />
       <main className="main" id="main">
         {/* The profile page prints its own h1; every other page gets one here. */}

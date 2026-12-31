@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../store'
-import { LOADS, DUMPS, GAS, LOW_GAS, PHOTO_SLOTS, missingForSubmit, buildReport, photoPath, statusLabel, gasLabel } from '../eodLogic'
-import { compressImage, uploadPhoto, photoUrl, insertReport, saveDraft, loadDraft, clearDraft } from '../eodData'
+import { LOADS, DUMPS, GAS, LOW_GAS, PHOTO_SLOTS, missingForSubmit, buildReport, photoPath, fuelPhotoPath, statusLabel, gasLabel } from '../eodLogic'
+import { compressImage, uploadPhoto, photoUrl, insertReport, insertFuelLog, saveDraft, loadDraft, clearDraft } from '../eodData'
+import { buildFuelLog } from '../fuelLogic'
+import { readPumpPhoto } from '../fuelOcr'
 import { getMyName, setMyName } from '../fleetData'
 import { truckNumber } from '../fleetLogic'
 import FIcon from './FleetIcons'
@@ -10,7 +12,7 @@ import './Eod.css'
 
 import { denverToday } from '../dates'
 const todayStr = () => denverToday()
-const emptyForm = truckId => ({ truckId: truckId || null, load: null, dump: null, gas: null, gasNote: '', name: getMyName(), photos: {} })
+const emptyForm = truckId => ({ truckId: truckId || null, load: null, dump: null, gas: null, gasNote: '', gassedUp: null, name: getMyName(), photos: {} })
 
 export default function EodForm({ trucks, downs = {}, presetTruckId = null, onClose, onSubmitted }) {
   // A draft is restored only when the form opens on a specific truck.
@@ -28,6 +30,10 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
   const blobs = useRef({})                        // slot -> compressed blob, kept for retry
+  const [fuelPhoto, setFuelPhoto] = useState(null) // { path, preview } | null, once the pump photo is uploaded
+  const [fuelOcr, setFuelOcr] = useState(null)     // 'reading' | { total, gallons } | 'failed'
+  const [fuelErr, setFuelErr] = useState(null)
+  const fuelIdRef = useRef(null)
 
   const truck = trucks.find(t => t.id === form.truckId)
   const sortedTrucks = useMemo(() => [...trucks].sort((a, b) => truckNumber(a.name) - truckNumber(b.name)), [trucks])
@@ -80,12 +86,40 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
     if (b) startUpload(slot, b.blob, b.takenAt)
   }
 
+  // Fuel: snap the pump screen, upload it, OCR it right there so the number shows before submitting.
+  // A misread is fine — it lands unapproved either way, for a manager to confirm or correct later.
+  async function onFuelPhoto(file) {
+    if (!file) return
+    setFuelErr(null); setFuelOcr('reading')
+    if (!fuelIdRef.current) fuelIdRef.current = uid()
+    try {
+      const blob = await compressImage(file)
+      setFuelPhoto(p => { if (p?.preview) URL.revokeObjectURL(p.preview); return { preview: URL.createObjectURL(blob), path: null } })
+      const path = fuelPhotoPath(todayStr(), truckNumber(truck?.name || '') === Infinity ? 'x' : truckNumber(truck.name), fuelIdRef.current)
+      const [, read] = await Promise.all([uploadPhoto(blob, path), readPumpPhoto(blob)])
+      setFuelPhoto(p => ({ ...p, path }))
+      setFuelOcr({ total: read.total, gallons: read.gallons })
+      set({ fuelPhotoDone: true })
+    } catch (e) {
+      setFuelOcr('failed')
+      setFuelErr(e.message)
+    }
+  }
+
   async function submit() {
     if (missing.length || busyUploading || submitting) return
     setSubmitting(true); setError(null)
     const row = buildReport(form, truck.name, idRef.current)
     try {
       await insertReport(row)
+      if (form.gassedUp && fuelPhoto?.path) {
+        const ocr = fuelOcr && fuelOcr !== 'reading' && fuelOcr !== 'failed' ? fuelOcr : { total: null, gallons: null }
+        const fuelRow = buildFuelLog({
+          id: fuelIdRef.current, truckId: form.truckId, truckName: truck.name, day: todayStr(),
+          ocrTotal: ocr.total, ocrGallons: ocr.gallons, photoPath: fuelPhoto.path, loggedBy: form.name.trim(),
+        })
+        try { await insertFuelLog(fuelRow) } catch { /* EOD still counts as sent; fuel can be missing-flagged and redone */ }
+      }
       setMyName(form.name)
       clearDraft()
       const saved = { ...row, submitted_at: new Date().toISOString() }
@@ -177,6 +211,35 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
               {LOW_GAS.has(form.gas) && (
                 <textarea className="field-input eod-gasnote" rows={2} autoFocus value={form.gasNote}
                   onChange={e => set({ gasNote: e.target.value })} placeholder="Why isn't it gassed up? (required)" />
+              )}
+            </section>
+
+            <section>
+              <h3 className="eod-q">Gassed up today?</h3>
+              <div className="eod-seg two">
+                <button type="button" className={`eod-opt ${form.gassedUp === true ? 'on' : ''}`} aria-pressed={form.gassedUp === true}
+                  onClick={() => set({ gassedUp: true })}><b>Yes</b></button>
+                <button type="button" className={`eod-opt ${form.gassedUp === false ? 'on' : ''}`} aria-pressed={form.gassedUp === false}
+                  onClick={() => { set({ gassedUp: false, fuelPhotoDone: false }); setFuelPhoto(null); setFuelOcr(null) }}><b>No</b></button>
+              </div>
+              {form.gassedUp && (
+                <div className="eod-fuel">
+                  <label className="eod-fuel-btn">
+                    <input type="file" accept="image/*" capture="environment" onChange={e => { onFuelPhoto(e.target.files?.[0]); e.target.value = '' }} />
+                    {fuelPhoto?.preview
+                      ? <img src={fuelPhoto.preview} alt="Pump screen" />
+                      : <span className="eod-cam"><FIcon name="plus" size={22} stroke={2.4} /> Photo of the pump screen</span>}
+                  </label>
+                  {fuelOcr === 'reading' && <p className="eod-fuel-hint">Reading the pump…</p>}
+                  {fuelOcr === 'failed' && <p className="eod-fuel-hint err">Couldn't read it ({fuelErr}). The photo is saved — a manager will fill in the numbers.</p>}
+                  {fuelOcr && fuelOcr !== 'reading' && fuelOcr !== 'failed' && (
+                    <p className="eod-fuel-hint">
+                      {fuelOcr.total != null && fuelOcr.gallons != null
+                        ? <>Read <b>${fuelOcr.total.toFixed(2)}</b> for <b>{fuelOcr.gallons.toFixed(2)} gal</b>. A manager will double-check this.</>
+                        : "Couldn't read the numbers clearly — a manager will fill them in from the photo."}
+                    </p>
+                  )}
+                </div>
               )}
             </section>
 
