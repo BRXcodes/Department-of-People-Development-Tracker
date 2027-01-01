@@ -5,12 +5,13 @@ import { truckNumber } from '../fleetLogic'
 import { denverToday } from '../dates'
 import { timeLabel } from '../eodLogic'
 import SodForm from './SodForm'
+import DayToggle from './DayToggle'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 import './Eod.css'
 
 // Start of Day tab: who checked out which truck this morning, and what tools are still out.
-export default function SodBoard({ trucks, isManager }) {
+export default function SodBoard({ trucks, isManager, onSwitchTo }) {
   const [state, setState] = useState({ loading: true, rows: [], missingTable: false, error: null })
   const [form, setForm] = useState(null)   // { truckId } | null
   const [lightbox, setLightbox] = useState(null)
@@ -25,7 +26,7 @@ export default function SodBoard({ trucks, isManager }) {
     <div className="eod">
       <div className="page-head">
         <div>
-          <h2 className="page-title">Start of Day</h2>
+          {onSwitchTo ? <DayToggle active="sod" onSwitch={onSwitchTo} /> : <h2 className="page-title">Start of Day</h2>}
           <p className="page-sub">
             {state.loading ? 'Loading…' : `${today.length} truck${today.length === 1 ? '' : 's'} checked out today${out.length ? ` · ${out.length} with tools out` : ''}`}
           </p>

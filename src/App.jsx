@@ -465,8 +465,8 @@ export default function App() {
       case 'leaderboard': return <Leaderboard />
       case 'gauntlet': return <Gauntlet />
       case 'feedback': return <Feedback isManager={showHq} page={fromView.current} />
-      case 'sod': return <SodBoard trucks={yardTrucks} isManager={isManager} />
-      case 'eod': return <EodYard trucks={yardTrucks} tasks={tasks} onReport={() => setReportOpen(true)} isManager={isManager} />
+      case 'sod': return <SodBoard trucks={yardTrucks} isManager={isManager} onSwitchTo={setView} />
+      case 'eod': return <EodYard trucks={yardTrucks} tasks={tasks} onReport={() => setReportOpen(true)} isManager={isManager} onSwitchTo={setView} />
       case 'fuel': return <FleetFuel trucks={yardTrucks} isManager={isManager} />
       case 'hq':
         if (!showHq) return null
