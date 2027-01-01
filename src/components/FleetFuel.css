@@ -1,0 +1,57 @@
+/* Fuel: pump-photo review + monthly totals, for the gas-station rebate audit. */
+.fuel-page { padding: 0 0 24px; }
+.fl-error { color: var(--bad-fg); font-size: 13px; margin: 8px 0; }
+.fl-empty { color: var(--gray-500); font-size: 13.5px; padding: 10px 0; }
+.fuel-section { margin: 18px 0 26px; }
+.fuel-h { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+
+.fuel-review-list { display: flex; flex-direction: column; gap: 10px; }
+.fuel-review { display: flex; gap: 12px; background: var(--surface, #fff); border: 1px solid var(--border, #e3e5ea); border-radius: 14px; padding: 10px; }
+.fuel-photo-btn { flex-shrink: 0; width: 84px; height: 84px; padding: 0; border: none; border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--surface-2); }
+.fuel-photo-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fuel-review-main { flex: 1; min-width: 0; }
+.fuel-review-who { font-size: 12px; color: var(--gray-500); margin: 0 0 6px; }
+.fuel-review-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fuel-review-fields label { font-size: 11px; font-weight: 700; color: var(--gray-500); display: block; }
+.fuel-review-fields input { margin-top: 2px; min-height: 40px; }
+.fuel-review-calc { font-size: 12.5px; font-weight: 600; color: var(--gray-700); margin: 6px 0 0; }
+.fuel-review-calc.muted { color: var(--gray-500); font-weight: 500; }
+.fuel-approve { margin-top: 8px; min-height: 40px; padding: 0 16px; }
+
+.fuel-missing-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fuel-missing-list li { display: flex; align-items: center; gap: 8px; font-size: 13.5px; background: var(--bad-bg); color: var(--bad-fg); border-radius: 10px; padding: 8px 12px; }
+.fuel-missing-list li b { color: var(--gray-900); font-weight: 700; }
+.fuel-missing-list li span { margin-left: auto; font-weight: 600; }
+
+.fuel-month-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fuel-month-pick { width: auto; min-height: 40px; }
+.fuel-totals { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0 14px; }
+.fuel-totals > div { background: var(--surface, #fff); border: 1px solid var(--border, #e3e5ea); border-radius: 12px; padding: 12px; }
+.fuel-totals > div b { display: block; font-size: 20px; font-weight: 800; }
+.fuel-totals > div span { font-size: 11.5px; color: var(--gray-500); font-weight: 600; }
+.fuel-totals > div.good { background: var(--ok-bg); border-color: var(--ok-line); }
+.fuel-totals > div.good b { color: var(--ok-fg); }
+
+.fuel-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fuel-table th, .fuel-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border, #e3e5ea); }
+.fuel-table th { color: var(--gray-500); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* Crew-facing capture step inside EodForm */
+.eod-fuel { margin-top: 10px; }
+.eod-fuel-btn { display: block; border: 2px dashed var(--border, #d9dce3); border-radius: 12px; overflow: hidden; cursor: pointer; }
+.eod-fuel-btn input { display: none; }
+.eod-fuel-btn img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+.eod-cam { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 110px; color: var(--gray-500); font-size: 13px; font-weight: 600; }
+.eod-fuel-btn { position: relative; }
+.eod-fuel-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.25); }
+.eod-fuel-hint { font-size: 12.5px; color: var(--gray-600); margin: 10px 0 6px; font-weight: 600; }
+.eod-fuel-hint.err { color: var(--bad-fg); }
+.eod-fuel-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.eod-fuel-fields label { font-size: 11px; font-weight: 700; color: var(--gray-500); text-transform: uppercase; letter-spacing: 0.04em; }
+.eod-fuel-fields input { margin-top: 3px; min-height: 44px; font-size: 16px; }
+
+@media (max-width: 700px) {
+  .fuel-review { flex-direction: column; }
+  .fuel-photo-btn { width: 100%; height: 160px; }
+  .fuel-totals { grid-template-columns: repeat(2, 1fr); }
+}

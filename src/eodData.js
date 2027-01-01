@@ -122,6 +122,27 @@ export async function saveCrew(row) {
   if (error) { const e = new Error(error.message); e.missingTable = /does not exist|could not find the table|schema cache/i.test(error.message); throw e }
   return data
 }
+// ---------- Fuel (pump-screen photos, OCR'd on-device, for the gas rebate audit) ----------
+// Needs supabase/fuel_logs.sql. { rows, missingTable }
+export async function fetchFuelLogs(days = 90) {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+  const { data, error } = await supabase.from('fuel_logs').select('*').gte('day', since).order('logged_at', { ascending: false })
+  if (error) {
+    const missingTable = /does not exist|could not find the table|schema cache/i.test(error.message)
+    return { rows: [], missingTable, error: missingTable ? null : error }
+  }
+  return { rows: data || [], missingTable: false, error: null }
+}
+export async function insertFuelLog(row) {
+  const { error } = await supabase.from('fuel_logs').insert(row)
+  if (error) { const e = new Error(error.message); e.missingTable = /does not exist|could not find the table|schema cache/i.test(error.message); throw e }
+  return row
+}
+export async function updateFuelLog(id, patch) {
+  const { data, error } = await supabase.from('fuel_logs').update(patch).eq('id', id).select().single()
+  if (error) throw new Error(error.message)
+  return data
+}
 // Delete photo folders older than 7 days. Runs at most once a day per device.
 // The storage rules only allow deleting photos older than 7 days, so this can't remove fresh ones.
 export async function cleanupOldPhotos(todayStr) {

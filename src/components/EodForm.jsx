@@ -29,6 +29,7 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
   const [done, setDone] = useState(null)
   const blobs = useRef({})                        // slot -> compressed blob, kept for retry
 
+
   const truck = trucks.find(t => t.id === form.truckId)
   const sortedTrucks = useMemo(() => [...trucks].sort((a, b) => truckNumber(a.name) - truckNumber(b.name)), [trucks])
   const busyUploading = Object.values(uploads).includes('uploading')

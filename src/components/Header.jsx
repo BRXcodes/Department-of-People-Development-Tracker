@@ -6,7 +6,7 @@ import { useToday, denverToday, addDays, dowOf } from '../dates'
 
 const TRUCK_TEAM_NAME = 'Truck Maintenance'
 
-export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette, locked = false, fleetOnly = false }) {
+export default function Header({ view, setView, selectedDay, setSelectedDay, onOpenAssign, onOpenMembers, onOpenNotify, onResetWeek, isManager, onLogin, onLogout, teams, activeTeamId, onSelectTeam, onAddTeam, onRenameTeam, isTruckTeam, weekStart, theme, onToggleTheme, isEngine, onOpenPalette, locked = false, fleetOnly = false, fuelAttn = 0 }) {
   const today = useToday()
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -62,7 +62,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
     : view === 'engine' ? 'engine'
     : locked ? (['leaderboard', 'attendance', 'feedback'].includes(view) ? view : 'eod') :
     ['hq', 'attendance', 'leaderboard', 'feedback'].includes(view) ? 'people'
-    : ['shop', 'eod', 'safety'].includes(view) ? 'fleet'
+    : ['shop', 'eod', 'fuel', 'safety'].includes(view) ? 'fleet'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
     : ['slc', 'dayplan', 'loco'].includes(view) ? 'planning'
     : view === 'engine' ? 'engine'
@@ -122,8 +122,9 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       active: t.id === activeTeamId, go: () => selectTaskTeam(t.id),
     }))
     : section === 'fleet' ? [
-      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && !['shop', 'eod', 'safety'].includes(view), go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && !['shop', 'eod', 'fuel', 'safety'].includes(view), go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
       { key: 'eod', label: 'End of Day', active: view === 'eod', go: () => setView('eod') },
+      ...(isManager ? [{ key: 'fuel', label: 'Fuel', badge: fuelAttn || null, active: view === 'fuel', go: () => setView('fuel') }] : []),
       { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
       { key: 'safety', label: 'Safety', active: view === 'safety', go: () => setView('safety') },
     ]
@@ -293,7 +294,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
                 </form>
               ) : (
                 <>
-                  <button className="sub-tab-btn" role="tab" aria-selected={t.active} onClick={t.go}>{t.label}</button>
+                  <button className="sub-tab-btn" role="tab" aria-selected={t.active} onClick={t.go}>{t.label}{t.badge ? <span className="sub-tab-badge">{t.badge}</span> : null}</button>
                   {t.renamable && isManager && t.active && (
                     <button className="team-tab-rename" onClick={() => startRename(teams.find(x => x.id === t.teamId))} title="Rename team" aria-label="Rename team">
                       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

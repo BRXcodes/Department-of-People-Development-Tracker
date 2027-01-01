@@ -21,6 +21,7 @@ const PATHS = {
   more: <><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></>,
   undo: <><path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 8"/></>,
   user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
+  fuel: <><path d="M3 22V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M3 11h11"/><path d="M14 8h2l3 3v6a1.5 1.5 0 0 1-3 0v-2h-2"/><path d="M6 15h5"/></>,
 }
 
 export default function FIcon({ name, size = 18, stroke = 2 }) {

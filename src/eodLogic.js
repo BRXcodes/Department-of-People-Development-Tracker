@@ -103,6 +103,12 @@ export function isFresh(r, now = Date.now()) {
 export function photoPath(dayStr, truckNum, slot, id) {
   return `${dayStr}/${truckNum}-${slot}-${id}.jpg`
 }
+// Fuel pump-screen photos live under their own top-level folder (not a YYYY-MM-DD one), so the 7-day EOD
+// photo cleanup (expiredFolders, which only matches date-named root folders) never touches them. They are
+// kept for the whole rebate audit, not just a week.
+export function fuelPhotoPath(dayStr, truckNum, id) {
+  return `fuel/${dayStr}/${truckNum}-${id}.jpg`
+}
 
 // Date folders ("2026-12-08") older than PHOTO_DAYS, given today's date string.
 export function expiredFolders(folders, todayStr) {
