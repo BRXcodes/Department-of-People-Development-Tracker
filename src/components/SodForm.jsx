@@ -21,6 +21,8 @@ export default function SodForm({ trucks, presetTruckId = null, onClose, onSaved
   const [tookTools, setTookTools] = useState(false)
   const [tools, setTools] = useState('')
   const [toolPhoto, setToolPhoto] = useState(null) // { preview, path, state }
+  const [clipboard, setClipboard] = useState('')
+  const [phone, setPhone] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
@@ -56,6 +58,7 @@ export default function SodForm({ trucks, presetTruckId = null, onClose, onSaved
       const row = buildSod({
         id: idRef.current, truckId, truckName: truck.name, day: denverToday(), name,
         motivePhoto: motive.path, tookTools, tools, toolPhoto: tookTools ? toolPhoto.path : null,
+        clipboard, phone,
       })
       await insertSod(row)
       // whoever checks out the truck is its crew for the day (feeds the EOD crew view)
@@ -81,7 +84,7 @@ export default function SodForm({ trucks, presetTruckId = null, onClose, onSaved
         {done ? (
           <div className="fr-done">
             <div className="fr-done-check"><FIcon name="check" size={30} stroke={3} /></div>
-            <p className="fr-done-text"><strong>{truck.name}</strong> · {name.trim()}{tookTools ? <><br />Took: {tools.trim()} — remember to photograph it back in on EOD.</> : <><br />No extra tools.</>}</p>
+            <p className="fr-done-text"><strong>{truck.name}</strong> · {name.trim()}{(clipboard.trim() || phone.trim()) ? <><br />{[clipboard.trim() && `Clipboard ${clipboard.trim()}`, phone.trim() && `Phone ${phone.trim()}`].filter(Boolean).join(' · ')}</> : null}{tookTools ? <><br />Took: {tools.trim()} — remember to photograph it back in on EOD.</> : null}</p>
             <button className="btn-confirm fr-big" onClick={onClose}>Done</button>
           </div>
         ) : !truck ? (
@@ -108,6 +111,13 @@ export default function SodForm({ trucks, presetTruckId = null, onClose, onSaved
                   {motive?.state === 'uploading' && <span className="eod-fuel-state"><span className="eod-spin" /></span>}
                 </label>
                 {motive?.state === 'error' && <p className="eod-fuel-hint err">Didn't upload. Tap to try again.</p>}
+              </div>
+            </section>
+            <section>
+              <h3 className="eod-q">Clipboard & phone <span className="eod-q-sub">if you took one</span></h3>
+              <div className="eod-fuel-fields">
+                <label>Clipboard<input className="field-input" value={clipboard} onChange={e => setClipboard(e.target.value)} placeholder="SLC1" /></label>
+                <label>Phone<input className="field-input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="UC1" /></label>
               </div>
             </section>
             <section>

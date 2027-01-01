@@ -153,7 +153,8 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
       const missing = missingEod(crew, t.id, r?.submitted_at || null, day, hour, denverDayOf)
       return { truck: t, r, st, fresh, rfresh, flags: reportFlags(r), down: downs[t.id] || null, crewToday, missing }
     })
-    .sort((a, b) => (b.down ? 1 : 0) - (a.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, byTruck, downs, crew])
+    // Can't-drive trucks sink to the bottom; above them, checked-in first, then by truck number.
+    .sort((a, b) => (a.down ? 1 : 0) - (b.down ? 1 : 0) || (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0) || truckNumber(a.truck.name) - truckNumber(b.truck.name)), [trucks, latest, byTruck, downs, crew])
   const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, rows.filter(x => matchesFilter(f.key, x.st, x.fresh, x.down)).length])), [rows])
   const shown = rows.filter(x => matchesFilter(filter, x.st, x.fresh, x.down))
   const downCount = rows.filter(x => x.down).length

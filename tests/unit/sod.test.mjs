@@ -28,6 +28,13 @@ test('buildSod nulls tool fields when no tools taken', () => {
   assert.equal(withTools.tools, 'Sawzall'); assert.equal(withTools.tool_photo, 'tp'); assert.equal(withTools.tool_returned_photo, null)
 })
 
+test('buildSod carries optional clipboard/phone, trimmed, null when blank', () => {
+  const a = S.buildSod({ id: 'z', truckId: 't1', truckName: 'Truck 1', day: '2026-12-31', name: 'Luis', motivePhoto: 'm', tookTools: false, clipboard: ' SLC1 ', phone: 'UC1' })
+  assert.equal(a.clipboard, 'SLC1'); assert.equal(a.phone, 'UC1')
+  const b = S.buildSod({ id: 'z2', truckId: 't1', truckName: 'Truck 1', day: '2026-12-31', name: 'Luis', motivePhoto: 'm', tookTools: false, clipboard: '  ', phone: '' })
+  assert.equal(b.clipboard, null); assert.equal(b.phone, null)
+})
+
 test('toolReturnDue only for trucks that took tools and have not returned', () => {
   assert.equal(S.toolReturnDue(rows, 't1', '2026-12-31').id, 's1') // took tools, not returned
   assert.equal(S.toolReturnDue(rows, 't2', '2026-12-31'), null)    // no tools

@@ -20,8 +20,9 @@ export function missingForSod(form) {
   return out
 }
 
-/** Build the row to insert on check-out. */
-export function buildSod({ id, truckId, truckName, day, name, motivePhoto, tookTools, tools, toolPhoto }) {
+/** Build the row to insert on check-out. clipboard/phone are optional labels, e.g. "SLC1". */
+export function buildSod({ id, truckId, truckName, day, name, motivePhoto, tookTools, tools, toolPhoto, clipboard, phone }) {
+  const clean = v => { const s = String(v || '').trim(); return s || null }
   return {
     id, truck_id: truckId, truck_name: truckName, day,
     checked_out_by: name.trim(), motive_photo: motivePhoto,
@@ -29,6 +30,7 @@ export function buildSod({ id, truckId, truckName, day, name, motivePhoto, tookT
     tools: tookTools ? String(tools || '').trim() : null,
     tool_photo: tookTools ? toolPhoto : null,
     tool_returned_photo: null, returned_at: null,
+    clipboard: clean(clipboard), phone: clean(phone),
     submitted_at: new Date().toISOString(),
   }
 }

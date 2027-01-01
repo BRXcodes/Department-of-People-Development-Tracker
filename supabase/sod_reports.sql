@@ -14,10 +14,15 @@ CREATE TABLE IF NOT EXISTS sod_reports (
   tool_photo TEXT,                         -- storage path: photo of the tools taken; null when took_tools = false
   tool_returned_photo TEXT,                -- storage path: set on EOD when the tools are photographed back
   returned_at TIMESTAMPTZ,
+  clipboard TEXT CHECK (length(clipboard) <= 40),  -- which clipboard was taken, e.g. "SLC1" (optional; EOD already photographs it)
+  phone TEXT CHECK (length(phone) <= 40),          -- which phone was taken, e.g. "UC1" (optional)
   submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT sod_one_per_truck_day UNIQUE (truck_id, day),
   CONSTRAINT sod_tools_consistent CHECK ((took_tools AND tools IS NOT NULL AND tool_photo IS NOT NULL) OR (NOT took_tools))
 );
+-- Add the optional clipboard/phone labels to an already-created table (no-op on a fresh one). Safe to re-run.
+ALTER TABLE sod_reports ADD COLUMN IF NOT EXISTS clipboard TEXT;
+ALTER TABLE sod_reports ADD COLUMN IF NOT EXISTS phone TEXT;
 CREATE INDEX IF NOT EXISTS idx_sod_day ON sod_reports (day DESC);
 ALTER TABLE sod_reports ENABLE ROW LEVEL SECURITY;
 -- Everyone reads; the app offers the form to crews. Check-out inserts; returning a tool is an UPDATE from EOD.

@@ -60,6 +60,9 @@ export default function SodBoard({ trucks, isManager }) {
             <span className="eod-row-main">
               <span className="eod-row-status">{r.checked_out_by}</span>
               <span className="eod-row-meta">Checked out {timeLabel(r.submitted_at)}</span>
+              {(r.clipboard || r.phone) && (
+                <span className="eod-row-crew">{[r.clipboard && `Clipboard ${r.clipboard}`, r.phone && `Phone ${r.phone}`].filter(Boolean).join(' · ')}</span>
+              )}
               {r.took_tools && (
                 <span className="eod-row-crew">
                   Took: {r.tools}{r.tool_returned_photo ? ' · returned ✓' : ' · not returned yet'}
