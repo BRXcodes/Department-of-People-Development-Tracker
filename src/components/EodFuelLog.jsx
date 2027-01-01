@@ -90,7 +90,7 @@ export default function EodFuelLog({ trucks, presetTruckId = null, onClose, onSa
               <h3 className="eod-q">Photo of the pump screen</h3>
               <div className="eod-fuel">
                 <label className="eod-fuel-btn">
-                  <input type="file" accept="image/*" capture="environment" onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
+                  <input type="file" accept="image/*" onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
                   {photo?.preview ? <img src={photo.preview} alt="Pump screen" /> : <span className="eod-cam"><FIcon name="plus" size={22} stroke={2.4} /> Take the photo</span>}
                   {photo?.state === 'uploading' && <span className="eod-fuel-state"><span className="eod-spin" /></span>}
                 </label>
