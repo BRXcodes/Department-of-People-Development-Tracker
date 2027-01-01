@@ -1,9 +1,9 @@
 -- Fuel tracking for the gas-station rebate audit (15c/gallon). Run once in the Supabase SQL editor. Safe to re-run.
--- A crew member photographs the pump screen (This Sale $ / Gallons). The photo is OCR'd on-device (free,
--- no server, no API key: Tesseract.js) and the guessed numbers land here unapproved. A manager reviews each
--- one on the Fleet > Fuel tab: approve as-is, or correct the numbers, before it counts toward any total.
--- Until a row is approved, it does NOT count in the monthly gallons/spend/rebate math (src/fuelLogic.js
--- approvedRows), so a bad OCR guess can never inflate the numbers you compare against the station's statement.
+-- A crew member photographs the pump screen (This Sale $ / Gallons) and types the two numbers off the pump.
+-- The photo is the backup/proof. The row lands here unapproved; a manager confirms (or corrects) each one on
+-- the Fleet > Fuel tab before it counts toward any total. Until a row is approved it does NOT count in the
+-- monthly gallons/spend/rebate math (src/fuelLogic.js approvedRows), so an unconfirmed entry can never
+-- inflate the numbers you compare against the station's statement.
 CREATE TABLE IF NOT EXISTS fuel_logs (
   id TEXT PRIMARY KEY,
   truck_id TEXT NOT NULL,
@@ -12,9 +12,9 @@ CREATE TABLE IF NOT EXISTS fuel_logs (
   total NUMERIC(6,2) CHECK (total IS NULL OR total BETWEEN 0 AND 500),
   gallons NUMERIC(5,2) CHECK (gallons IS NULL OR gallons BETWEEN 0 AND 80),
   price_per_gal NUMERIC(5,3),
-  source TEXT NOT NULL DEFAULT 'ocr' CHECK (source IN ('ocr', 'manual')),
-  ocr_total NUMERIC(6,2),     -- what OCR first read, kept even after a correction (so you can see how often OCR is right)
-  ocr_gallons NUMERIC(5,2),
+  source TEXT NOT NULL DEFAULT 'crew' CHECK (source IN ('crew', 'manual')),
+  entered_total NUMERIC(6,2),   -- what the crew typed off the pump, kept even after a manager correction
+  entered_gallons NUMERIC(5,2),
   photo_path TEXT NOT NULL,   -- storage path in the eod-photos bucket (fuel/<day>/<truck>/<id>.jpg)
   logged_by TEXT CHECK (length(logged_by) <= 60),
   logged_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -22,6 +22,19 @@ CREATE TABLE IF NOT EXISTS fuel_logs (
   approved_by TEXT CHECK (length(approved_by) <= 60),
   approved_at TIMESTAMPTZ
 );
+-- Migrate an earlier version of this table (it used OCR column names) to the crew-entered names. Safe no-op otherwise.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'fuel_logs' AND column_name = 'ocr_total') THEN
+    ALTER TABLE fuel_logs RENAME COLUMN ocr_total TO entered_total;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'fuel_logs' AND column_name = 'ocr_gallons') THEN
+    ALTER TABLE fuel_logs RENAME COLUMN ocr_gallons TO entered_gallons;
+  END IF;
+END $$;
+ALTER TABLE fuel_logs DROP CONSTRAINT IF EXISTS fuel_logs_source_check;
+ALTER TABLE fuel_logs ALTER COLUMN source SET DEFAULT 'crew';
+ALTER TABLE fuel_logs ADD CONSTRAINT fuel_logs_source_check CHECK (source IN ('crew', 'manual'));
 CREATE INDEX IF NOT EXISTS idx_fuel_logs_truck_time ON fuel_logs (truck_id, logged_at DESC);
 CREATE INDEX IF NOT EXISTS idx_fuel_logs_day ON fuel_logs (day);
 CREATE INDEX IF NOT EXISTS idx_fuel_logs_pending ON fuel_logs (approved) WHERE approved = false;

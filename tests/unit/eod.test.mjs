@@ -2,7 +2,7 @@ import * as E from '../../src/eodLogic.js'
 import assert from 'node:assert/strict'
 const H = 3600000
 const allPhotos = Object.fromEntries(E.PHOTO_SLOTS.map(s => [s.key, { path: 'x/' + s.key, takenAt: new Date().toISOString() }]))
-const good = { truckId: 't17', load: 'partial', dump: 'transfer', gas: '1/2', gasNote: 'station closed', gassedUp: false, name: 'Brax', photos: allPhotos }
+const good = { truckId: 't17', load: 'partial', dump: 'transfer', gas: '1/2', gasNote: 'station closed', name: 'Brax', photos: allPhotos }
 
 // Labels the operator reads
 assert.equal(E.statusLabel({ load: 'mt' }), 'MT')
@@ -18,11 +18,7 @@ assert.deepEqual(E.missingForSubmit({ ...good, gasNote: '  ' }), ["why it isn't 
 assert.deepEqual(E.missingForSubmit({ ...good, gas: '3/4', gasNote: '' }), [])  // 3/4 needs no reason
 const four = { ...allPhotos }; delete four.pile
 assert.deepEqual(E.missingForSubmit({ ...good, photos: four }), ['1 photo'])
-// Fuel: "gassed up?" must be answered; "yes" needs a pump photo uploaded.
-assert.deepEqual(E.missingForSubmit({ ...good, gassedUp: null }), ['gassed up?'])
-assert.deepEqual(E.missingForSubmit({ ...good, gassedUp: true }), ['pump photo'])
-assert.deepEqual(E.missingForSubmit({ ...good, gassedUp: true, fuelPhotoDone: true }), [])
-assert.deepEqual(E.missingForSubmit({ photos: {} }), ['truck', 'load', 'gas', '5 photos', 'gassed up?', 'your name'])
+assert.deepEqual(E.missingForSubmit({ photos: {} }), ['truck', 'load', 'gas', '5 photos', 'your name'])
 
 // Report row matches the database rules
 const row = E.buildReport({ ...good, load: 'mt', dump: 'metal', gas: 'full', gasNote: 'ignored' }, 'Truck 17', 'r1')

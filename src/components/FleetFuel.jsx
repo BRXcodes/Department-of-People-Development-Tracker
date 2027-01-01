@@ -13,8 +13,8 @@ const money = n => (n == null ? '—' : `$${n.toFixed(2)}`)
 
 // One row in the "needs your attention" review list: the photo, OCR's guess (editable), approve or correct.
 function ReviewRow({ row, onDone }) {
-  const [total, setTotal] = useState(row.ocr_total ?? '')
-  const [gallons, setGallons] = useState(row.ocr_gallons ?? '')
+  const [total, setTotal] = useState(row.entered_total ?? '')
+  const [gallons, setGallons] = useState(row.entered_gallons ?? '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const t = parseFloat(total), g = parseFloat(gallons)
@@ -41,7 +41,7 @@ function ReviewRow({ row, onDone }) {
           <label>Gallons<input className="field-input" inputMode="decimal" value={gallons} onChange={e => setGallons(e.target.value)} placeholder="0.00" /></label>
         </div>
         {Number.isFinite(t) && Number.isFinite(g) && g > 0 && <p className="fuel-review-calc">{ok ? `= $${(t / g).toFixed(2)}/gal` : "Doesn't look right — check the photo"}</p>}
-        {row.ocr_total == null && row.ocr_gallons == null && <p className="fuel-review-calc muted">OCR couldn't read this one — enter it from the photo.</p>}
+        {row.entered_total == null && row.entered_gallons == null && <p className="fuel-review-calc muted">No numbers entered — read them off the photo.</p>}
         {err && <p className="fl-error">{err}</p>}
         <button type="button" className="btn btn-primary fuel-approve" disabled={!ok || busy} onClick={save}>{busy ? 'Saving…' : 'Approve'}</button>
       </div>

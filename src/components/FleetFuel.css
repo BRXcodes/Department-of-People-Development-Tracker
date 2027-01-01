@@ -42,8 +42,13 @@
 .eod-fuel-btn input { display: none; }
 .eod-fuel-btn img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
 .eod-cam { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 110px; color: var(--gray-500); font-size: 13px; font-weight: 600; }
-.eod-fuel-hint { font-size: 12.5px; color: var(--gray-600); margin: 8px 0 0; }
+.eod-fuel-btn { position: relative; }
+.eod-fuel-state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.25); }
+.eod-fuel-hint { font-size: 12.5px; color: var(--gray-600); margin: 10px 0 6px; font-weight: 600; }
 .eod-fuel-hint.err { color: var(--bad-fg); }
+.eod-fuel-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.eod-fuel-fields label { font-size: 11px; font-weight: 700; color: var(--gray-500); text-transform: uppercase; letter-spacing: 0.04em; }
+.eod-fuel-fields input { margin-top: 3px; min-height: 44px; font-size: 16px; }
 
 @media (max-width: 700px) {
   .fuel-review { flex-direction: column; }

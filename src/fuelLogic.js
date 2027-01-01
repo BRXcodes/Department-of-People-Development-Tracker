@@ -24,52 +24,27 @@ export function plausible(total, gallons) {
   return p != null && p >= MIN_PRICE && p <= MAX_PRICE
 }
 
-/**
- * Read the two numbers off a pump-screen photo's OCR text. Pure string parsing: no DOM, no image work,
- * so it is easy to test and safe to reuse from the OCR worker or from the review screen.
- * Pump screens print "This Sale" / "$" above a dollar figure and "Gallons" below/near a gallons figure;
- * we look for a number near each label, and fall back to the two largest-looking decimal numbers
- * on the screen (order: bigger number first = $, smaller = gallons, since $ per fill-up is almost
- * always > gallons pumped at today's prices).
- */
-export function readPumpText(text) {
-  const t = String(text || '')
-  const nums = [...t.matchAll(/\d{1,3}(?:[.,]\d{1,3})?/g)].map(m => parseFloat(m[0].replace(',', '.'))).filter(n => Number.isFinite(n))
-  const near = (re) => {
-    const i = t.search(re)
-    if (i < 0) return null
-    const after = t.slice(i, i + 40)
-    const m = after.match(/\d{1,3}(?:[.,]\d{1,3})?/)
-    return m ? parseFloat(m[0].replace(',', '.')) : null
-  }
-  let total = near(/this\s*sale|sale|\$/i)
-  let gallons = near(/gal/i)
-  if (total == null || gallons == null) {
-    // Fallback: guess from the two most plausible numbers on the screen.
-    const sorted = [...nums].sort((a, b) => b - a)
-    if (total == null) total = sorted.find(n => n >= MIN_TOTAL && n <= MAX_TOTAL) ?? null
-    if (gallons == null) gallons = sorted.slice().reverse().find(n => n >= MIN_GALLONS && n <= MAX_GALLONS && n !== total) ?? null
-  }
-  return { total, gallons }
-}
-
-/** Build the row to save after OCR runs on a fresh upload. Starts unapproved. */
-export function buildFuelLog({ id, truckId, truckName, day, ocrTotal, ocrGallons, photoPath, loggedBy }) {
-  const ok = plausible(ocrTotal, ocrGallons)
+/** Build the row to save when a crew member logs a fill-up. They type $ total and gallons off the pump;
+ *  the photo is the backup. Starts unapproved, so a manager still confirms on the Fuel tab. */
+export function buildFuelLog({ id, truckId, truckName, day, total, gallons, photoPath, loggedBy }) {
+  const t = Number(total), g = Number(gallons)
+  const ok = Number.isFinite(t) && Number.isFinite(g) && t > 0 && g > 0
   return {
     id, truck_id: truckId, truck_name: truckName, day,
-    total: ok ? ocrTotal : null, gallons: ok ? ocrGallons : null, price_per_gal: ok ? pricePerGal(ocrTotal, ocrGallons) : null,
-    source: 'ocr', ocr_total: ocrTotal ?? null, ocr_gallons: ocrGallons ?? null,
+    total: ok ? Math.round(t * 100) / 100 : null, gallons: ok ? Math.round(g * 100) / 100 : null,
+    price_per_gal: ok ? pricePerGal(t, g) : null,
+    source: 'crew', entered_total: ok ? Math.round(t * 100) / 100 : null, entered_gallons: ok ? Math.round(g * 100) / 100 : null,
     photo_path: photoPath, logged_by: loggedBy, logged_at: new Date().toISOString(),
     approved: false, approved_by: null, approved_at: null,
   }
 }
 
-/** Manager corrects or confirms a row. total/gallons are the final numbers to save (may equal the OCR guess). */
+/** Manager confirms or corrects a row. total/gallons are the final numbers (usually equal to what the crew typed). */
 export function approveFuelLog(row, total, gallons, approvedBy, now = new Date().toISOString()) {
+  const changed = total !== row.entered_total || gallons !== row.entered_gallons
   return {
     ...row, total, gallons, price_per_gal: pricePerGal(total, gallons),
-    source: total === row.ocr_total && gallons === row.ocr_gallons ? row.source : 'manual',
+    source: changed ? 'manual' : 'crew',
     approved: true, approved_by: approvedBy, approved_at: now,
   }
 }

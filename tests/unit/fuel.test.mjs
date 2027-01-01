@@ -17,31 +17,23 @@ test('plausible rejects out-of-range or garbled reads', () => {
   assert.equal(F.plausible(null, 9.612), false)
 })
 
-test('readPumpText finds the $ and Gallons figures by label', () => {
-  const text = 'This Sale\n$\n26.81\n9.612\nGallons'
-  assert.deepEqual(F.readPumpText(text), { total: 26.81, gallons: 9.612 })
-})
-
-test('readPumpText falls back to the two most plausible numbers when labels are missing', () => {
-  assert.deepEqual(F.readPumpText('26.81 9.612'), { total: 26.81, gallons: 9.612 })
-  assert.deepEqual(F.readPumpText(''), { total: null, gallons: null })
-  assert.deepEqual(F.readPumpText('garbage no numbers here'), { total: null, gallons: null })
-})
-
-test('buildFuelLog starts unapproved; a garbled OCR read is not trusted into total/gallons', () => {
-  const row = F.buildFuelLog({ id: 'f1', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', ocrTotal: 26.81, ocrGallons: 9.612, photoPath: 'fuel/x.jpg', loggedBy: 'Luis' })
+test('buildFuelLog takes the crew-entered numbers and starts unapproved', () => {
+  const row = F.buildFuelLog({ id: 'f1', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', total: 26.81, gallons: 9.612, photoPath: 'fuel/x.jpg', loggedBy: 'Luis' })
   assert.equal(row.approved, false)
-  assert.equal(row.total, 26.81); assert.equal(row.gallons, 9.612); assert.equal(row.price_per_gal, 2.79)
-  assert.equal(row.ocr_total, 26.81); assert.equal(row.source, 'ocr')
-  const bad = F.buildFuelLog({ id: 'f2', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', ocrTotal: 2, ocrGallons: 600, photoPath: 'fuel/y.jpg', loggedBy: 'Luis' })
-  assert.equal(bad.total, null); assert.equal(bad.gallons, null) // not plausible: kept out until a manager fixes it
-  assert.equal(bad.ocr_gallons, 600) // the raw OCR guess is still kept for the record
+  assert.equal(row.total, 26.81); assert.equal(row.gallons, 9.61); assert.equal(row.price_per_gal, 2.79)
+  assert.equal(row.entered_total, 26.81); assert.equal(row.source, 'crew')
+  // Strings off a text input are accepted and coerced.
+  const strRow = F.buildFuelLog({ id: 'f2', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', total: '31.50', gallons: '10.4', photoPath: 'y', loggedBy: 'Ana' })
+  assert.equal(strRow.total, 31.5); assert.equal(strRow.gallons, 10.4)
+  // Blank/garbage leaves the numbers null (but the photo row is still created, so it shows in the queue).
+  const empty = F.buildFuelLog({ id: 'f3', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', total: '', gallons: '', photoPath: 'z', loggedBy: 'Ana' })
+  assert.equal(empty.total, null); assert.equal(empty.gallons, null)
 })
 
-test('approveFuelLog locks in final numbers and marks manual if they changed', () => {
-  const row = F.buildFuelLog({ id: 'f1', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', ocrTotal: 26.81, ocrGallons: 9.612, photoPath: 'x', loggedBy: 'Luis' })
-  const approved = F.approveFuelLog(row, 26.81, 9.612, 'Boss')
-  assert.equal(approved.approved, true); assert.equal(approved.source, 'ocr'); assert.equal(approved.approved_by, 'Boss')
+test('approveFuelLog locks in final numbers and marks manual if the manager changed them', () => {
+  const row = F.buildFuelLog({ id: 'f1', truckId: 't1', truckName: 'Truck 1', day: '2026-12-26', total: 26.81, gallons: 9.61, photoPath: 'x', loggedBy: 'Luis' })
+  const approved = F.approveFuelLog(row, 26.81, 9.61, 'Boss')
+  assert.equal(approved.approved, true); assert.equal(approved.source, 'crew'); assert.equal(approved.approved_by, 'Boss')
   const corrected = F.approveFuelLog(row, 30, 10, 'Boss')
   assert.equal(corrected.source, 'manual'); assert.equal(corrected.price_per_gal, 3)
 })

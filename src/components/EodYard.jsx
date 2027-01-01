@@ -11,6 +11,7 @@ import { uid } from '../store'
 import { truckNumber } from '../fleetLogic'
 import { denverToday, denverDayOf, denverWall } from '../dates'
 import EodForm from './EodForm'
+import EodFuelLog from './EodFuelLog'
 import EodCrew from './EodCrew'
 import FIcon from './FleetIcons'
 import './Fleet.css'
@@ -97,6 +98,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
   const [filter, setFilter] = useState('all')
   const [openId, setOpenId] = useState(null)
   const [form, setForm] = useState(null)       // { truckId } | null
+  const [fuelLog, setFuelLog] = useState(null) // { truckId } | null — standalone "Log fuel" sheet
   const [lightbox, setLightbox] = useState(null)
   const [crew, setCrew] = useState([]) // eod_crew rows (who was in which truck); empty if the table isn't set up
   const [showNone, setShowNone] = useState(false) // trucks with no EOD are folded into one row
@@ -172,7 +174,12 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     <button key={truck.id} className={`eod-row s-${statusClass(st)}${down ? ' is-down' : ''}`} onClick={() => { setOpenId(truck.id); setEditing(false) }}>
       <span className="eod-row-num">{truck.name.replace(/^truck\s*/i, '')}</span>
       <span className="eod-row-main">
-        {down && <span className="eod-down-banner"><FIcon name="stop" size={14} stroke={2.8} /> Can't drive<em>Don't send this truck out. {downText(down)}</em></span>}
+        {down && (
+          <span className="eod-down-tag">
+            <span className="eod-down-tag-txt">Can't drive</span>
+            <span className="eod-down-tag-why">{downText(down)}</span>
+          </span>
+        )}
         <span className="eod-row-status">{st ? statusLabel(st) : 'No EOD'}</span>
         <span className="eod-row-meta">
           {st ? <>{st.source === 'update' ? 'Updated by ' : ''}{st.by} · {timeLabel(st.at)}</> : 'No End of Day on record'}
@@ -213,6 +220,9 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
               <FIcon name="alert" size={16} stroke={2.4} /> Report truck problem
             </button>
           )}
+          <button className="btn btn-ghost eod-fuel-btn-open" onClick={() => setFuelLog({ truckId: null })}>
+            <FIcon name="fuel" size={16} stroke={2.4} /> Log fuel
+          </button>
           <button className="btn btn-primary eod-cta" onClick={() => setForm({ truckId: null })}>
             <FIcon name="plus" size={16} stroke={2.6} /> Submit End of Day
           </button>
@@ -339,6 +349,9 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
 
       {form && (
         <EodForm trucks={trucks} downs={downs} presetTruckId={form.truckId} onClose={() => setForm(null)} onSubmitted={onSubmitted} />
+      )}
+      {fuelLog && (
+        <EodFuelLog trucks={trucks} presetTruckId={fuelLog.truckId} onClose={() => setFuelLog(null)} onSaved={() => setFuelLog(null)} />
       )}
     </div>
   )

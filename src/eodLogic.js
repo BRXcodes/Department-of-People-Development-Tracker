@@ -48,8 +48,6 @@ export function missingForSubmit(form) {
   if (LOW_GAS.has(form.gas) && !String(form.gasNote || '').trim()) out.push('why it isn\'t gassed')
   const photosLeft = PHOTO_SLOTS.filter(s => !form.photos?.[s.key]?.path).length
   if (photosLeft) out.push(`${photosLeft} photo${photosLeft === 1 ? '' : 's'}`)
-  if (form.gassedUp == null) out.push('gassed up?')
-  if (form.gassedUp && !form.fuelPhotoDone) out.push('pump photo')
   if (!String(form.name || '').trim()) out.push('your name')
   return out
 }
