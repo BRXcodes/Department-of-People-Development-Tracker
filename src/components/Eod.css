@@ -201,3 +201,17 @@
 .eod-crew-hint { font-size: 12px; color: var(--gray-500); margin: 8px 0; }
 .eod-crew-log { display: flex; flex-direction: column; gap: 2px; font-size: 13px; margin: 0 0 12px; color: var(--gray-700); }
 .eod-crew-log b { font-size: 13px; color: var(--gray-900); }
+
+/* Start of Day */
+.sod-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--gray-900); cursor: pointer; }
+.sod-check input { width: 22px; height: 22px; accent-color: var(--accent-1); }
+.sod-tools { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.sod-out { display: flex; flex-direction: column; gap: 4px; background: var(--warn-bg); border: 1px solid var(--warn-line, var(--warn)); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; color: var(--warn-fg); }
+.sod-out b { color: var(--gray-900); font-size: 13px; }
+.sod-out small { opacity: 0.75; }
+.sod-thumbs { display: flex; gap: 6px; flex-shrink: 0; }
+.eod-shot.sm { width: 44px; height: 44px; padding: 0; border: none; border-radius: 8px; overflow: hidden; background: var(--surface-2); cursor: pointer; }
+.eod-shot.sm img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.eod-row.sod-has-tools { border-color: var(--warn-line, var(--warn)); }
+.eod-photo.wide { width: 100%; }
+.eod-photo.wide .eod-photo-btn { aspect-ratio: 16 / 10; }

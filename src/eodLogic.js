@@ -109,6 +109,15 @@ export function photoPath(dayStr, truckNum, slot, id) {
 export function fuelPhotoPath(dayStr, truckNum, id) {
   return `fuel/${dayStr}/${truckNum}-${id}.jpg`
 }
+// Start-of-Day photos. The Motive pre-trip screenshot is only needed ~24h, so it goes in its own folder that
+// a short cleanup can target separately from the 7-day EOD photos. The tool photo and the returned-tool photo
+// ride in the normal date folder so they follow the regular 7-day retention alongside the day's EOD photos.
+export function sodMotivePath(dayStr, truckNum, id) {
+  return `sod-motive/${dayStr}/${truckNum}-${id}.jpg`
+}
+export function sodToolPath(dayStr, truckNum, kind, id) {
+  return `${dayStr}/${truckNum}-sod-${kind}-${id}.jpg`
+}
 
 // Date folders ("2026-12-08") older than PHOTO_DAYS, given today's date string.
 export function expiredFolders(folders, todayStr) {

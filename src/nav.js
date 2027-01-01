@@ -1,12 +1,12 @@
 // Navigation rules shared by App, Header and Palette. Pure, no React.
 // URL format (hash): #/<view>  or  #/hq/profile/<id>. Legacy #eod=17 and #truck=17 links still work.
 
-export const OPERATOR_VIEWS = ['eod', 'leaderboard', 'attendance', 'gauntlet', 'feedback']
-export const FLEET_VIEWS = ['dashboard', 'daily', 'eod', 'fuel', 'shop', 'safety', 'feedback']
-export const MANAGER_VIEWS = ['hq', 'dashboard', 'daily', 'attendance', 'leaderboard', 'pd', 'scenarios', 'dayplan', 'slc', 'shop', 'loco', 'eod', 'fuel', 'safety', 'gauntlet', 'feedback']
+export const OPERATOR_VIEWS = ['sod', 'eod', 'leaderboard', 'attendance', 'gauntlet', 'feedback']
+export const FLEET_VIEWS = ['dashboard', 'daily', 'sod', 'eod', 'fuel', 'shop', 'safety', 'feedback']
+export const MANAGER_VIEWS = ['hq', 'dashboard', 'daily', 'attendance', 'leaderboard', 'pd', 'scenarios', 'dayplan', 'slc', 'shop', 'loco', 'sod', 'eod', 'fuel', 'safety', 'gauntlet', 'feedback']
 
 // Views that never need the teams/members/tasks board, so they can show before it loads.
-export const BOARD_FREE_VIEWS = ['attendance', 'leaderboard', 'gauntlet', 'feedback', 'slc', 'shop', 'loco', 'safety', 'engine']
+export const BOARD_FREE_VIEWS = ['sod', 'attendance', 'leaderboard', 'gauntlet', 'feedback', 'slc', 'shop', 'loco', 'safety', 'engine']
 
 export function roleOf({ isManager = false, fleetOnly = false, isEngine = false } = {}) {
   return { isManager, fleetOnly, isEngine }

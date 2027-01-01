@@ -60,9 +60,9 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   // locked: no manager login yet, so the only page is End of Day.
   const section = view === 'gauntlet' ? 'gauntlet'
     : view === 'engine' ? 'engine'
-    : locked ? (['leaderboard', 'attendance', 'feedback'].includes(view) ? view : 'eod') :
+    : locked ? (['leaderboard', 'attendance', 'feedback', 'sod'].includes(view) ? view : 'eod') :
     ['hq', 'attendance', 'leaderboard', 'feedback'].includes(view) ? 'people'
-    : ['shop', 'eod', 'fuel', 'safety'].includes(view) ? 'fleet'
+    : ['shop', 'eod', 'fuel', 'safety', 'sod'].includes(view) ? 'fleet'
     : ['pd', 'scenarios'].includes(view) ? 'pd'
     : ['slc', 'dayplan', 'loco'].includes(view) ? 'planning'
     : view === 'engine' ? 'engine'
@@ -72,7 +72,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   // Board actions (Assign Task, New Week, Team/Trucks) only make sense on a task or truck board.
   const onBoard = ['dashboard', 'daily'].includes(view) && (section === 'tasks' || section === 'fleet')
 
-  const sections = locked ? [{ key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }, { key: 'attendance', label: 'Attendance' }, { key: 'gauntlet', label: 'Gauntlet' }, { key: 'feedback', label: 'Feedback' }, ...(isEngine ? [{ key: 'engine', label: 'The SLC Engine' }] : [])] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }, { key: 'feedback', label: 'Feedback' }] : [
+  const sections = locked ? [{ key: 'sod', label: 'Start of Day' }, { key: 'eod', label: 'End of Day' }, { key: 'leaderboard', label: 'Leaderboard' }, { key: 'attendance', label: 'Attendance' }, { key: 'gauntlet', label: 'Gauntlet' }, { key: 'feedback', label: 'Feedback' }, ...(isEngine ? [{ key: 'engine', label: 'The SLC Engine' }] : [])] : fleetOnly ? [{ key: 'fleet', label: 'Fleet' }, { key: 'feedback', label: 'Feedback' }] : [
     { key: 'people', label: isManager ? 'HQ' : 'People' },
     { key: 'pd', label: 'People Dev' },
     { key: 'tasks', label: 'Tasks' },
@@ -90,6 +90,7 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
   }
 
   function goSection(key) {
+    if (key === 'sod') { setView('sod'); return }
     if (key === 'eod') { setView('eod'); return }
     if (key === 'feedback') { setView('feedback'); return }
     if (key === 'leaderboard') { setView('leaderboard'); return }
@@ -122,7 +123,8 @@ export default function Header({ view, setView, selectedDay, setSelectedDay, onO
       active: t.id === activeTeamId, go: () => selectTaskTeam(t.id),
     }))
     : section === 'fleet' ? [
-      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && !['shop', 'eod', 'fuel', 'safety'].includes(view), go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      ...(truckTeam ? [{ key: 'trucks', teamId: truckTeam.id, label: truckTeam.name, renamable: true, active: isTruckTeam && !['shop', 'eod', 'fuel', 'safety', 'sod'].includes(view), go: () => { onSelectTeam(truckTeam.id); setView('dashboard') } }] : []),
+      { key: 'sod', label: 'Start of Day', active: view === 'sod', go: () => setView('sod') },
       { key: 'eod', label: 'End of Day', active: view === 'eod', go: () => setView('eod') },
       ...(isManager ? [{ key: 'fuel', label: 'Fuel', badge: fuelAttn || null, active: view === 'fuel', go: () => setView('fuel') }] : []),
       { key: 'shop', label: 'Shop Management', active: view === 'shop', go: () => setView('shop') },
