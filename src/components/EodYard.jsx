@@ -14,6 +14,7 @@ import { denverToday, denverDayOf, denverWall } from '../dates'
 import EodForm from './EodForm'
 import EodFuelLog from './EodFuelLog'
 import EodCrew from './EodCrew'
+import DayToggle from './DayToggle'
 import FIcon from './FleetIcons'
 import './Fleet.css'
 import './Eod.css'
@@ -91,7 +92,7 @@ function StatusForm({ truck, st, missingTable, onSaved, onCancel }) {
     </section>
   )
 }
-export default function EodYard({ trucks, tasks = [], onReport, isManager = false }) {
+export default function EodYard({ trucks, tasks = [], onReport, isManager = false, onSwitchTo }) {
   const [state, setState] = useState({ loading: true, reports: [], updates: [] })
   const trucksRef = useRef(trucks)
   trucksRef.current = trucks
@@ -212,7 +213,7 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
     <div className="eod">
       <div className="page-head">
         <div>
-          <h2 className="page-title">End of Day</h2>
+          {onSwitchTo ? <DayToggle active="eod" onSwitch={onSwitchTo} /> : <h2 className="page-title">End of Day</h2>}
           <p className="page-sub">
             {state.loading ? 'Loading...' : `${submitted} of ${running.length} trucks checked in${needsLook ? ` · ${needsLook} to look at` : ''}`}
             {!state.loading && downCount > 0 && <span className="eod-down-count"> · {downCount} can't drive</span>}
