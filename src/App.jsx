@@ -18,6 +18,7 @@ import ToastHost from './components/Toast'
 import Attendance from './components/Attendance'
 import Leaderboard from './components/Leaderboard'
 import EodYard from './components/EodYard'
+import SodBoard from './components/SodBoard'
 import FleetFuel from './components/FleetFuel'
 import { fetchFuelLogs } from './eodData'
 import { needsAttention } from './fuelLogic'
@@ -464,6 +465,7 @@ export default function App() {
       case 'leaderboard': return <Leaderboard />
       case 'gauntlet': return <Gauntlet />
       case 'feedback': return <Feedback isManager={showHq} page={fromView.current} />
+      case 'sod': return <SodBoard trucks={yardTrucks} isManager={isManager} />
       case 'eod': return <EodYard trucks={yardTrucks} tasks={tasks} onReport={() => setReportOpen(true)} isManager={isManager} />
       case 'fuel': return <FleetFuel trucks={yardTrucks} isManager={isManager} />
       case 'hq':

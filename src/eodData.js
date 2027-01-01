@@ -122,6 +122,28 @@ export async function saveCrew(row) {
   if (error) { const e = new Error(error.message); e.missingTable = /does not exist|could not find the table|schema cache/i.test(error.message); throw e }
   return data
 }
+// ---------- Start of Day (morning truck check-out) ----------
+// Needs supabase/sod_reports.sql. { rows, missingTable }
+export async function fetchSod(days = 14) {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+  const { data, error } = await supabase.from('sod_reports').select('*').gte('day', since).order('submitted_at', { ascending: false })
+  if (error) {
+    const missingTable = /does not exist|could not find the table|schema cache/i.test(error.message)
+    return { rows: [], missingTable, error: missingTable ? null : error }
+  }
+  return { rows: data || [], missingTable: false, error: null }
+}
+export async function insertSod(row) {
+  const { error } = await supabase.from('sod_reports').insert(row)
+  if (error) { const e = new Error(error.message); e.missingTable = /does not exist|could not find the table|schema cache/i.test(error.message); throw e }
+  return row
+}
+// Mark a truck's tools returned (from EOD): stores the returned-tool photo.
+export async function returnSodTools(id, photoPath) {
+  const { data, error } = await supabase.from('sod_reports').update({ tool_returned_photo: photoPath, returned_at: new Date().toISOString() }).eq('id', id).select().single()
+  if (error) throw new Error(error.message)
+  return data
+}
 // ---------- Fuel (pump-screen photos, OCR'd on-device, for the gas rebate audit) ----------
 // Needs supabase/fuel_logs.sql. { rows, missingTable }
 export async function fetchFuelLogs(days = 90) {

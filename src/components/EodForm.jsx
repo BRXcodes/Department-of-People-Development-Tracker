@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { uid } from '../store'
-import { LOADS, DUMPS, GAS, LOW_GAS, PHOTO_SLOTS, missingForSubmit, buildReport, photoPath, statusLabel, gasLabel } from '../eodLogic'
-import { compressImage, uploadPhoto, photoUrl, insertReport, saveDraft, loadDraft, clearDraft } from '../eodData'
+import { LOADS, DUMPS, GAS, LOW_GAS, PHOTO_SLOTS, missingForSubmit, buildReport, photoPath, sodToolPath, statusLabel, gasLabel } from '../eodLogic'
+import { compressImage, uploadPhoto, photoUrl, insertReport, returnSodTools, saveDraft, loadDraft, clearDraft } from '../eodData'
+import { returnSlotLabel } from '../sodLogic'
 import { getMyName, setMyName } from '../fleetData'
 import { truckNumber } from '../fleetLogic'
 import FIcon from './FleetIcons'
@@ -12,7 +13,7 @@ import { denverToday } from '../dates'
 const todayStr = () => denverToday()
 const emptyForm = truckId => ({ truckId: truckId || null, load: null, dump: null, gas: null, gasNote: '', name: getMyName(), photos: {} })
 
-export default function EodForm({ trucks, downs = {}, presetTruckId = null, onClose, onSubmitted }) {
+export default function EodForm({ trucks, downs = {}, presetTruckId = null, onClose, onSubmitted, toolReturns = {} }) {
   // A draft is restored only when the form opens on a specific truck.
   const [form, setForm] = useState(() => {
     const draft = presetTruckId ? loadDraft(presetTruckId) : null
@@ -28,12 +29,13 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
   const blobs = useRef({})                        // slot -> compressed blob, kept for retry
-
+  const [ret, setRet] = useState(null)            // returned-tool photo: { preview, path, state }
 
   const truck = trucks.find(t => t.id === form.truckId)
+  const owedReturn = form.truckId ? toolReturns[form.truckId] : null  // SOD row for this truck that took tools, not yet returned
   const sortedTrucks = useMemo(() => [...trucks].sort((a, b) => truckNumber(a.name) - truckNumber(b.name)), [trucks])
-  const busyUploading = Object.values(uploads).includes('uploading')
-  const missing = missingForSubmit(form)
+  const busyUploading = Object.values(uploads).includes('uploading') || ret?.state === 'uploading'
+  const missing = [...missingForSubmit(form), ...(owedReturn && ret?.state !== 'ok' ? ['tool return photo'] : [])]
 
   // Keep a draft so a locked phone or reload doesn't lose the uploaded photos.
   useEffect(() => { if (!done && form.truckId) saveDraft(form) }, [form, done])
@@ -81,12 +83,32 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
     if (b) startUpload(slot, b.blob, b.takenAt)
   }
 
+  // Returned-tool photo (only shown when this truck took tools at Start of Day and hasn't returned them).
+  async function onReturnPhoto(file) {
+    if (!file || !truck) return
+    setRet({ preview: null, path: null, state: 'uploading' })
+    try {
+      const blob = await compressImage(file)
+      const preview = URL.createObjectURL(blob)
+      setRet({ preview, path: null, state: 'uploading' })
+      const num = truckNumber(truck.name) === Infinity ? 'x' : truckNumber(truck.name)
+      const path = sodToolPath(todayStr(), num, 'return', uid())
+      await uploadPhoto(blob, path)
+      setRet({ preview, path, state: 'ok' })
+    } catch (e) {
+      setRet(p => ({ ...(p || {}), state: 'error' }))
+    }
+  }
+
   async function submit() {
     if (missing.length || busyUploading || submitting) return
     setSubmitting(true); setError(null)
     const row = buildReport(form, truck.name, idRef.current)
     try {
       await insertReport(row)
+      if (owedReturn && ret?.path) {
+        try { await returnSodTools(owedReturn.id, ret.path) } catch { /* EOD still sent; the return can be redone */ }
+      }
       setMyName(form.name)
       clearDraft()
       const saved = { ...row, submitted_at: new Date().toISOString() }
@@ -204,6 +226,22 @@ export default function EodForm({ trucks, downs = {}, presetTruckId = null, onCl
                 })}
               </div>
             </section>
+
+            {owedReturn && (
+              <section>
+                <h3 className="eod-q">{returnSlotLabel(owedReturn.tools)}</h3>
+                <p className="eod-fuel-hint">Photograph these tools back in. Taken out this morning by {owedReturn.checked_out_by}.</p>
+                <div className={`eod-photo wide ${ret?.state === 'ok' ? 'ok' : ''} ${ret?.state === 'uploading' ? 'uploading' : ''}`}>
+                  <label className="eod-photo-btn">
+                    <input type="file" accept="image/*" capture="environment" onChange={e => { onReturnPhoto(e.target.files?.[0]); e.target.value = '' }} />
+                    {ret?.preview ? <img src={ret.preview} alt="Tools returned" /> : <span className="eod-cam"><FIcon name="plus" size={22} stroke={2.4} /> Photo of the tools back in</span>}
+                    {ret?.state === 'uploading' && <span className="eod-photo-state"><span className="eod-spin" /></span>}
+                    {ret?.state === 'ok' && <span className="eod-photo-state ok"><FIcon name="check" size={14} stroke={3.2} /></span>}
+                  </label>
+                  {ret?.state === 'error' && <span className="eod-photo-hint">Upload failed — tap to retake</span>}
+                </div>
+              </section>
+            )}
 
             <section>
               <h3 className="eod-q">Submitted by</h3>

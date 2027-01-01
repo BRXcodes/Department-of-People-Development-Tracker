@@ -4,8 +4,9 @@ import {
   statusLabel, gasLabel, PHOTO_SLOTS, timeLabel, PHOTO_DAYS, downByTruck, downText, LOADS, DUMPS, missingForUpdate, buildUpdate,
   yardStatus,
 } from '../eodLogic'
-import { loadYardStatus, insertStatusUpdate, photoUrl, cleanupOldPhotos, fetchCrew } from '../eodData'
+import { loadYardStatus, insertStatusUpdate, photoUrl, cleanupOldPhotos, fetchCrew, fetchSod } from '../eodData'
 import { crewFor, crewLabel, crewHistory, missingEod } from '../eodCrewLogic'
+import { toolReturnDue } from '../sodLogic'
 import { getMyName, setMyName } from '../fleetData'
 import { uid } from '../store'
 import { truckNumber } from '../fleetLogic'
@@ -101,12 +102,14 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
   const [fuelLog, setFuelLog] = useState(null) // { truckId } | null — standalone "Log fuel" sheet
   const [lightbox, setLightbox] = useState(null)
   const [crew, setCrew] = useState([]) // eod_crew rows (who was in which truck); empty if the table isn't set up
+  const [sod, setSod] = useState([])   // today's Start-of-Day rows, for the EOD tool-return slot
   const [showNone, setShowNone] = useState(false) // trucks with no EOD are folded into one row
   const handledHash = useRef(false)
 
   const load = useCallback(async () => {
     const y = await loadYardStatus(trucksRef.current.map(t => t.id), PHOTO_DAYS + 1)
     fetchCrew(14).then(c => setCrew(c.rows)).catch(() => {})
+    fetchSod(3).then(s => setSod(s.rows)).catch(() => {})
     setState({ loading: false, reports: y.reports, updates: y.updates, error: y.error, missingTable: y.missingTable, updatesMissing: y.updatesMissing, updatesError: y.updatesError, partial: y.partial })
   }, [])
 
@@ -348,7 +351,8 @@ export default function EodYard({ trucks, tasks = [], onReport, isManager = fals
       )}
 
       {form && (
-        <EodForm trucks={trucks} downs={downs} presetTruckId={form.truckId} onClose={() => setForm(null)} onSubmitted={onSubmitted} />
+        <EodForm trucks={trucks} downs={downs} presetTruckId={form.truckId} onClose={() => setForm(null)} onSubmitted={onSubmitted}
+          toolReturns={Object.fromEntries(trucks.map(t => [t.id, toolReturnDue(sod, t.id, denverToday())]).filter(([, v]) => v))} />
       )}
       {fuelLog && (
         <EodFuelLog trucks={trucks} presetTruckId={fuelLog.truckId} onClose={() => setFuelLog(null)} onSaved={() => setFuelLog(null)} />
